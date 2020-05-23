@@ -1,5 +1,6 @@
 import torch
 import torch.nn as nn
+from torch import tensor
 import numpy as np
 import torch.nn.functional as F
 import time
@@ -85,12 +86,12 @@ def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
                 if best_res[1] == patience:
                     val_losses[-1*patience:] = patience * [np.nan]
                     train_losses[-1*patience:] = patience * [np.nan]
-                    test_losses[-1*patience:] = patience * [np.nan]
+                    test_accs[-1*patience:] = patience * [np.nan]
                     durations[-1*patience:] = patience * [np.nan]
 
                     val_losses += (epochs-epoch) * [np.nan]
                     train_losses += (epochs-epoch) * [np.nan]
-                    test_losses += (epochs-epoch) * [np.nan]
+                    test_accs += (epochs-epoch) * [np.nan]
 
                     durations += (epochs-epoch) * [np.nan] 
                     model.load_state_dict(state_dict_best)
@@ -109,7 +110,7 @@ def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
                 waited = best_res[1]
                 val_losses[-1*waited:] = waited * [np.nan]
                 train_losses[-1*waited:] = waited * [np.nan]
-                test_losses[-1*waited:] = waited * [np.nan]
+                test_accs[-1*waited:] = waited * [np.nan]
                 durations[-1*waited:] = waited * [np.nan]
                 model.load_state_dict(state_dict_best)
                 epoch_fin[-1] = epoch-waited
@@ -123,20 +124,20 @@ def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
         t_end = time.perf_counter()
         durations.append(t_end - t_start)
 
-    loss, test_loss, duration = tensor(val_losses), tensor(test_losses), tensor(durations)
-    loss, test_loss = loss.view(folds, epochs).cpu().numpy(), test_loss.view(folds, epochs).cpu().numpy()
+    loss, test_acc, duration = tensor(val_losses), tensor(test_accs), tensor(durations)
+    loss, test_acc = loss.view(folds, epochs).cpu().numpy(), test_acc.view(folds, epochs).cpu().numpy()
     duration = duration.cpu().numpy()
     
     loss, argmin = np.nanmin(loss,axis=1), np.nanargmin(loss,axis=1)
-    test_loss = test_loss[np.arange(folds), argmin]
+    test_acc = test_acc[np.arange(folds), argmin]
     loss_mean = np.nanmean(loss)
-    test_loss_mean = np.nanmean(test_loss)
-    test_loss_std = np.nanstd(test_loss)
+    test_acc_mean = np.nanmean(test_acc)
+    test_acc_std = np.nanstd(test_acc)
     duration_mean = np.nanmean(duration)
     print('Val Loss: {:.4f}, Test Accuracy: {:.3f} ± {:.3f}, Duration: {:.3f}, Finished at epoch {}'.
-          format(loss_mean, test_loss_mean, test_loss_std, duration_mean, np.mean(np.asarray(epoch_fin))))
+          format(loss_mean, test_acc_mean, test_acc_std, duration_mean, np.mean(np.asarray(epoch_fin))))
 
-    return loss_mean, test_loss_mean
+    return loss_mean, test_acc_mean
 
 def eval_acc( model, dataset, optimizer, node_num_per_graph, sequence_len, batch_size, 
     window_len,padding,y_type ):
@@ -193,9 +194,10 @@ def run_windowed_model( model,dataset,opt,node_num_per_graph,sequence_len,batch_
     for data in loader:  
         data = data.to(device)
         dim = 1 if y_type=='regression' else 2
-        res = torch.zeros( data.x.shape[0], res_len, dim ).to(device)
+        res = torch.zeros( data.x.shape[0], res_len, dim ).to(device).double()
         
         for time_step in range(res_len):
+            torch.cuda.empty_cache()
             out = model(data.x[:,time_step:time_step+window_len]) 
             #[ batch_size,1 ] for regression;
             #[ batch_size,2 ] for classification
@@ -216,6 +218,8 @@ def run_windowed_model( model,dataset,opt,node_num_per_graph,sequence_len,batch_
         #Train or not train
         if y_type == 'classification':
             res = res.transpose(1,2) #nll loss takes [N,Class,D] input
+        else:
+            res = res.squeeze(2)
         if model.training:
             loss = loss_fun( res, y, reduction='mean' )
             opt.zero_grad()
@@ -231,7 +235,7 @@ def run_windowed_model( model,dataset,opt,node_num_per_graph,sequence_len,batch_
             total_correct += y.eq( res.max(1)[1] ).sum().item()
         else: 
             #Fuzzy accuracy
-            delta = 0.001
+            delta = 0.01
             total_correct += (torch.abs( res - y ) < delta).sum().item()
 
         total_elems += y.shape[1] * y.shape[0]

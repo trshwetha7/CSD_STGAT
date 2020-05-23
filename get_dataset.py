@@ -43,6 +43,10 @@ def get_matrices():
         Series[ :,:,1,graph_id ] = matrix[ N:2*N ,  graph_id*T : (graph_id+1)*T ]
         Series[ :,:,2,graph_id ] = matrix[ 2*N:3*N, graph_id*T : (graph_id+1)*T ]
 
+    max = Series.max()
+    min = Series.min()
+    Series = (Series - min) / (max - min)
+
     return Series, Adj
 
 def get_dataset(origins=[]):
