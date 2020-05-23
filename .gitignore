@@ -1,6 +1,8 @@
-*.pkl
-*.csv
-*.txt
-*.mat
+**/*.pkl
+**/*.csv
+**/*.txt
+**/*.mat
+**/*.pt
+**/*.tar
 **/.DS_Store
 **/__pycache__/

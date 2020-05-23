@@ -6,7 +6,7 @@ import torch.nn.functional as F
 import time
 from torch.optim import Adam
 from sklearn.model_selection import KFold
-from torch_geometric.data import DataLoader
+from torch.utils.data import DataLoader
 
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
@@ -36,13 +36,17 @@ def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
     for fold, (train_idx, test_idx,
                val_idx) in enumerate(zip(*k_fold(dataset, folds))):
 
-        train_dataset = dataset[train_idx]
-        test_dataset = dataset[test_idx]
-        val_dataset = dataset[val_idx]
+        train_dataset = dataset.split(train_idx)
+        test_dataset = dataset.split(test_idx)
+        val_dataset = dataset.split(val_idx)
 
         model.to(device).reset_parameters()
         model = model.double()
         optimizer = Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
+
+        train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True, num_workers=3)
+        test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False, num_workers=3)
+        val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False, num_workers=3)
 
         if torch.cuda.is_available():
             torch.cuda.synchronize()
@@ -56,16 +60,16 @@ def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
         state_dict_best = None 
         best_res = (np.inf, 0) #Lowest loss, epochs since lowest loss
         for epoch in range(1, epochs + 1):
-            train_loss = train(model, train_dataset, optimizer, 
-                node_num_per_graph, sequence_len, batch_size, 
+            train_loss = train(model, train_loader, optimizer, 
+                node_num_per_graph, sequence_len, 
+                window_len, padding=padding,y_type=y_type)
+                
+            val_loss = eval_loss(model, val_loader, optimizer,
+                 node_num_per_graph, sequence_len, 
                 window_len, padding=padding,y_type=y_type)
 
-            val_loss = eval_loss(model, val_dataset, optimizer,
-                 node_num_per_graph, sequence_len, batch_size, 
-                window_len, padding=padding,y_type=y_type)
-
-            test_acc = eval_acc(model, test_dataset, optimizer, 
-                node_num_per_graph, sequence_len, batch_size, 
+            test_acc = eval_acc(model, test_loader, optimizer, 
+                node_num_per_graph, sequence_len, 
                 window_len, padding=padding,y_type=y_type)
 
             val_losses.append(val_loss)
@@ -139,28 +143,28 @@ def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
 
     return loss_mean, test_acc_mean
 
-def eval_acc( model, dataset, optimizer, node_num_per_graph, sequence_len, batch_size, 
+def eval_acc( model, loader, optimizer, node_num_per_graph, sequence_len, 
     window_len,padding,y_type ):
     model.eval()
-    return run_windowed_model( model,dataset,optimizer,node_num_per_graph,sequence_len,128,
+    return run_windowed_model( model,loader,optimizer,node_num_per_graph,sequence_len,
         window_len,padding,y_type )[0]
 
-def eval_loss( model, dataset, optimizer, node_num_per_graph, sequence_len, batch_size, 
+def eval_loss( model, loader, optimizer, node_num_per_graph, sequence_len, 
     window_len,padding, y_type ):
     model.eval()
-    return run_windowed_model( model,dataset,optimizer,node_num_per_graph,sequence_len,128,
+    return run_windowed_model( model,loader,optimizer,node_num_per_graph,sequence_len,
         window_len,padding,y_type )[1]
 
-def train( model, dataset, optimizer, node_num_per_graph, sequence_len, batch_size, 
+def train( model, loader, optimizer, node_num_per_graph, sequence_len, 
     window_len,padding, y_type ):
     model.train()
-    return run_windowed_model( model,dataset,optimizer,node_num_per_graph,sequence_len,128,
+    return run_windowed_model( model,loader,optimizer,node_num_per_graph,sequence_len,
         window_len,padding,y_type )[1]
 
-def run_windowed_model( model,dataset,opt,node_num_per_graph,sequence_len,batch_size=128,
+def run_windowed_model( model,loader,opt,node_num_per_graph,sequence_len,
         window_len=100,padding='valid-right',y_type='regression' ):
     """
-    This function does a single run through the dataset. 
+    This function does a single run through the loader. 
     1. Opt is the optimizer.
     2. Will train the model if it's in training mode.
     3. Regression task will need the model to predict the exact magnitude undernneath each node, 
@@ -175,39 +179,40 @@ def run_windowed_model( model,dataset,opt,node_num_per_graph,sequence_len,batch_
         loss_fun = F.mse_loss
     else:
         loss_fun = F.nll_loss
-    if padding == 'left':
-        dataset.data.x = torch.cat( [dataset.data.x, torch.zeros( node_num_per_graph, window_len-1, 1 )], dim=1 )
-    elif padding == 'right':
-        dataset.data.x = torch.cat( [ torch.zeros( node_num_per_graph, window_len-1, 1 ), dataset.data.x], dim=1 )
     if 'valid' in padding:
-        res_len = dataset.data.y_reg.shape[1] - window_len
+        res_len = sequence_len - window_len
     else: 
-        res_len = dataset.data.y_reg.shape[1]
-
-    loader = DataLoader(dataset, batch_size, shuffle=True)
+        res_len = sequence_len
 
     batch_num = 0
     total_loss = 0
     total_elems = 0
     total_correct = 0
-    all_res = []
-    for data in loader:  
-        data = data.to(device)
-        dim = 1 if y_type=='regression' else 2
-        res = torch.zeros( data.x.shape[0], res_len, dim ).to(device).double()
+    for data in loader: 
+        x = data['x']
+        x = torch.flatten(x,0,1)
         
+        dim = 1 if y_type=='regression' else 2
+        res = torch.zeros( x.shape[0], res_len, dim ).to(device).double()
+
+        if padding == 'left':
+            x = torch.cat( [x, torch.zeros( node_num_per_graph, window_len-1, 1 )], dim=1 ).to(device)
+        elif padding == 'right':
+            x = torch.cat( [ torch.zeros( node_num_per_graph, window_len-1, 1 ), x], dim=1 ).to(device)
+        else:
+            x = x.to(device)
+
         for time_step in range(res_len):
             torch.cuda.empty_cache()
-            out = model(data.x[:,time_step:time_step+window_len]) 
+            out = model(x[:,time_step:time_step+window_len]) 
             #[ batch_size,1 ] for regression;
             #[ batch_size,2 ] for classification
             res[:,time_step,:] = out
             
-        all_res.append(res)
         if y_type == 'regression':
-            y = data.y_reg
+            y = torch.flatten(data['y_reg'],0,1).to(device)
         else:
-            y = data.y_class
+            y = torch.flatten(data['y_class'],0,1).to(device)
         
         #If valid padding mode, only keep valid positions
         if padding == 'valid-right':
@@ -241,8 +246,13 @@ def run_windowed_model( model,dataset,opt,node_num_per_graph,sequence_len,batch_
         total_elems += y.shape[1] * y.shape[0]
         total_loss += loss.item()
         batch_num += 1
+        
+        #Manually delete the variables to free memory in GPU
+        del x
+        del y
+        torch.cuda.empty_cache()
 
-    return total_correct / total_elems, total_loss / len(loader), torch.cat( all_res, dim=0 )
+    return total_correct / total_elems, total_loss / len(loader)
         
     
     
