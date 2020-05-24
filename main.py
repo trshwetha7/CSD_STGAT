@@ -21,10 +21,14 @@ torch.manual_seed(seed)
 torch.backends.cudnn.benchmark = False
 torch.backends.cudnn.deterministic = True
 
-DEBUG = False
+"""
+Parameters for the problem.
+Note: Pred_len is the length to predict. Beware that using any valid padding type
+will reduce length of window_len from it.
+"""
 N = 340
 T = 749
-window_len = 50
+window_len = 100
 folds = 3
 epochs = 1000
 batch_size = 2
@@ -33,19 +37,17 @@ lr_decay_factor = 0.5
 lr_decay_step_size = 50
 weight_decay = 0.0005
 
+DEBUG = False
 node_num_per_graph = N
 sequence_len = T 
 padding = 'valid-left' #Can be right, left, valid-right, valid-left
 y_type = 'classification' #Can be regression or classification
 pred = False 
 pred_len = 60
-"""
-Note: Pred_len is the length to predict. Beware that using any valid padding type
-will reduce length of window_len from it.
-"""
 
-#Will search for data in this path
-path = '/afs/ece.cmu.edu/usr/xujinl/CSD/Data/ready_data/'
+if DEBUG: sys.settrace(gpu_profile) #If DEBUG is set to true, will keep the GPU trace file.
+path = '/afs/ece.cmu.edu/usr/xujinl/CSD/Data/ready_data/' #Will search for data in this path
+
 
 """
 Classification models: 
@@ -55,11 +57,6 @@ input size [batch, window_len, 1] -> output size [batch, 1].
 """
 layers = 3
 hiddens = 256
-
-"""
-If DEBUG is set to true, will keep the GPU trace file.
-"""
-if DEBUG: sys.settrace(gpu_profile)
 
 dataset = CSD_dataset( path ).read()
 

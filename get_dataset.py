@@ -12,23 +12,24 @@ num_graphs = 35
 url = 'https://cmu.box.com/shared/static/jokzj1hoym04kztlrbh258gf8ak69wvx.tar' 
 
 class CSD_dataset(Dataset):
-    def __init__(self, root_path='.', file_dict=None):
+    def __init__(self, root_path='.', episode_lst=[], file_dict=None):
         """ Creates and initializes a dataset
         Args:
             root_path: The directory from which it will look for data 
             and download to if no data is found.
             file_dict: Used to create splitted datasets. Please leave it
             blank if you are creating a new file_dict.
-
-        Since data are big, when initializing will not read the files. 
-        Instead, a list of the files will be initialized and 
-        files will be read when __get_item__ is called.
+            episode_lst: A list to specify which episode to include in dataset. 
+            If left blank, will include all episodes.
         """
         super(CSD_dataset, self).__init__()
         self.name = 'CSD_dataset'
         self.root_path = root_path
         if file_dict == None:
-            self.episode_lst = range(num_graphs)
+            if len(episode_lst) == 0:
+                self.episode_lst = range(num_graphs)
+            else:
+                self.episode_lst = episode_lst
             self.file_dict = {}
             #First will get a dict of all the files in the specified directory
             for (root,_,filenames) in walk(root_path):
@@ -37,7 +38,8 @@ class CSD_dataset(Dataset):
                         self.adj = get_adj(os.path.join(root, filename))
                     elif 'ep' in filename:
                         ep_id = int(filename[2:4])
-                        self.file_dict[ep_id] = os.path.join(root,filename)
+                        if ep_id in self.episode_lst:
+                            self.file_dict[ep_id] = os.path.join(root,filename)
                         
             #If list is empty, will download the files from google drive and process again.
             if len(self.file_dict) == 0:
@@ -98,8 +100,8 @@ class CSD_dataset(Dataset):
         return self
 
     def __getitem__(self, idx):
-        ep = self.episode_lst[idx]
-        tup = self.file_dict[ep]
+        ep_id = self.episode_lst[idx]
+        tup = self.file_dict[ep_id]
         return {'x':tup[0],'y_reg':tup[1],'y_class':tup[2]}
 
 def process_csv_to_pt():

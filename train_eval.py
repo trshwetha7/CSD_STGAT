@@ -35,7 +35,7 @@ def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
                                   node_num_per_graph, sequence_len, window_len, y_type,padding,
                                   weight_decay,pred=False,pred_len=20,predictor=None):
 
-    val_losses, test_accs, durations, train_losses, epoch_fin = [], [], [], [], []
+    val_losses, test_accs, durations, train_accs, epoch_fin = [], [], [], [], []
     for fold, (train_idx, test_idx,
                val_idx) in enumerate(zip(*k_fold(dataset, folds))):
 
@@ -63,16 +63,16 @@ def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
         state_dict_best = None 
         best_res = (np.inf, 0) #Lowest loss, epochs since lowest loss
         for epoch in range(1, epochs + 1):
-            train_loss, test_acc, val_loss = train_test_eval(model, train_loader, test_loader, 
+            train_acc, test_acc, val_loss = train_test_eval(model, train_loader, test_loader, 
                     val_loader, optimizer, node_num_per_graph, sequence_len, window_len, padding,
                     y_type, pred, pred_len, predictor)
 
             val_losses.append(val_loss)
-            train_losses.append(train_loss)
+            train_accs.append(train_acc)
             test_accs.append(test_acc)
             if (epoch-1) % report_period==0:
-                print('Report at epoch {}: val loss: {:.5f}; test acc: {:.2%}; train loss: {:.5f}'.format(
-                        epoch, val_loss,test_acc,train_loss
+                print('Report at epoch {}: val loss: {:.5f}; test acc: {:.2%}; train acc: {:.2%}'.format(
+                        epoch, val_loss,test_acc,train_acc
                 ))
             if val_losses[-1] < best_res[0]:
                 #If perform better than before, log the best loss and 
@@ -84,12 +84,12 @@ def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
                 #in the list that contains log for losses.
                 if best_res[1] == patience:
                     val_losses[-1*patience:] = patience * [np.nan]
-                    train_losses[-1*patience:] = patience * [np.nan]
+                    train_accs[-1*patience:] = patience * [np.nan]
                     test_accs[-1*patience:] = patience * [np.nan]
                     durations[-1*patience:] = patience * [np.nan]
 
                     val_losses += (epochs-epoch) * [np.nan]
-                    train_losses += (epochs-epoch) * [np.nan]
+                    train_accs += (epochs-epoch) * [np.nan]
                     test_accs += (epochs-epoch) * [np.nan]
 
                     durations += (epochs-epoch) * [np.nan] 
@@ -108,7 +108,7 @@ def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
             if val_losses[-1] > best_res[0]: #Finish while waiting
                 waited = best_res[1]
                 val_losses[-1*waited:] = waited * [np.nan]
-                train_losses[-1*waited:] = waited * [np.nan]
+                train_accs[-1*waited:] = waited * [np.nan]
                 test_accs[-1*waited:] = waited * [np.nan]
                 durations[-1*waited:] = waited * [np.nan]
                 model.load_state_dict(state_dict_best)
@@ -164,7 +164,7 @@ def train_test_eval(model, train_loader, test_loader, val_loader, optimizer, nod
     """
 
     if not pred:
-        train_loss = train(model, train_loader, optimizer, 
+        train_acc = train(model, train_loader, optimizer, 
             node_num_per_graph, sequence_len, 
             window_len, padding=padding,y_type=y_type)
 
@@ -185,7 +185,7 @@ def train_test_eval(model, train_loader, test_loader, val_loader, optimizer, nod
 
         pass
     
-    return train_loss, test_acc, val_loss
+    return train_acc, test_acc, val_loss
 
 def eval_acc( model, loader, optimizer, node_num_per_graph, sequence_len, 
     window_len,padding,y_type ):
@@ -203,7 +203,7 @@ def train( model, loader, optimizer, node_num_per_graph, sequence_len,
     window_len,padding, y_type ):
     model.train()
     return run_windowed_model( model,loader,optimizer,node_num_per_graph,sequence_len,
-        window_len,padding,y_type )[1]
+        window_len,padding,y_type )[0]
 
 def run_windowed_model( model,loader,opt,node_num_per_graph,sequence_len,
         window_len=100,padding='valid-right',y_type='regression' ):
