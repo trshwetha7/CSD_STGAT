@@ -23,13 +23,14 @@ class CSD_dataset(Dataset):
             If left blank, will include all episodes.
         """
         super(CSD_dataset, self).__init__()
+        assert file_dict==None or (file_dict!=None and len(episode_lst) == len(file_dict))
+
         self.name = 'CSD_dataset'
         self.root_path = root_path
+        self.episode_lst = episode_lst
         if file_dict == None:
             if len(episode_lst) == 0:
                 self.episode_lst = range(num_graphs)
-            else:
-                self.episode_lst = episode_lst
             self.file_dict = {}
             #First will get a dict of all the files in the specified directory
             for (root,_,filenames) in walk(root_path):
@@ -78,11 +79,14 @@ class CSD_dataset(Dataset):
             new: The smaller dataset
         """
         new_file_dict = {}
+        new_episode_lst = []
         for i in lst:
             if isinstance(i, torch.LongTensor):
                 i = i.item()
-            new_file_dict[i] = self.file_dict[i]
-        return CSD_dataset( self.root_path, file_dict=new_file_dict )
+            ep_id = self.episode_lst[i]
+            new_file_dict[i] = self.file_dict[ep_id]
+            new_episode_lst.append(ep_id)
+        return CSD_dataset( self.root_path, new_episode_lst, file_dict=new_file_dict )
 
     def __len__(self):
         """ Returns the length of the dataset
@@ -92,7 +96,6 @@ class CSD_dataset(Dataset):
         return len(self.file_dict)
     
     def read(self):
-        #Must first call read before feeding to a dataloader.
         for ep in self.episode_lst:
             filename = self.file_dict[ep]
             tup = torch.load( filename )

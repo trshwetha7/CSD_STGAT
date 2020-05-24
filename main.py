@@ -28,7 +28,7 @@ will reduce length of window_len from it.
 """
 N = 340
 T = 749
-window_len = 100
+window_len = 50
 folds = 3
 epochs = 1000
 batch_size = 2
@@ -58,7 +58,7 @@ input size [batch, window_len, 1] -> output size [batch, 1].
 layers = 3
 hiddens = 256
 
-dataset = CSD_dataset( path ).read()
+dataset = CSD_dataset( path, [1,2,3,4,5] ).read()
 
 model = MLP_class( window_len, hiddens, layers, 2, dropout=0.5 )
 #model = MLP_reg( window_len, hiddens, layers, 1, dropout=0.5 )
