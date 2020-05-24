@@ -7,7 +7,8 @@ import time
 from torch.optim import Adam
 from sklearn.model_selection import KFold
 from torch.utils.data import DataLoader
-
+import gc
+DEBUG = True
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
 def k_fold(dataset, folds):
@@ -30,7 +31,7 @@ def k_fold(dataset, folds):
 def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
                                   lr, lr_decay_factor, lr_decay_step_size,
                                   node_num_per_graph, sequence_len, window_len, y_type,padding,
-                                  weight_decay,logger=None):
+                                  weight_decay,pred=False,pred_len=20,predictor=None):
 
     val_losses, test_accs, durations, train_losses, epoch_fin = [], [], [], [], []
     for fold, (train_idx, test_idx,
@@ -44,9 +45,9 @@ def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
         model = model.double()
         optimizer = Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
 
-        train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True, num_workers=3)
-        test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False, num_workers=3)
-        val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False, num_workers=3)
+        train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True, num_workers=2)
+        test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False, num_workers=2)
+        val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False, num_workers=2)
 
         if torch.cuda.is_available():
             torch.cuda.synchronize()
@@ -60,17 +61,18 @@ def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
         state_dict_best = None 
         best_res = (np.inf, 0) #Lowest loss, epochs since lowest loss
         for epoch in range(1, epochs + 1):
-            train_loss = train(model, train_loader, optimizer, 
-                node_num_per_graph, sequence_len, 
-                window_len, padding=padding,y_type=y_type)
-                
-            val_loss = eval_loss(model, val_loader, optimizer,
-                 node_num_per_graph, sequence_len, 
-                window_len, padding=padding,y_type=y_type)
+            
+            # if DEBUG:
+            #     for obj in gc.get_objects():
+            #         try:
+            #             if torch.is_tensor(obj) or (hasattr(obj, 'data') and torch.is_tensor(obj.data)):
+            #                 print(type(obj), obj.size())
+            #         except:
+            #             pass
 
-            test_acc = eval_acc(model, test_loader, optimizer, 
-                node_num_per_graph, sequence_len, 
-                window_len, padding=padding,y_type=y_type)
+            train_loss, test_acc, val_loss = train_test_eval(model, train_loader, test_loader, 
+                    val_loader, optimizer, node_num_per_graph, sequence_len, window_len, padding,
+                    y_type, pred, pred_len, predictor)
 
             val_losses.append(val_loss)
             train_losses.append(train_loss)
@@ -143,6 +145,55 @@ def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
 
     return loss_mean, test_acc_mean
 
+def train_test_eval(model, train_loader, test_loader, val_loader, optimizer, node_num_per_graph,
+                    sequence_len, window_len, padding, y_type, pred, pred_len, predictor):
+
+    """ This function implements the training, testing, and eval of a model.
+    Args:
+        model: The model to be trained/tested/val-ed. (nn.Module)
+        train_loader: The dataloader of training set. (DataLoader)
+        test_loader: The dataloader of testing set. (DataLoader)
+        val_loader: The dataloader for valiadation set. (DataLoader)
+        optimizer: The optimizer for the model. (torch.optim)
+        node_num_per_graph: The number of nodes in a graph. (integer)
+        sequence_len: The length of a graph. (integer)
+        window_len: The length of the sliding window. (integer)
+        padding: The type of padding to use. For more details, look up run_windowed_model. (string)
+        y_type: The type of task to carry out. (string)
+        pred: Wether using prediction task or not. (bool)
+        pred_len: Length of prediction. (integer)
+
+    Returns:
+        train_loss: Train loss.
+        val_loss: Validation loss.
+        test_acc: Test accuracy
+
+    """
+
+    if not pred:
+        train_loss = train(model, train_loader, optimizer, 
+            node_num_per_graph, sequence_len, 
+            window_len, padding=padding,y_type=y_type)
+
+        val_loss = eval_loss(model, val_loader, optimizer,
+                node_num_per_graph, sequence_len, 
+            window_len, padding=padding,y_type=y_type)
+
+        test_acc = eval_acc(model, test_loader, optimizer, 
+            node_num_per_graph, sequence_len, 
+            window_len, padding=padding,y_type=y_type)
+        
+    else:
+        """
+        If predicting the future movement, will first use predictor model to
+        create a new dataset, and then use those as the x for classifier/regressor to
+        predict the ground truth.
+        """
+
+        pass
+    
+    return train_loss, test_acc, val_loss
+
 def eval_acc( model, loader, optimizer, node_num_per_graph, sequence_len, 
     window_len,padding,y_type ):
     model.eval()
@@ -163,13 +214,27 @@ def train( model, loader, optimizer, node_num_per_graph, sequence_len,
 
 def run_windowed_model( model,loader,opt,node_num_per_graph,sequence_len,
         window_len=100,padding='valid-right',y_type='regression' ):
-    """
-    This function does a single run through the loader. 
-    1. Opt is the optimizer.
-    2. Will train the model if it's in training mode.
-    3. Regression task will need the model to predict the exact magnitude undernneath each node, 
+    """ This function does a single run through the loader. 
+
+    Args:
+        model: The model to be trained / evaluated.
+        loader: The dataloader to be used for training / evaluation.
+        opt: The optimizer for the model. 
+        node_num_per_graph: The number of nodes in a graph. (integer)
+        sequence_len: The length of all sequences. (integer)
+        window_len: The length of the sliding window. (integer)
+        padding: the type of padding to deal with invalid positions. (string)
+        y_type: The type of task being done. (string)
+    
+    Returns:
+        acc: The accuracy of the whole run through dataloader. When doing regression tasks,
+            a fuzzy accurary is used. Delta is an adjustable threshold for fuzzy accuracy.
+        loss: The average loss across all batches.
+
+    1. Will train the model if it's in training mode.
+    2. Regression task will need the model to predict the exact magnitude undernneath each node, 
         while the classification task will ask the model to simply say yes or no.
-    4. Few ways to deal with empty values in window:
+    3. Possible values for paddings argument:
         a. 'right': Pad zeros to the end and align the windowing result to the start of the window.
         b. 'left': Pad zeros to the start and align the windowing result to the end of the window.
         c. 'valid-left': Ignore the results that include invalid positions and align result to the left.
@@ -252,7 +317,5 @@ def run_windowed_model( model,loader,opt,node_num_per_graph,sequence_len,
         del y
         torch.cuda.empty_cache()
 
-    return total_correct / total_elems, total_loss / len(loader)
+    return total_correct / total_elems, total_loss / batch_num
         
-    
-    

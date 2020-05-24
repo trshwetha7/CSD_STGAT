@@ -4,7 +4,7 @@ import random
 
 from train_eval import cross_validation_with_val_set
 from get_dataset import CSD_dataset
-from modules.linear import MLP_class, MLP_reg
+from modules.linear import MLP_class, MLP_reg, MLP_pred
 
 """
 Reproducibility
@@ -28,28 +28,57 @@ batch_size = 2
 lr = 0.01
 lr_decay_factor = 0.5
 lr_decay_step_size = 50
-node_num_per_graph = N
-sequence_len = T 
-padding = 'valid-left' #Can be right, left, valid-right, valid-left
-y_type = 'regression' #Can be regression or classification
 weight_decay = 0.0005
 
-#Change the directory of data
+node_num_per_graph = N
+sequence_len = T 
+padding = 'valid-right' #Can be right, left, valid-right, valid-left
+y_type = 'classification' #Can be regression or classification
+pred = False 
+pred_len = 60
+"""
+Note: Pred_len is the length to predict. Beware that using any valid padding type
+will reduce length of window_len from it.
+"""
+
+#Will search for data in this path
 path = '/afs/ece.cmu.edu/usr/xujinl/CSD/Data/ready_data/'
 
 """
-Classification: input size [batch, window_len, 1], 
-output: [batch, 2].
-Regression: input size [batch, window_len, 1]
-outputs: [batch, 1].
+Classification models: 
+input size [batch, window_len, 1] -> output size [batch, 2].
+Regression models: 
+input size [batch, window_len, 1] -> output size [batch, 1].
 """
-layers = 2
-hiddens = 128
-
-#model = MLP_class( window_len, hiddens, layers, 2, dropout=0.5 )
-model = MLP_reg( window_len, hiddens, layers, 1, dropout=0.5 )
+layers = 3
+hiddens = 256
 
 dataset = CSD_dataset( path )
-cross_validation_with_val_set( dataset, model, folds, epochs, batch_size,
-                                lr, lr_decay_factor, lr_decay_step_size, node_num_per_graph,
-                                sequence_len, window_len, y_type, padding, weight_decay)
+
+model = MLP_class( window_len, hiddens, layers, 2, dropout=0.5 )
+#model = MLP_reg( window_len, hiddens, layers, 1, dropout=0.5 )
+
+if not pred:
+    """
+    If not predicting, can just pass in the model.
+    """
+    cross_validation_with_val_set( dataset, model, folds, epochs, batch_size,
+                                    lr, lr_decay_factor, lr_decay_step_size, node_num_per_graph,
+                                    sequence_len, window_len, y_type, padding, weight_decay)
+
+else:
+    """
+    If predicting, need to also pass in the predictor model.
+    Predictor models:
+    input size [batch, window_len, 1] -> output size [batch, pred_len]
+    """
+    predictor_layers = 2
+    predictor_hiddens = 128
+    predictor_dropout = 0.5
+
+    predictor_model = MLP_pred( window_len, predictor_hiddens, predictor_layers, pred_len, 0.5 )
+
+    cross_validation_with_val_set( dataset, model, folds, epochs, batch_size,
+                                    lr, lr_decay_factor, lr_decay_step_size, node_num_per_graph,
+                                    sequence_len, window_len, y_type, padding, weight_decay, pred, pred_len,
+                                    predictor_model)

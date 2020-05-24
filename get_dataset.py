@@ -9,17 +9,21 @@ import tarfile
 N = 340
 T = 749
 num_graphs = 35
-url = '' 
+url = 'https://cmu.box.com/shared/static/jokzj1hoym04kztlrbh258gf8ak69wvx.tar' 
 
 class CSD_dataset(Dataset):
-    """
-    This is the dataset object for CSD. Since data are big, when initializing 
-    will not read the files. Instead, a list of the files will be initialized and 
-    files will be read when __get_item__ is called.
-    Please leave file_dict blank if you are creating a new file_dict. This is used 
-    for splitting an exising dataset into smaller chunks.
-    """
     def __init__(self, root_path='.', file_dict=None):
+        """ Creates and initializes a dataset
+        Args:
+            root_path: The directory from which it will look for data 
+            and download to if no data is found.
+            file_dict: Used to create splitted datasets. Please leave it
+            blank if you are creating a new file_dict.
+
+        Since data are big, when initializing will not read the files. 
+        Instead, a list of the files will be initialized and 
+        files will be read when __get_item__ is called.
+        """
         super(CSD_dataset, self).__init__()
         self.name = 'CSD_dataset'
         self.root_path = root_path
@@ -40,24 +44,36 @@ class CSD_dataset(Dataset):
                 print('Data not found. Downloading...')
                 filename = os.path.join(root_path,'temp.tar')
                 urllib.request.urlretrieve( url, filename )
+                print('Finished downloading to '+filename)
                 #Downloaded file will be an archive file. Need to unpack it first.
+                print('Unpacking archive...')
                 tar_temp = tarfile.open(filename)
                 tar_temp.extractall(root_path)
                 tar_temp.close()
+                print('Finished unpacking.')
                 #After finishing with unpacking, will delete the archive file.
                 os.remove(filename)
                 self.__init__(root_path)
+                
         else:
             self.episode_lst = list( file_dict.keys() )
             self.file_dict = file_dict
 
     def get_adj(self):
+        """ Returns the adjacency matrix
+        Returns:
+            adj: the adjacency matrix of the dataset.
+        """
         return self.adj
 
     def split(self,lst):
-        """
-        This method creates a new dataset that contains the data specified.
-        If a dataset is created by splitting an existing dataset, it CANNOT be split again!
+        """ Creates a subset of the dataset.
+        Args: 
+            lst: The indexing to use when creating a new dataset. 
+                 Episodes in the episode list will be selected by the index.
+        
+        Returns:
+            new: The smaller dataset
         """
         new_file_dict = {}
         for i in lst:
@@ -67,6 +83,10 @@ class CSD_dataset(Dataset):
         return CSD_dataset( self.root_path, file_dict=new_file_dict )
 
     def __len__(self):
+        """ Returns the length of the dataset
+        Returns:
+            len: the length of the dataset
+        """
         return len(self.file_dict)
 
     def __getitem__(self, idx):
@@ -119,9 +139,12 @@ def get_adj( path_adj ):
     return Adj
 
 def get_datalist(path_series):
-    """
-    This function takes the multidimensional numpy array and returns a 
-    list of (x, y_reg, y_class) tuples.
+    """ Parses the CSD reecording csv file at path_series.
+    Args:
+        path_series: The path to the file with recording. (string)
+    Returns:
+        data_list: A list of tuples of data. Each tuple contains 
+        (x, y_reg, y_class). (list)
     """
     data_list = []
 

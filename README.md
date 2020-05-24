@@ -3,11 +3,14 @@ This is a project where we try to use simulated EEG signals to detect and predic
 1. Predicting the existence and location of CSD.
 2. Predicting CSD's movement in future.
 
-The first problem can be done in two different ways: either as a classification problem, or as a regression problem. In the classification problem, the classifier is trying to 
+The first problem can be done in two different ways: either as a classification problem, or as a regression problem. 
+
+The classification problem is: Given the sensor readings, can we predict whether there is a CSD under the scalp? The threshold for detection is set to 1e-6, while the minimal level of CSD is around 1e-4.
+The regression problem is: Given the sensor readings, can we predict what is the CSD magnitude under the scalp?
 
 ## Files the project:
 - train_eval.py: Includes the utility functions for sliding windows, cross validation and wrappers for training, testing and evaluating loss.
-- get_dataset.py: Reads a .txt file and preprocesses the data. All data are being normalized by: 
+- get_dataset.py: Reads the .pt files of different episodes and preprocesses the data. All data are being normalized by: 
 ```
 (x-min)/(max-min)
 ```
@@ -15,10 +18,11 @@ The first problem can be done in two different ways: either as a classification 
   - MLP regression model (Baseline)
   - MLP classification model (Baseline)
 - main.py: Contains the tests and parameters to tune. Includes which episodes of CSD to use, doing either classification problem or regression problem, etc. 
+- Data: This folder contains the data, and two scripts for processing EEG data into the format our experiment is based on.
 
-## TL;DR
-1. How do I run an experiment?
+## How to run
+First, go to main.py and change the string 'path' to include a directory to store data.
+The dataset will be automatically downloaded and will occupy about 3GB of space. Then you can run:
 ```
 python main.py
 ```
-2. Prediction functions are not implemented yet!
