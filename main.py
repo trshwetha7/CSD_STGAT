@@ -1,6 +1,8 @@
 import torch
 import numpy as np
 import random
+from gpu_memory_profiling import gpu_profile
+import sys 
 
 from train_eval import cross_validation_with_val_set
 from get_dataset import CSD_dataset
@@ -19,6 +21,7 @@ torch.manual_seed(seed)
 torch.backends.cudnn.benchmark = False
 torch.backends.cudnn.deterministic = True
 
+DEBUG = False
 N = 340
 T = 749
 window_len = 50
@@ -32,7 +35,7 @@ weight_decay = 0.0005
 
 node_num_per_graph = N
 sequence_len = T 
-padding = 'valid-right' #Can be right, left, valid-right, valid-left
+padding = 'valid-left' #Can be right, left, valid-right, valid-left
 y_type = 'classification' #Can be regression or classification
 pred = False 
 pred_len = 60
@@ -53,7 +56,12 @@ input size [batch, window_len, 1] -> output size [batch, 1].
 layers = 3
 hiddens = 256
 
-dataset = CSD_dataset( path )
+"""
+If DEBUG is set to true, will keep the GPU trace file.
+"""
+if DEBUG: sys.settrace(gpu_profile)
+
+dataset = CSD_dataset( path ).read()
 
 model = MLP_class( window_len, hiddens, layers, 2, dropout=0.5 )
 #model = MLP_reg( window_len, hiddens, layers, 1, dropout=0.5 )

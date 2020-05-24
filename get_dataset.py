@@ -54,7 +54,7 @@ class CSD_dataset(Dataset):
                 #After finishing with unpacking, will delete the archive file.
                 os.remove(filename)
                 self.__init__(root_path)
-                
+
         else:
             self.episode_lst = list( file_dict.keys() )
             self.file_dict = file_dict
@@ -88,12 +88,18 @@ class CSD_dataset(Dataset):
             len: the length of the dataset
         """
         return len(self.file_dict)
+    
+    def read(self):
+        #Must first call read before feeding to a dataloader.
+        for ep in self.episode_lst:
+            filename = self.file_dict[ep]
+            tup = torch.load( filename )
+            self.file_dict[ep] = tup
+        return self
 
     def __getitem__(self, idx):
-        #The files will be .pt files to be loaded be pytorch
         ep = self.episode_lst[idx]
-        filename = self.file_dict[ep]
-        tup = torch.load( filename )
+        tup = self.file_dict[ep]
         return {'x':tup[0],'y_reg':tup[1],'y_class':tup[2]}
 
 def process_csv_to_pt():

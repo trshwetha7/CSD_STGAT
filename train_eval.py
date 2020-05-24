@@ -8,7 +8,9 @@ from torch.optim import Adam
 from sklearn.model_selection import KFold
 from torch.utils.data import DataLoader
 import gc
-DEBUG = True
+import sys
+from gpu_memory_profiling import gpu_profile
+
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
 def k_fold(dataset, folds):
@@ -45,9 +47,9 @@ def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
         model = model.double()
         optimizer = Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
 
-        train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True, num_workers=2)
-        test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False, num_workers=2)
-        val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False, num_workers=2)
+        train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True)
+        test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False)
+        val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False)
 
         if torch.cuda.is_available():
             torch.cuda.synchronize()
@@ -61,15 +63,6 @@ def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
         state_dict_best = None 
         best_res = (np.inf, 0) #Lowest loss, epochs since lowest loss
         for epoch in range(1, epochs + 1):
-            
-            # if DEBUG:
-            #     for obj in gc.get_objects():
-            #         try:
-            #             if torch.is_tensor(obj) or (hasattr(obj, 'data') and torch.is_tensor(obj.data)):
-            #                 print(type(obj), obj.size())
-            #         except:
-            #             pass
-
             train_loss, test_acc, val_loss = train_test_eval(model, train_loader, test_loader, 
                     val_loader, optimizer, node_num_per_graph, sequence_len, window_len, padding,
                     y_type, pred, pred_len, predictor)
