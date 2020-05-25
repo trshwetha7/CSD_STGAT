@@ -129,7 +129,8 @@ def get_series(path_series):
     numpy array of parsed data.
     """
     matrix = np.genfromtxt( path_series, delimiter=',' )
-    Series = np.zeros( [N,T,3,num_graphs] ) #3 is for x, y_reg, y_class
+    matrix = torch.from_numpy(matrix)
+    Series = torch.zeros( [N,T,3,num_graphs] ) #3 is for x, y_reg, y_class
 
     assert matrix.shape[0] == N * 3
     assert matrix.shape[1] == T * num_graphs
@@ -160,7 +161,6 @@ def get_datalist(path_series):
     data_list = []
 
     series = get_series(path_series)
-    series = torch.from_numpy(series)
 
     origins = range(num_graphs)
     for origin in origins:

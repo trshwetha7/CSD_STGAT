@@ -7,9 +7,6 @@ import time
 from torch.optim import Adam
 from sklearn.model_selection import KFold
 from torch.utils.data import DataLoader
-import gc
-import sys
-from gpu_memory_profiling import gpu_profile
 
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
@@ -43,7 +40,7 @@ def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
         test_dataset = dataset.split(test_idx)
         val_dataset = dataset.split(val_idx)
 
-        model.to(device).reset_parameters()
+        model.reset_parameters()
         model = model.double()
         optimizer = Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
 
@@ -57,7 +54,7 @@ def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
         t_start = time.perf_counter()
 
         epoch_fin = []
-        report_period = 10
+        report_period = 1
         patience = 200
         epoch_fin.append(-1)
         state_dict_best = None 
@@ -234,9 +231,10 @@ def run_windowed_model( model,loader,opt,node_num_per_graph,sequence_len,
         d. 'valid-right': Ignore the results that include invalid positions and align result to the right.
     """
     if y_type == 'regression':
-        loss_fun = F.mse_loss
+        loss_fun = F.l1_loss
     else:
         loss_fun = F.nll_loss
+
     if 'valid' in padding:
         res_len = sequence_len - window_len
     else: 
@@ -247,24 +245,27 @@ def run_windowed_model( model,loader,opt,node_num_per_graph,sequence_len,
     total_elems = 0
     total_correct = 0
     for data in loader: 
+        if model.training:
+            opt.zero_grad()
         x = data['x']
-        x = torch.flatten(x,0,1)
-        
+        x = torch.flatten(x,0,1)        
         dim = 1 if y_type=='regression' else 2
-        res = torch.zeros( x.shape[0], res_len, dim ).to(device).double()
+        res = torch.zeros( x.shape[0], res_len, dim, device=device ).double()
 
         if padding == 'left':
-            x = torch.cat( [x, torch.zeros( node_num_per_graph, window_len-1, 1 )], dim=1 ).to(device)
+            x = x.to(device).double()
+            x = torch.cat( [x, torch.zeros( node_num_per_graph, window_len-1, 1 ,device=device)], dim=1 )
         elif padding == 'right':
-            x = torch.cat( [ torch.zeros( node_num_per_graph, window_len-1, 1 ), x], dim=1 ).to(device)
+            x = x.to(device).double()
+            x = torch.cat( [ torch.zeros( node_num_per_graph, window_len-1, 1 ,device=device), x], dim=1 )
         else:
-            x = x.to(device)
+            x = x.to(device).double()
 
         for time_step in range(res_len):
-            torch.cuda.empty_cache()
             out = model(x[:,time_step:time_step+window_len]) 
             #[ batch_size,1 ] for regression;
             #[ batch_size,2 ] for classification
+            #res size is [ batch_size, time_steps, 2 ] for classification
             res[:,time_step,:] = out
             
         if y_type == 'regression':
@@ -284,31 +285,35 @@ def run_windowed_model( model,loader,opt,node_num_per_graph,sequence_len,
         else:
             res = res.squeeze(2)
         if model.training:
-            loss = loss_fun( res, y, reduction='mean' )
-            opt.zero_grad()
+            loss = loss_fun( res, y )
             loss.backward()
             opt.step()
         else:
             with torch.no_grad():
-                loss = loss_fun( res, y, reduction='mean' )
+                loss = loss_fun( res, y )
+
+        #Flatten to create a vector for comparison
+        y = torch.flatten(y)
+        res = torch.flatten(res.max(1)[1])
         
         #Find the accuracy of the model
         if y_type == 'classification':
             #res will have switched its 1 and 2 axis here
-            total_correct += y.eq( res.max(1)[1] ).sum().item()
+            total_correct += y.eq( res ).sum().detach()
         else: 
             #Fuzzy accuracy
             delta = 0.01
-            total_correct += (torch.abs( res - y ) < delta).sum().item()
+            total_correct += (torch.abs( res - y ) < delta).sum().detach()
 
-        total_elems += y.shape[1] * y.shape[0]
-        total_loss += loss.item()
+        total_elems += torch.numel(y)
+        total_loss += loss.detach()
         batch_num += 1
         
         #Manually delete the variables to free memory in GPU
         del x
         del y
+        del res
         torch.cuda.empty_cache()
 
-    return total_correct / total_elems, total_loss / batch_num
+    return torch.true_divide(total_correct, total_elems), torch.true_divide(total_loss, batch_num)
         
