@@ -7,6 +7,21 @@ import time
 from torch.optim import Adam
 from sklearn.model_selection import KFold
 from torch.utils.data import DataLoader
+import enum
+
+class paddings(object):
+    right = 0
+    left = 1
+    valid_left = 2
+    valid_right = 3
+    valid_mid = 4
+
+valid_paddings = [paddings.valid_left, paddings.valid_right, paddings.valid_mid]
+pad_paddings = [paddings.left, paddings.right]
+
+class y_types(enum.Enum):
+    regression = 0
+    classification = 1
 
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
@@ -148,8 +163,8 @@ def train_test_eval(model, train_loader, test_loader, val_loader, optimizer, nod
         node_num_per_graph: The number of nodes in a graph. (integer)
         sequence_len: The length of a graph. (integer)
         window_len: The length of the sliding window. (integer)
-        padding: The type of padding to use. For more details, look up run_windowed_model. (string)
-        y_type: The type of task to carry out. (string)
+        padding: The type of padding to use. For more details, look up run_windowed_model. (enum)
+        y_type: The type of task to carry out. (enum)
         pred: Wether using prediction task or not. (bool)
         pred_len: Length of prediction. (integer)
 
@@ -202,7 +217,7 @@ def train( model, loader, optimizer, node_num_per_graph, sequence_len,
         window_len,padding,y_type )[0]
 
 def run_windowed_model( model,loader,opt,node_num_per_graph,sequence_len,
-        window_len=100,padding='valid-right',y_type='regression' ):
+        window_len=100,padding=paddings.valid_left,y_type=y_types.regression ):
     """ This function does a single run through the loader. 
 
     Args:
@@ -212,8 +227,8 @@ def run_windowed_model( model,loader,opt,node_num_per_graph,sequence_len,
         node_num_per_graph: The number of nodes in a graph. (integer)
         sequence_len: The length of all sequences. (integer)
         window_len: The length of the sliding window. (integer)
-        padding: the type of padding to deal with invalid positions. (string)
-        y_type: The type of task being done. (string)
+        padding: the type of padding to deal with invalid positions. (enum)
+        y_type: The type of task being done. (enum)
     
     Returns:
         acc: The accuracy of the whole run through dataloader. When doing regression tasks,
@@ -226,16 +241,17 @@ def run_windowed_model( model,loader,opt,node_num_per_graph,sequence_len,
     3. Possible values for paddings argument:
         a. 'right': Pad zeros to the end and align the windowing result to the start of the window.
         b. 'left': Pad zeros to the start and align the windowing result to the end of the window.
-        c. 'valid-left': Ignore the results that include invalid positions and align result to the left.
-        d. 'valid-right': Ignore the results that include invalid positions and align result to the right.
+        c. 'valid_left': Ignore the results that include invalid positions and align result to the left.
+        d. 'valid_right': Ignore the results that include invalid positions and align result to the right.
+        e. 'valid_mid': Ignore the results that include invalid positions and align result to the middle.
     """
-    if y_type == 'regression':
+    if y_type is y_types.regression:
         loss_fun = F.l1_loss
     else:
         loss_fun = F.nll_loss
 
-    if 'valid' in padding:
-        if 'mid' in padding:
+    if padding in valid_paddings:
+        if padding is paddings.valid_mid:
             res_len = sequence_len - window_len//2*2
         else:
             res_len = sequence_len - window_len
@@ -250,26 +266,26 @@ def run_windowed_model( model,loader,opt,node_num_per_graph,sequence_len,
         x = data['x']
         x = torch.flatten(x,0,1)        
         
-        if padding == 'left':
+        if padding is paddings.left:
             x = x.to(device).float()
             x = torch.cat( [x, torch.zeros( node_num_per_graph, window_len-1, 1 ,device=device)], dim=1 )
-        elif padding == 'right':
+        elif padding is paddings.right:
             x = x.to(device).float()
             x = torch.cat( [ torch.zeros( node_num_per_graph, window_len-1, 1 ,device=device), x], dim=1 )
         else:
             x = x.to(device).float()
                 
-        if y_type == 'regression':
+        if y_type is y_types.regression:
             y = torch.flatten(data['y_reg'],0,1).to(device)
         else:
             y = torch.flatten(data['y_class'],0,1).to(device)
         
         #If valid padding mode, only keep valid positions
-        if padding == 'valid-right':
+        if padding is paddings.valid_right:
             y = y[:,window_len:]
-        elif padding == 'valid-left':
+        elif padding is paddings.valid_left:
             y = y[:,:-1*window_len]
-        elif padding == 'valid-mid':
+        elif padding is paddings.valid_mid:
             erase = window_len//2
             y = y[:,erase:-1*erase]
 
@@ -279,7 +295,7 @@ def run_windowed_model( model,loader,opt,node_num_per_graph,sequence_len,
             #[ batch_size,1 ] for regression;
             #[ batch_size,2 ] for classification
             y_temp = y[:, time_step]
-            if y_type == 'regression':
+            if y_type is y_types.regression:
                 y_temp = y_temp.unsqueeze(1)
             #Calculate and add loss
             if model.training:    
@@ -292,12 +308,12 @@ def run_windowed_model( model,loader,opt,node_num_per_graph,sequence_len,
                 with torch.no_grad():
                     loss += loss_fun( out, y_temp ).detach()
             #Find the accuracy of the model
-            if y_type == 'classification':
+            if y_type is y_types.classification:
                 #res will have switched its 1 and 2 axis here
                 total_correct += y_temp.eq( out.argmax(dim=1) ).sum().detach()
             else: 
                 #Fuzzy accuracy
-                delta = 0.0001
+                delta = 1e-5
                 total_correct += (torch.abs( out - y_temp ) < delta).sum().detach()
 
         total_elems += torch.numel(y)

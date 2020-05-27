@@ -5,11 +5,13 @@ from os import walk
 import os
 import urllib.request
 import tarfile
+import dgl
+import scipy
 
 N = 340
 T = 749
 num_graphs = 35
-url = 'https://cmu.box.com/shared/static/jokzj1hoym04kztlrbh258gf8ak69wvx.tar' 
+url = 'https://cmu.box.com/shared/static/zhqdxd1g14f5t50nhbv7zc53zgko5c2g.tar' 
 
 class CSD_dataset(Dataset):
     def __init__(self, root_path='.', episode_lst=[], file_dict=None):
@@ -42,7 +44,7 @@ class CSD_dataset(Dataset):
                         if ep_id in self.episode_lst:
                             self.file_dict[ep_id] = os.path.join(root,filename)
                         
-            #If list is empty, will download the files from google drive and process again.
+            #If list is empty, will download the files from box and process again.
             if len(self.file_dict) == 0:
                 print('Data not found. Downloading...')
                 filename = os.path.join(root_path,'temp.tar')
@@ -56,7 +58,7 @@ class CSD_dataset(Dataset):
                 print('Finished unpacking.')
                 #After finishing with unpacking, will delete the archive file.
                 os.remove(filename)
-                self.__init__(root_path)
+                self.__init__(root_path,episode_lst)
 
         else:
             self.episode_lst = list( file_dict.keys() )
@@ -68,6 +70,16 @@ class CSD_dataset(Dataset):
             adj: the adjacency matrix of the dataset.
         """
         return self.adj
+    
+    def get_DGL_graph(self,batch_size):
+        """ Returns the DGL graph
+        Returns:
+            adj: the DGL graph of the dataset.
+        """
+        g = dgl.DGLGraph()
+        sp_mtx = scipy.sparse.coo_matrix(self.adj)
+        g.from_scipy_sparse_matrix( sp_mtx )
+        return g
 
     def split(self,lst):
         """ Creates a subset of the dataset.
@@ -106,6 +118,32 @@ class CSD_dataset(Dataset):
         ep_id = self.episode_lst[idx]
         tup = self.file_dict[ep_id]
         return {'x':tup[0],'y_reg':tup[1],'y_class':tup[2]}
+
+    def summarize(self):
+        """
+        This function prints out a summary of the dataset. 
+        (Call after .read())
+        """
+        print( '------------\nDataset summary:' )
+        print ("{:9s} {:8s} {:8s} {:8s} {:8s} {:8s} {:8s} {:8s} {:8s} {:12s} {:12s} {:12s} {:12s}".format('Episode','x Mean','y Mean','x Min',
+            'y Min','x Max','y Max','x Std','y Std',"y 0's count","y 1's count","y 0's ratio","y 1's ratio"))
+        for k, v in self.file_dict.items():
+            (x, y_reg, y_class) = v
+            x_mean = x.mean()
+            y_mean = y_reg.mean()
+            x_min = x.min()
+            y_min = y_reg.min()
+            x_max = x.max()
+            y_max = y_reg.max()
+            x_std =  x.std()
+            y_std = y_reg.std()
+            y_1_count = y_class.sum()
+            y_0_count = torch.numel(y_class) - y_class.sum()
+            print("{:6d} {:8.3f} {:8.3f} {:8.3f} {:8.3f} {:8.3f} {:8.3f} {:8.3f} {:8.3f} {:12d} {:12d} {:12.3%} {:12.3%}".format(
+                    k, x_mean, y_mean ,x_min , y_min,x_max , y_max,x_std, y_std , 
+                    y_1_count, y_0_count, torch.true_divide( y_1_count ,(y_0_count+y_1_count)),
+                    torch.true_divide(y_0_count , (y_0_count+y_1_count) )
+                ))
 
 def process_csv_to_pt():
     """
