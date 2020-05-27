@@ -41,7 +41,7 @@ def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
         val_dataset = dataset.split(val_idx)
 
         model.reset_parameters()
-        model = model.double()
+        model = model.float()
         optimizer = Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
 
         train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True)
@@ -172,7 +172,6 @@ def train_test_eval(model, train_loader, test_loader, val_loader, optimizer, nod
         test_acc = eval_acc(model, test_loader, optimizer, 
             node_num_per_graph, sequence_len, 
             window_len, padding=padding,y_type=y_type)
-        
     else:
         """
         If predicting the future movement, will first use predictor model to
@@ -236,7 +235,10 @@ def run_windowed_model( model,loader,opt,node_num_per_graph,sequence_len,
         loss_fun = F.nll_loss
 
     if 'valid' in padding:
-        res_len = sequence_len - window_len
+        if 'mid' in padding:
+            res_len = sequence_len - window_len//2*2
+        else:
+            res_len = sequence_len - window_len
     else: 
         res_len = sequence_len
 
@@ -245,29 +247,18 @@ def run_windowed_model( model,loader,opt,node_num_per_graph,sequence_len,
     total_elems = 0
     total_correct = 0
     for data in loader: 
-        if model.training:
-            opt.zero_grad()
         x = data['x']
         x = torch.flatten(x,0,1)        
-        dim = 1 if y_type=='regression' else 2
-        res = torch.zeros( x.shape[0], res_len, dim, device=device ).double()
-
+        
         if padding == 'left':
-            x = x.to(device).double()
+            x = x.to(device).float()
             x = torch.cat( [x, torch.zeros( node_num_per_graph, window_len-1, 1 ,device=device)], dim=1 )
         elif padding == 'right':
-            x = x.to(device).double()
+            x = x.to(device).float()
             x = torch.cat( [ torch.zeros( node_num_per_graph, window_len-1, 1 ,device=device), x], dim=1 )
         else:
-            x = x.to(device).double()
-
-        for time_step in range(res_len):
-            out = model(x[:,time_step:time_step+window_len]) 
-            #[ batch_size,1 ] for regression;
-            #[ batch_size,2 ] for classification
-            #res size is [ batch_size, time_steps, 2 ] for classification
-            res[:,time_step,:] = out
-            
+            x = x.to(device).float()
+                
         if y_type == 'regression':
             y = torch.flatten(data['y_reg'],0,1).to(device)
         else:
@@ -278,32 +269,36 @@ def run_windowed_model( model,loader,opt,node_num_per_graph,sequence_len,
             y = y[:,window_len:]
         elif padding == 'valid-left':
             y = y[:,:-1*window_len]
+        elif padding == 'valid-mid':
+            erase = window_len//2
+            y = y[:,erase:-1*erase]
 
-        #Train or not train
-        if y_type == 'classification':
-            res = res.transpose(1,2) #nll loss takes [N,Class,D] input
-        else:
-            res = res.squeeze(2)
-        if model.training:
-            loss = loss_fun( res, y )
-            loss.backward()
-            opt.step()
-        else:
-            with torch.no_grad():
-                loss = loss_fun( res, y )
-
-        #Flatten to create a vector for comparison
-        y = torch.flatten(y)
-        res = torch.flatten(res.max(1)[1])
-        
-        #Find the accuracy of the model
-        if y_type == 'classification':
-            #res will have switched its 1 and 2 axis here
-            total_correct += y.eq( res ).sum().detach()
-        else: 
-            #Fuzzy accuracy
-            delta = 0.01
-            total_correct += (torch.abs( res - y ) < delta).sum().detach()
+        loss = 0
+        for time_step in range(res_len):
+            out = model(x[:, time_step:time_step+window_len]) 
+            #[ batch_size,1 ] for regression;
+            #[ batch_size,2 ] for classification
+            y_temp = y[:, time_step]
+            if y_type == 'regression':
+                y_temp = y_temp.unsqueeze(1)
+            #Calculate and add loss
+            if model.training:    
+                loss_temp = loss_fun( out, y_temp )
+                opt.zero_grad()
+                loss_temp.backward()
+                opt.step()
+                loss += loss_temp.detach()
+            else:
+                with torch.no_grad():
+                    loss += loss_fun( out, y_temp ).detach()
+            #Find the accuracy of the model
+            if y_type == 'classification':
+                #res will have switched its 1 and 2 axis here
+                total_correct += y_temp.eq( out.argmax(dim=1) ).sum().detach()
+            else: 
+                #Fuzzy accuracy
+                delta = 0.0001
+                total_correct += (torch.abs( out - y_temp ) < delta).sum().detach()
 
         total_elems += torch.numel(y)
         total_loss += loss.detach()
@@ -312,7 +307,6 @@ def run_windowed_model( model,loader,opt,node_num_per_graph,sequence_len,
         #Manually delete the variables to free memory in GPU
         del x
         del y
-        del res
         torch.cuda.empty_cache()
 
     return torch.true_divide(total_correct, total_elems), torch.true_divide(total_loss, batch_num)
