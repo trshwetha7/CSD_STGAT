@@ -6,7 +6,7 @@ from train_eval import cross_validation_with_val_set, paddings, y_types
 from get_dataset import CSD_dataset
 from modules.linear import MLP_class, MLP_reg, MLP_pred
 from modules.conv1d import conv1d_class,conv1d_reg
-from modules.gcn import GCN_class
+from modules.gcn import GCN_class, GCN_reg
 
 """
 Reproducibility
@@ -41,7 +41,7 @@ dropout = 0.5
 node_num_per_graph = N
 sequence_len = T 
 padding = paddings.valid_mid #Can be right, left, valid_right, valid_left, valid_mid
-y_type = y_types.classification #Can be regression or classification
+y_type = y_types.regression #Can be regression or classification
 pred = False 
 pred_len = 60
 
@@ -61,7 +61,7 @@ kernel_num2 = 300
 activation = torch.nn.ReLU()
 
 dataset = CSD_dataset( path, [] ).read()
-dataset.summarize()
+#dataset.summarize()
 DGL_g = dataset.get_DGL_graph(batch_size)
 g = dataset.get_adj()
 
@@ -69,7 +69,8 @@ g = dataset.get_adj()
 #model = conv1d_reg( kernel_num1,kernel_num2,window_len, dropout ) 
 #model = MLP_class( window_len, hiddens, layers, 2, dropout )
 #model = MLP_reg( window_len, hiddens, layers, 1, dropout )
-model = GCN_class( DGL_g, window_len, hiddens, 2, layers, activation, dropout )
+#model = GCN_class( DGL_g, window_len, hiddens, 2, layers, activation, dropout )
+model = GCN_reg( DGL_g, window_len, hiddens, 1, layers, activation, dropout )
 
 num_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
 print('------------\nStarting model {}; \nNumber of Params: {}; Hidden: {}; Layers: {}\n------------'.format(model,num_params,hiddens,layers))

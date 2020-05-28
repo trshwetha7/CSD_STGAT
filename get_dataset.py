@@ -139,10 +139,10 @@ class CSD_dataset(Dataset):
             y_std = y_reg.std()
             y_1_count = y_class.sum()
             y_0_count = torch.numel(y_class) - y_class.sum()
-            print("{:6d} {:8.3f} {:8.3f} {:8.3f} {:8.3f} {:8.3f} {:8.3f} {:8.3f} {:8.3f} {:12d} {:12d} {:12.3%} {:12.3%}".format(
+            print("{:6d} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:12d} {:12d} {:12.5%} {:12.5%}".format(
                     k, x_mean, y_mean ,x_min , y_min,x_max , y_max,x_std, y_std , 
-                    y_1_count, y_0_count, torch.true_divide( y_1_count ,(y_0_count+y_1_count)),
-                    torch.true_divide(y_0_count , (y_0_count+y_1_count) )
+                    y_1_count, y_0_count, torch.true_divide( y_0_count ,(y_0_count+y_1_count)),
+                    torch.true_divide(y_1_count , (y_0_count+y_1_count) )
                 ))
 
 def process_csv_to_pt():

@@ -27,6 +27,30 @@ class GCN_class(nn.Module):
     def reset_parameters(self):
         self.GCN.reset_parameters()
 
+class GCN_reg(nn.Module):
+    def __init__(self,
+                 g,
+                 in_feats,
+                 n_hidden,
+                 n_classes,
+                 n_layers,
+                 activation,
+                 dropout):
+        super(GCN_reg, self).__init__()
+        self.GCN = GCN( g,
+                 in_feats,
+                 n_hidden,
+                 n_classes,
+                 n_layers,
+                 activation,
+                 dropout )
+
+    def forward(self, features):
+        return self.GCN(features)
+    
+    def reset_parameters(self):
+        self.GCN.reset_parameters()
+
 class GCN(nn.Module):
     def __init__(self,
                  g,
