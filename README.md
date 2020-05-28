@@ -26,3 +26,9 @@ The dataset will be automatically downloaded and will occupy about 3GB of space.
 ```
 python main.py
 ```
+
+## Requirements
+PyTorch
+sklearn
+numpy
+dgl
