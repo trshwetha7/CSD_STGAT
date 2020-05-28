@@ -28,10 +28,10 @@ python main.py
 ```
 
 ## Requirements
-PyTorch \\
-sklearn \\
-numpy \\
-dgl \\
-scipy \\
-tarfile \\ 
-urllib \\
+* PyTorch 
+* sklearn 
+* numpy 
+* dgl 
+* scipy 
+* tarfile  
+* urllib 
