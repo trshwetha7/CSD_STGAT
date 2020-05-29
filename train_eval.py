@@ -313,7 +313,7 @@ def run_windowed_model( model,loader,opt,node_num_per_graph,sequence_len,
                 total_correct += y_temp.eq( out.argmax(dim=1) ).sum().detach()
             else: 
                 #Fuzzy accuracy
-                delta = 1e-4
+                delta = 1e-5
                 total_correct += (torch.abs( out - y_temp ) < delta).sum().detach()
 
         total_elems += torch.numel(y)

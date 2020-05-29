@@ -31,7 +31,7 @@ T = 749
 window_len = 100
 folds = 6
 epochs = 1000
-batch_size = 1
+batch_size = 20
 lr = 0.001
 lr_decay_factor = 0.2
 lr_decay_step_size = 50
@@ -62,6 +62,7 @@ activation = torch.nn.ReLU()
 
 dataset = CSD_dataset( path, [] ).read()
 #dataset.summarize()
+dataset.denoise()
 DGL_g = dataset.get_DGL_graph(batch_size)
 g = dataset.get_adj()
 

@@ -2,6 +2,7 @@ import numpy as np
 import torch
 from torch.utils.data.dataset import Dataset
 from os import walk
+from denoise import graph_denoiser
 import os
 import urllib.request
 import tarfile
@@ -14,7 +15,7 @@ num_graphs = 35
 url = 'https://cmu.box.com/shared/static/zhqdxd1g14f5t50nhbv7zc53zgko5c2g.tar' 
 
 class CSD_dataset(Dataset):
-    def __init__(self, root_path='.', episode_lst=[], file_dict=None):
+    def __init__(self, root_path='.', episode_lst=[], file_dict=None,alpha=10):
         """ Creates and initializes a dataset
         Args:
             root_path: The directory from which it will look for data 
@@ -23,6 +24,7 @@ class CSD_dataset(Dataset):
             blank if you are creating a new file_dict.
             episode_lst: A list to specify which episode to include in dataset. 
             If left blank, will include all episodes.
+            alpha: The tuning parameter for denoising.
         """
         super(CSD_dataset, self).__init__()
         assert file_dict==None or (file_dict!=None and len(episode_lst) == len(file_dict))
@@ -30,6 +32,7 @@ class CSD_dataset(Dataset):
         self.name = 'CSD_dataset'
         self.root_path = root_path
         self.episode_lst = episode_lst
+        self.read_file = False #A boolean variable to indicate whether files had been read
         if file_dict == None:
             if len(episode_lst) == 0:
                 self.episode_lst = range(num_graphs)
@@ -39,6 +42,7 @@ class CSD_dataset(Dataset):
                 for filename in filenames:
                     if 'adj' in filename:
                         self.adj = get_adj(os.path.join(root, filename))
+                        self.graph_denoiser = graph_denoiser(self.adj, alpha)
                     elif 'ep' in filename:
                         ep_id = int(filename[2:4])
                         if ep_id in self.episode_lst:
@@ -63,6 +67,7 @@ class CSD_dataset(Dataset):
         else:
             self.episode_lst = list( file_dict.keys() )
             self.file_dict = file_dict
+            self.read_file = True
 
     def get_adj(self):
         """ Returns the adjacency matrix
@@ -70,6 +75,14 @@ class CSD_dataset(Dataset):
             adj: the adjacency matrix of the dataset.
         """
         return self.adj
+    
+    def denoise(self):
+        """ Denoises the dataset's observations
+        """
+        assert self.read_file
+        for _, (k, v) in enumerate(self.file_dict.items()):
+            x_new = self.graph_denoiser.denoise(v[0].squeeze(2)).unsqueeze(2)
+            self.file_dict[k] = ( x_new,v[1],v[2] )
     
     def get_DGL_graph(self,batch_size):
         """ Returns the DGL graph
@@ -108,6 +121,7 @@ class CSD_dataset(Dataset):
         return len(self.file_dict)
     
     def read(self):
+        self.read_file = True
         for ep in self.episode_lst:
             filename = self.file_dict[ep]
             tup = torch.load( filename )
@@ -115,6 +129,7 @@ class CSD_dataset(Dataset):
         return self
 
     def __getitem__(self, idx):
+        assert self.read_file 
         ep_id = self.episode_lst[idx]
         tup = self.file_dict[ep_id]
         return {'x':tup[0],'y_reg':tup[1],'y_class':tup[2]}
