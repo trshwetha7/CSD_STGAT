@@ -69,6 +69,33 @@ class CSD_dataset(Dataset):
             self.file_dict = file_dict
             self.read_file = True
 
+    def normalize_dataset(self,test,val):
+        """ Normalizes the dataset using
+            statistics of training set
+            Args:
+                self: Needs to be the training set
+        """
+        Max, Min = self._normalize()
+        test._normalize(Max, Min)
+        val._normalize(Max, Min)
+        
+    def _normalize(self,Max=None,Min=None):
+        """ Normalizes the dataset
+        """
+        assert self.read_file
+        if Max==None and Min==None:
+            Max = 0
+            Min = 100
+            for ep in self.episode_lst:
+                Max = max( self.file_dict[ep][0].max(), self.file_dict[ep][1].max(), Max )
+                Min = min( self.file_dict[ep][0].min(), self.file_dict[ep][1].min(), Max )
+        for (k, v) in self.file_dict.items():
+            x_new = (v[0] - Min)/(Max - Min)
+            y_reg_new = (v[1] - Min)/(Max - Min)
+            self.file_dict[k] = (x_new, y_reg_new, v[2])
+
+        return Max, Min
+
     def get_adj(self):
         """ Returns the adjacency matrix
         Returns:
@@ -80,7 +107,7 @@ class CSD_dataset(Dataset):
         """ Denoises the dataset's observations
         """
         assert self.read_file
-        for _, (k, v) in enumerate(self.file_dict.items()):
+        for (k, v) in self.file_dict.items():
             x_new = self.graph_denoiser.denoise(v[0].squeeze(2)).unsqueeze(2)
             self.file_dict[k] = ( x_new,v[1],v[2] )
     
@@ -192,10 +219,6 @@ def get_series(path_series):
         Series[ :,:,0,graph_id ] = matrix[ :N,      graph_id*T : (graph_id+1)*T ]
         Series[ :,:,1,graph_id ] = matrix[ N:2*N ,  graph_id*T : (graph_id+1)*T ]
         Series[ :,:,2,graph_id ] = matrix[ 2*N:3*N, graph_id*T : (graph_id+1)*T ]
-
-    max = Series.max()
-    min = Series.min()
-    Series = (Series - min) / (max - min)
 
     return Series
 

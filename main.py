@@ -12,7 +12,7 @@ from modules.gat import GAT_class, GAT_reg
 """
 Reproducibility
 """
-seed = 1
+seed = 3
 torch.manual_seed(seed)
 torch.cuda.manual_seed(seed)
 torch.cuda.manual_seed_all(seed)  
@@ -29,15 +29,14 @@ will reduce length of window_len from it.
 """
 N = 340
 T = 749
-window_len = 200
+window_len = 50
 folds = 6
 epochs = 1000
 batch_size = 20
 lr = 0.001
 lr_decay_factor = 0.2
-lr_decay_step_size = 50
+lr_decay_step_size = 10
 weight_decay = 0.0005
-dropout = 0.5
 
 node_num_per_graph = N
 sequence_len = T 
@@ -51,12 +50,11 @@ device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
 
 """
-Dataset processing. Can print out the summary of dataset or 
-denoise the observations.
+Dataset processing. 
 """
 dataset = CSD_dataset( path, [] ).read()
-#dataset.summarize()
-dataset.denoise()
+dataset.summarize()
+#dataset.denoise()
 DGL_g = dataset.get_DGL_graph(batch_size)
 g = dataset.get_adj()
 
@@ -68,10 +66,11 @@ Regression models:
 input size [batch, window_len, 1] -> output size [batch, 1].
 """
 layers = 3
-hiddens = 128
+hiddens = 64
 kernel_num1 = 200
 kernel_num2 = 300
 head = 3
+dropout = 0.3
 negative_slope = 0.01
 residual = False
 

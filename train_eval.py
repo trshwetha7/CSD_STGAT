@@ -9,7 +9,7 @@ from sklearn.model_selection import KFold
 from torch.utils.data import DataLoader
 import enum
 
-class paddings(object):
+class paddings(enum.Enum):
     right = 0
     left = 1
     valid_left = 2
@@ -54,6 +54,9 @@ def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
         train_dataset = dataset.split(train_idx)
         test_dataset = dataset.split(test_idx)
         val_dataset = dataset.split(val_idx)
+
+        #Apply the normalization on the datasets based on training stats
+        train_dataset.normalize_dataset(test_dataset, val_dataset)
 
         model.reset_parameters()
         model = model.float()
@@ -248,7 +251,8 @@ def run_windowed_model( model,loader,opt,node_num_per_graph,sequence_len,
     if y_type is y_types.regression:
         loss_fun = F.l1_loss
     else:
-        loss_fun = F.nll_loss
+        #Imbalanced classification loss
+        loss_fun = nn.NLLLoss(weight=torch.tensor([5/6.6,1-5/6.6],device=device))
 
     if padding in valid_paddings:
         if padding is paddings.valid_mid:
