@@ -11,7 +11,6 @@ class GCN_class(nn.Module):
                  n_hidden,
                  n_classes,
                  n_layers,
-                 activation,
                  dropout):
         super(GCN_class, self).__init__()
         self.g = g
@@ -20,8 +19,7 @@ class GCN_class(nn.Module):
                  n_hidden,
                  n_classes,
                  n_layers,
-                 activation,
-                 dropout )
+                 dropout=dropout )
 
     def forward(self, features):
         g = stack_batch_graph( features ,self.g )
@@ -37,7 +35,6 @@ class GCN_reg(nn.Module):
                  n_hidden,
                  n_classes,
                  n_layers,
-                 activation,
                  dropout):
         super(GCN_reg, self).__init__()
         self.g = g
@@ -46,8 +43,7 @@ class GCN_reg(nn.Module):
                  n_hidden,
                  n_classes,
                  n_layers,
-                 activation,
-                 dropout )
+                 dropout=dropout )
 
     def forward(self, features):
         g = stack_batch_graph( features ,self.g )
@@ -62,15 +58,14 @@ class GCN(nn.Module):
                  n_hidden,
                  n_classes,
                  n_layers,
-                 activation,
-                 dropout):
+                 dropout=0.5):
         super(GCN, self).__init__()
         self.layers = nn.ModuleList()
         # input layer
-        self.layers.append(GraphConv(in_feats, n_hidden, activation=activation))
+        self.layers.append(GraphConv(in_feats, n_hidden, activation=nn.ReLU()))
         # hidden layers
         for _ in range(n_layers - 1):
-            self.layers.append(GraphConv(n_hidden, n_hidden, activation=activation))
+            self.layers.append(GraphConv(n_hidden, n_hidden, activation=nn.ReLU()))
         # output layer
         self.layers.append(GraphConv(n_hidden, n_classes))
         self.dropout = nn.Dropout(p=dropout)
