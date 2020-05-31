@@ -97,13 +97,19 @@ class CSD_dataset(Dataset):
         #g = np.eye(self.adj.shape[0])
         return g
     
-    def denoise(self):
+    def denoise(self,x=None):
         """ Denoises the dataset's observations
+        Args: 
+            x: matrix of shape [N, *]. Optional. If not provided,
+            will denoise the observations in the dataset.
         """
         assert self.read_file
-        for (k, v) in self.file_dict.items():
-            x_new = self.graph_denoiser.denoise(v[0].squeeze(2)).unsqueeze(2)
-            self.file_dict[k] = ( x_new,v[1],v[2] )
+        if x==None:
+            for (k, v) in self.file_dict.items():
+                x_new = self.graph_denoiser.denoise(v[0].squeeze(2)).unsqueeze(2)
+                self.file_dict[k] = ( x_new,v[1],v[2] )
+        else:
+            return  self.graph_denoiser.denoise(v[0])
     
     def get_DGL_graph(self,batch_size):
         """ Returns the DGL graph
