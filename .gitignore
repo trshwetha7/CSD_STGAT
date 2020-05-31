@@ -5,4 +5,5 @@
 **/*.pt
 **/*.tar
 **/.DS_Store
+runs/
 **/__pycache__/

@@ -11,11 +11,11 @@ import scipy
 
 N = 340
 T = 749
-num_graphs = 35
+num_graphs = 50
 url = 'https://cmu.box.com/shared/static/zhqdxd1g14f5t50nhbv7zc53zgko5c2g.tar' 
 
 class CSD_dataset(Dataset):
-    def __init__(self, root_path='.', episode_lst=[], file_dict=None,alpha=10):
+    def __init__(self, root_path='.', episode_lst=[], file_dict=None, alpha=10, downsample=0):
         """ Creates and initializes a dataset
         Args:
             root_path: The directory from which it will look for data 
@@ -33,6 +33,7 @@ class CSD_dataset(Dataset):
         self.root_path = root_path
         self.episode_lst = episode_lst
         self.read_file = False #A boolean variable to indicate whether files had been read
+        self.downsample = downsample
         if file_dict == None:
             if len(episode_lst) == 0:
                 self.episode_lst = range(num_graphs)
@@ -69,39 +70,32 @@ class CSD_dataset(Dataset):
             self.file_dict = file_dict
             self.read_file = True
 
-    def normalize_dataset(self,test,val):
+    def normalize_dataset(self):
         """ Normalizes the dataset using
             statistics of training set
-            Args:
-                self: Needs to be the training set
-        """
-        Max, Min = self._normalize()
-        test._normalize(Max, Min)
-        val._normalize(Max, Min)
-        
-    def _normalize(self,Max=None,Min=None):
-        """ Normalizes the dataset
         """
         assert self.read_file
-        if Max==None and Min==None:
-            Max = 0
-            Min = 100
-            for ep in self.episode_lst:
-                Max = max( self.file_dict[ep][0].max(), self.file_dict[ep][1].max(), Max )
-                Min = min( self.file_dict[ep][0].min(), self.file_dict[ep][1].min(), Max )
         for (k, v) in self.file_dict.items():
-            x_new = (v[0] - Min)/(Max - Min)
-            y_reg_new = (v[1] - Min)/(Max - Min)
-            self.file_dict[k] = (x_new, y_reg_new, v[2])
+            x = v[0]
+            Ma = x.max()
+            Mi = x.min()
+            new_x = (x-Mi)/(Ma-Mi)
 
-        return Max, Min
+            y = v[1]
+            Ma = y.max()
+            Mi = y.min()
+            new_y = (y-Mi)/(Ma-Mi)
+
+            self.file_dict[k] = (new_x, new_y, v[2])
 
     def get_adj(self):
         """ Returns the adjacency matrix
         Returns:
             adj: the adjacency matrix of the dataset.
         """
-        return self.adj
+        g = self.adj
+        #g = np.eye(self.adj.shape[0])
+        return g
     
     def denoise(self):
         """ Denoises the dataset's observations
@@ -117,7 +111,9 @@ class CSD_dataset(Dataset):
             adj: the DGL graph of the dataset.
         """
         g = dgl.DGLGraph()
-        sp_mtx = scipy.sparse.coo_matrix(self.adj)
+        g_get = self.adj
+        # g_get = np.eye(self.adj.shape[0])
+        sp_mtx = scipy.sparse.coo_matrix(g_get)
         g.from_scipy_sparse_matrix( sp_mtx )
         return g
 
@@ -152,7 +148,15 @@ class CSD_dataset(Dataset):
         for ep in self.episode_lst:
             filename = self.file_dict[ep]
             tup = torch.load( filename )
-            self.file_dict[ep] = tup
+            if self.downsample == 0:
+                self.file_dict[ep] = tup
+            else:
+                tup_new = (
+                    tup[0][:,::self.downsample], 
+                    tup[1][:,::self.downsample], 
+                    tup[2][:,::self.downsample]
+                    )
+                self.file_dict[ep] = tup_new
         return self
 
     def __getitem__(self, idx):
@@ -201,6 +205,7 @@ def process_csv_to_pt():
             filename = 'ep0'+str(i)+'.pt'
         else:
             filename = 'ep'+str(i)+'.pt'
+        print(i,'th file finished')
         torch.save( series_single, os.path.join(to_path, filename) )
 
 def get_series(path_series):

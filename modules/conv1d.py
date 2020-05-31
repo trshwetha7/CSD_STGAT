@@ -5,7 +5,7 @@ import torch.nn.functional as F
 class conv1d_class(nn.Module):
     def __init__(self,kernel_num1, kernel_num2, window_size,dropout):
         super(conv1d_class,self).__init__()
-        assert window_size == 100
+        assert window_size == 300
         self.conv = conv1d_nn( kernel_num1,kernel_num2, 2, dropout )
     
     def forward(self, x):
@@ -17,7 +17,7 @@ class conv1d_class(nn.Module):
 class conv1d_reg(nn.Module):
     def __init__(self,kernel_num1, kernel_num2, window_size,dropout):
         super(conv1d_reg,self).__init__()
-        assert window_size == 100
+        assert window_size == 300
         self.conv = conv1d_nn( kernel_num1,kernel_num2, 1, dropout )
     
     def forward(self, x):
@@ -32,13 +32,13 @@ class conv1d_nn(nn.Module):
         assert kernel_num1 < kernel_num2
         #Add batch norm and activation
         self.dropout = dropout
-        self.conv1 = nn.Conv1d( 1, kernel_num1//2, 10 )
-        self.conv2 = nn.Conv1d( kernel_num1//2, kernel_num1, 10 )
-        self.pool1 = nn.MaxPool1d( 4, stride=4 )
+        self.conv1 = nn.Conv1d( 1, kernel_num1//2, 50 )
+        self.conv2 = nn.Conv1d( kernel_num1//2, kernel_num1, 50 )
+        self.pool1 = nn.MaxPool1d( 3, stride=3 )
 
-        self.conv3 = nn.Conv1d( kernel_num1, kernel_num1+(kernel_num2-kernel_num1)//2 , 10 )
-        self.conv4 = nn.Conv1d(kernel_num1+(kernel_num2-kernel_num1)//2, kernel_num2, 10)
-        self.pool2 = nn.AvgPool1d( 2 )
+        self.conv3 = nn.Conv1d( kernel_num1, kernel_num1+(kernel_num2-kernel_num1)//2 , 50 )
+        self.conv4 = nn.Conv1d(kernel_num1+(kernel_num2-kernel_num1)//2, kernel_num2, 16)
+        self.pool2 = nn.AvgPool1d( 3 )
 
         self.lin_final_1 = nn.Linear( kernel_num2, kernel_num2 )
         self.lin_final_2 = nn.Linear( kernel_num2, out_features )

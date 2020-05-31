@@ -61,11 +61,14 @@ class GCN(nn.Module):
                  dropout=0.5):
         super(GCN, self).__init__()
         self.layers = nn.ModuleList()
+        self.bns = nn.ModuleList()
         # input layer
         self.layers.append(GraphConv(in_feats, n_hidden, activation=nn.ReLU()))
+        self.bns.append( nn.BatchNorm1d(n_hidden) )
         # hidden layers
         for _ in range(n_layers - 1):
             self.layers.append(GraphConv(n_hidden, n_hidden, activation=nn.ReLU()))
+            self.bns.append( nn.BatchNorm1d(n_hidden) )
         # output layer
         self.layers.append(GraphConv(n_hidden, n_classes))
         self.dropout = nn.Dropout(p=dropout)
@@ -74,11 +77,14 @@ class GCN(nn.Module):
         h = features
         h = h.squeeze(2)
         for i, layer in enumerate(self.layers):
-            if i != 0:
-                h = self.dropout(h)
             h = layer(g, h)
+            if i < len(self.layers)-1:
+                h = self.dropout(h)
+                h = self.bns[i](h)
         return h
     
     def reset_parameters(self):
         for layer in self.layers:
             layer.reset_parameters()
+        for bn in self.bns:
+            bn.reset_parameters()
