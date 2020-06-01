@@ -1,24 +1,35 @@
-delta = 1e-6;
-N = 340;
-T = 749;
-load('processed_data/Subject_1_Artificial_CSD_ECoG_speed_9.22_width_0.87_Alphax_-10.7_Alphay_12.6.mat')
-x1 = EEG;
-y1_reg = EEG_GT;
-y1_class = EEG_GT > delta;
+x=[];
+y_reg = [];
+y_class = [];
+myDir = uigetdir; %gets directory
+myFiles = dir(fullfile(myDir,'*.mat')); %gets all wav files in struct
+for k = 1:length(myFiles)
+  baseFileName = myFiles(k).name;
+  fullFileName = fullfile(myDir, baseFileName);
+  fprintf(1, 'Now reading %s\n', fullFileName);
+  load( fullFileName );
+  EEG_GT = create_intermediate_labels(EEG_GT);
+  x = [x, EEG_PW];
+  y_class = [y_class, EEG_GT];
+end
 
-load('processed_data/Subject_1_Artificial_CSD_ECoG_speed_9.22_width_0.87_Alphax_-11.3_Alphay_24.1.mat')
-x2 = EEG;
-y2_reg = EEG_GT;
-y2_class = EEG_GT > delta;
+Data = [x;y_class];
+csvwrite('ready_data/series.txt',Data)
 
-load('processed_data/Subject_1_Artificial_CSD_ECoG_speed_9.22_width_0.87_Alphax_-10.7_Alphay_12.6.mat')
-x3 = EEG;
-y3_reg = EEG_GT;
-y3_class = EEG_GT > delta;
+function labels = create_intermediate_labels(labels)
+    partition = 5;
 
-Data = [x1,y1_reg,y1_class];
-csvwrite('ready_data/Data1.txt',Data)
-Data = [x2,y2_reg,y2_class];
-csvwrite('ready_data/Data2.txt',Data)
-Data = [x3,y3_reg,y3_class];
-csvwrite('ready_data/Data3.txt',Data)
+    for i=1:size(labels,1) %Assuming every episode has only one CSD
+        seg_len = sum(labels(i,:));
+        if seg_len == 0
+            continue
+        end
+        enter = ceil(seg_len/partition);
+        leave = enter;
+        stable = seg_len - leave - enter;
+        seg = ones( 1, seg_len );
+        seg(1:enter) = 2;
+        seg(enter+stable:enter+stable+leave) = 3;
+        labels(i,labels(i,:)>0) = seg;
+    end
+end

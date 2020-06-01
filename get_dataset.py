@@ -36,7 +36,7 @@ class CSD_dataset(Dataset):
         self.downsample = downsample
         if file_dict == None:
             if len(episode_lst) == 0:
-                self.episode_lst = range(num_graphs)
+                self.episode_lst = list(range(num_graphs))
             self.file_dict = {}
             #First will get a dict of all the files in the specified directory
             for (root,_,filenames) in walk(root_path):

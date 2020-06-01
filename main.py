@@ -12,6 +12,8 @@ from modules.gat import GAT_class
 from modules.resnet import resnet18, resnet34, resnet101, resnet152, resnet50
 from modules.lstm import LSTM_class
 
+from render_CSD import CSD_visualizer
+
 parser = argparse.ArgumentParser()
 """
 Parameters for the problem.
@@ -49,8 +51,8 @@ parser.add_argument('--kernel_num_1', type=int, default=100)
 parser.add_argument('--kernel_num_2', type=int, default=160)
 parser.add_argument('--residual', type=bool, default=False)
 parser.add_argument('--lstm_bidirectional', type=bool, default=False)
-
 args = parser.parse_args()
+
 """
 Reproducibility
 """
@@ -72,15 +74,12 @@ padding_dict = {
     'right': paddings.right
 }
 padding = padding_dict[args.padding]
-
 path = '/afs/ece.cmu.edu/usr/xujinl/CSD/Data/ready_data/' #Will search for data in this path
-device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
 """
 Dataset processing. 
 """
 all_set = []
-
 dataset = CSD_dataset( root_path=path, episode_lst=all_set, alpha=args.alpha, downsample=args.downsample ).read()
 
 if args.denoise:
@@ -91,12 +90,14 @@ dataset.summarize()
 
 DGL_g = dataset.get_DGL_graph(args.batch_size)
 g = dataset.get_adj()
+V = CSD_visualizer()
 
 """
 Model definitions
 """
 if args.net == 'CONV1D':
-    model = conv1d_class( args.kernel_num_1, args.kernel_num_2, args.window_len, 4, args.dropout ) #Currently only support 200 length
+    assert args.window_len==200
+    model = conv1d_class( args.kernel_num_1, args.kernel_num_2, args.window_len, 4, args.dropout ) 
 elif args.net == 'MLP':
     model = MLP_class(  args.window_len,  args.hiddens,  args.layers, 4,  args.dropout )
 elif args.net == 'GCN':
@@ -116,10 +117,6 @@ num_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
 print('------------\nStarting model {}; \nNumber of Params: {}; \n------------'.format(model,num_params))
 
 if not  args.pred:
-    """
-    If not predicting, can just pass in the model.
-    """
-    model.to(device).float()
     cross_validation_with_val_set( dataset, model,  args.folds,  args.epochs,  args.batch_size,
                                      args.lr,  args.lr_decay_factor,  args.lr_decay_step_size, node_num_per_graph,
                                     sequence_len,  args.window_len, padding, args.weight_decay, args.shuffle_steps, args.log_path)

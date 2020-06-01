@@ -57,7 +57,7 @@ def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
         val_dataset = dataset.split(val_idx)
 
         model.reset_parameters()
-        model = model.float()
+        model = model.to(device).float()
         optimizer = Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
 
         train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True)
