@@ -11,7 +11,7 @@ import scipy
 
 N = 340
 T = 749
-num_graphs = 50
+num_graphs = 150
 url = 'https://cmu.box.com/shared/static/zhqdxd1g14f5t50nhbv7zc53zgko5c2g.tar' 
 
 class CSD_dataset(Dataset):
@@ -81,12 +81,7 @@ class CSD_dataset(Dataset):
             Mi = x.min()
             new_x = (x-Mi)/(Ma-Mi)
 
-            y = v[1]
-            Ma = y.max()
-            Mi = y.min()
-            new_y = (y-Mi)/(Ma-Mi)
-
-            self.file_dict[k] = (new_x, new_y, v[2])
+            self.file_dict[k] = (new_x, v[1])
 
     def get_adj(self):
         """ Returns the adjacency matrix
@@ -94,7 +89,6 @@ class CSD_dataset(Dataset):
             adj: the adjacency matrix of the dataset.
         """
         g = self.adj
-        #g = np.eye(self.adj.shape[0])
         return g
     
     def denoise(self,x=None):
@@ -107,7 +101,7 @@ class CSD_dataset(Dataset):
         if x==None:
             for (k, v) in self.file_dict.items():
                 x_new = self.graph_denoiser.denoise(v[0].squeeze(2)).unsqueeze(2)
-                self.file_dict[k] = ( x_new,v[1],v[2] )
+                self.file_dict[k] = ( x_new,v[1] )
         else:
             return  self.graph_denoiser.denoise(v[0])
     
@@ -118,7 +112,6 @@ class CSD_dataset(Dataset):
         """
         g = dgl.DGLGraph()
         g_get = self.adj
-        # g_get = np.eye(self.adj.shape[0])
         sp_mtx = scipy.sparse.coo_matrix(g_get)
         g.from_scipy_sparse_matrix( sp_mtx )
         return g
@@ -159,8 +152,7 @@ class CSD_dataset(Dataset):
             else:
                 tup_new = (
                     tup[0][:,::self.downsample], 
-                    tup[1][:,::self.downsample], 
-                    tup[2][:,::self.downsample]
+                    tup[1][:,::self.downsample]
                     )
                 self.file_dict[ep] = tup_new
         return self
@@ -169,7 +161,7 @@ class CSD_dataset(Dataset):
         assert self.read_file 
         ep_id = self.episode_lst[idx]
         tup = self.file_dict[ep_id]
-        return {'x':tup[0],'y_reg':tup[1],'y_class':tup[2]}
+        return {'x':tup[0],'y':tup[1]}
 
     def summarize(self):
         """
@@ -177,25 +169,22 @@ class CSD_dataset(Dataset):
         (Call after .read())
         """
         print( '------------\nDataset summary:' )
-        print ("{:9s} {:8s} {:8s} {:8s} {:8s} {:8s} {:8s} {:8s} {:8s} {:12s} {:12s} {:12s} {:12s}".format('Episode','x Mean','y Mean','x Min',
-            'y Min','x Max','y Max','x Std','y Std',"y 0's count","y 1's count","y 0's ratio","y 1's ratio"))
+        print ("{:9s} {:8s} {:8s} {:8s} {:8s} {:8s} {:8s} {:8s} {:8s}".format('Episode','x Mean','x Min',
+            'x Max','x Std',"y 0's ratio","y 1's ratio","y 2's ratio","y 3's ratio"))
         for k, v in self.file_dict.items():
-            (x, y_reg, y_class) = v
+            (x, y) = v
             x_mean = x.mean()
-            y_mean = y_reg.mean()
             x_min = x.min()
-            y_min = y_reg.min()
             x_max = x.max()
-            y_max = y_reg.max()
             x_std =  x.std()
-            y_std = y_reg.std()
-            y_1_count = y_class.sum()
-            y_0_count = torch.numel(y_class) - y_class.sum()
-            print("{:6d} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:12d} {:12d} {:12.5%} {:12.5%}".format(
-                    k, x_mean, y_mean ,x_min , y_min,x_max , y_max,x_std, y_std , 
-                    y_1_count, y_0_count, torch.true_divide( y_0_count ,(y_0_count+y_1_count)),
-                    torch.true_divide(y_1_count , (y_0_count+y_1_count) )
-                ))
+            y_0_count = (y==0).sum().item()
+            y_1_count = (y==1).sum().item()
+            y_2_count = (y==2).sum().item()
+            y_3_count = (y==3).sum().item()
+            all_num = y_0_count + y_1_count + y_2_count + y_3_count
+            print("{:6d} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f}".format(
+                k, x_mean, x_min, x_max, x_std, y_0_count/all_num, y_1_count/all_num, y_2_count/all_num, y_3_count/all_num
+            ))
 
 def process_csv_to_pt():
     """
@@ -221,15 +210,14 @@ def get_series(path_series):
     """
     matrix = np.genfromtxt( path_series, delimiter=',' )
     matrix = torch.from_numpy(matrix)
-    Series = torch.zeros( [N,T,3,num_graphs] ) #3 is for x, y_reg, y_class
+    Series = torch.zeros( [N,T,2,num_graphs] ) #2 is for x, y
 
-    assert matrix.shape[0] == N * 3
+    assert matrix.shape[0] == N * 2
     assert matrix.shape[1] == T * num_graphs
 
     for graph_id in range(num_graphs):
         Series[ :,:,0,graph_id ] = matrix[ :N,      graph_id*T : (graph_id+1)*T ]
         Series[ :,:,1,graph_id ] = matrix[ N:2*N ,  graph_id*T : (graph_id+1)*T ]
-        Series[ :,:,2,graph_id ] = matrix[ 2*N:3*N, graph_id*T : (graph_id+1)*T ]
 
     return Series
 
@@ -243,7 +231,7 @@ def get_datalist(path_series):
         path_series: The path to the file with recording. (string)
     Returns:
         data_list: A list of tuples of data. Each tuple contains 
-        (x, y_reg, y_class). (list)
+        (x, y). (list)
     """
     data_list = []
 
@@ -252,6 +240,6 @@ def get_datalist(path_series):
     origins = range(num_graphs)
     for origin in origins:
         data_list.append(
-            (series[:,:,0,origin].unsqueeze(2), series[:,:,1,origin], series[:,:,2,origin].long())
+            (series[:,:,0,origin].unsqueeze(2), series[:,:,1,origin].long())
         )
     return data_list

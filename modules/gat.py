@@ -35,37 +35,6 @@ class GAT_class(nn.Module):
     def reset_parameters(self):
         self.GAT.reset_parameters()
 
-class GAT_reg(nn.Module):
-    def __init__(self,
-                 g,
-                 in_feats,
-                 n_hidden,
-                 n_classes,
-                 n_layers,
-                 heads,
-                 dropout,
-                 negative_slope,
-                 residual):
-        super(GAT_reg, self).__init__()
-        self.g = g
-        self.GAT = GAT(
-                 n_layers,
-                 in_feats,
-                 n_hidden,
-                 n_classes,
-                 [heads]*n_layers,
-                 dropout,
-                 dropout,
-                 negative_slope,
-                 residual)
-
-    def forward(self, features):
-        g = stack_batch_graph( features ,self.g )
-        return self.GAT(g,features)
-    
-    def reset_parameters(self):
-        self.GAT.reset_parameters()
-
 class GAT(nn.Module):
     def __init__(self,
                  num_layers,

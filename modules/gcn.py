@@ -28,30 +28,6 @@ class GCN_class(nn.Module):
     def reset_parameters(self):
         self.GCN.reset_parameters()
 
-class GCN_reg(nn.Module):
-    def __init__(self,
-                 g,
-                 in_feats,
-                 n_hidden,
-                 n_classes,
-                 n_layers,
-                 dropout):
-        super(GCN_reg, self).__init__()
-        self.g = g
-        self.GCN = GCN(
-                 in_feats,
-                 n_hidden,
-                 n_classes,
-                 n_layers,
-                 dropout=dropout )
-
-    def forward(self, features):
-        g = stack_batch_graph( features ,self.g )
-        return self.GCN(g,features)
-    
-    def reset_parameters(self):
-        self.GCN.reset_parameters()
-
 class GCN(nn.Module):
     def __init__(self,
                  in_feats,

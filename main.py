@@ -3,12 +3,12 @@ import numpy as np
 import random
 import argparse
 
-from train_eval import cross_validation_with_val_set, paddings, y_types
+from train_eval import cross_validation_with_val_set, paddings
 from get_dataset import CSD_dataset
-from modules.linear import MLP_class, MLP_reg, MLP_pred
-from modules.conv1d import conv1d_class,conv1d_reg
-from modules.gcn import GCN_class, GCN_reg
-from modules.gat import GAT_class, GAT_reg
+from modules.linear import MLP_class
+from modules.conv1d import conv1d_class
+from modules.gcn import GCN_class
+from modules.gat import GAT_class
 from modules.resnet import resnet18, resnet34, resnet101, resnet152, resnet50
 from modules.lstm import LSTM_class
 
@@ -64,7 +64,6 @@ torch.manual_seed(seed)
 torch.backends.cudnn.benchmark = False
 torch.backends.cudnn.deterministic = True
 
-y_type = y_types.classification #Currently only support this
 padding_dict = { 
     'valid_mid': paddings.valid_mid,
     'valid_left': paddings.valid_left,
@@ -80,11 +79,9 @@ device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 """
 Dataset processing. 
 """
-alpha = 1
-high_SNR_set = [0,2,3,4,6,7,8,9,10,11,14,17,18,19,21]
 all_set = []
 
-dataset = CSD_dataset( root_path=path, episode_lst=all_set, alpha=alpha, downsample=args.downsample ).read()
+dataset = CSD_dataset( root_path=path, episode_lst=all_set, alpha=args.alpha, downsample=args.downsample ).read()
 
 if args.denoise:
     dataset.denoise()
@@ -99,19 +96,19 @@ g = dataset.get_adj()
 Model definitions
 """
 if args.net == 'CONV1D':
-    model = conv1d_class( args.kernel_num_1, args.kernel_num_2, args.window_len,  args.dropout ) #Currently only support 300 length
+    model = conv1d_class( args.kernel_num_1, args.kernel_num_2, args.window_len, 4, args.dropout ) #Currently only support 200 length
 elif args.net == 'MLP':
-    model = MLP_class(  args.window_len,  args.hiddens,  args.layers, 2,  args.dropout )
+    model = MLP_class(  args.window_len,  args.hiddens,  args.layers, 4,  args.dropout )
 elif args.net == 'GCN':
-    model = GCN_class( DGL_g,  args.window_len,  args.hiddens, 2,  args.layers,  args.dropout )
+    model = GCN_class( DGL_g,  args.window_len,  args.hiddens, 4,  args.layers,  args.dropout )
 elif args.net == 'GAT':
-    model = GAT_class( DGL_g,  args.window_len,  args.hiddens, 2,  args.layers,  args.head,  args.dropout,  args.negative_slope,  args.residual )
+    model = GAT_class( DGL_g,  args.window_len,  args.hiddens, 4,  args.layers,  args.head,  args.dropout,  args.negative_slope,  args.residual )
 elif args.net == 'RES':
     assert args.window_len==200
     resnets = [resnet18, resnet101, resnet152, resnet34, resnet50]
-    model = resnets[args.resnet_id](num_classes=2)
+    model = resnets[args.resnet_id](num_classes=4)
 elif args.net == 'LSTM':
-    model = LSTM_class(1, args.hiddens, args.layers, args.dropout, args.lstm_bidirectional, 2)
+    model = LSTM_class(1, args.hiddens, args.layers, args.dropout, args.lstm_bidirectional, 4)
 else:
     raise NotImplementedError('Network not implemented!')
 
@@ -125,4 +122,4 @@ if not  args.pred:
     model.to(device).float()
     cross_validation_with_val_set( dataset, model,  args.folds,  args.epochs,  args.batch_size,
                                      args.lr,  args.lr_decay_factor,  args.lr_decay_step_size, node_num_per_graph,
-                                    sequence_len,  args.window_len, y_type, padding, args.weight_decay, args.shuffle_steps, args.log_path)
+                                    sequence_len,  args.window_len, padding, args.weight_decay, args.shuffle_steps, args.log_path)

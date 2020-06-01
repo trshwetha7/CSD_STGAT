@@ -15,30 +15,6 @@ class MLP_class(nn.Module):
     def reset_parameters(self):
         self.MLP.reset_parameters()
 
-class MLP_reg(nn.Module):
-    def __init__(self, in_feature, hidden_size, num_layers, output_size, dropout=0.5):
-        super(MLP_reg, self).__init__()
-        #MLP treats the sequence as independent features.
-        self.MLP = MLP(in_feature, hidden_size, num_layers, output_size, dropout)
-    
-    def forward(self, x):
-        return self.MLP(x)
-
-    def reset_parameters(self):
-        self.MLP.reset_parameters()
-
-class MLP_pred(nn.Module):
-    def __init__(self, in_feature, hidden_size, num_layers, output_size, dropout=0.5):
-        super(MLP_pred, self).__init__()
-        #MLP treats the sequence as independent features.
-        self.MLP = MLP(in_feature, hidden_size, num_layers, output_size, dropout)
-    
-    def forward(self, x):
-        return self.MLP(x)
-
-    def reset_parameters(self):
-        self.MLP.reset_parameters()
-
 class MLP(nn.Module):
     def __init__(self, in_feature, hidden_size, num_layers, output_size, dropout=0.5):
         super(MLP, self).__init__()

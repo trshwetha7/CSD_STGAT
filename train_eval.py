@@ -23,10 +23,6 @@ class paddings(enum.Enum):
 valid_paddings = [paddings.valid_left, paddings.valid_right, paddings.valid_mid]
 pad_paddings = [paddings.left, paddings.right]
 
-class y_types(enum.Enum):
-    regression = 0
-    classification = 1
-
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
 def k_fold(dataset, folds):
@@ -48,7 +44,7 @@ def k_fold(dataset, folds):
 
 def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
                                   lr, lr_decay_factor, lr_decay_step_size,
-                                  node_num_per_graph, sequence_len, window_len, y_type,padding,
+                                  node_num_per_graph, sequence_len, window_len, padding,
                                   weight_decay,shuffle_steps,path,pred=False,pred_len=20,predictor=None):
 
     val_losses, test_scores, durations, train_scores, epoch_fin = [], [], [], [], []
@@ -82,7 +78,7 @@ def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
         for epoch in range(1, epochs + 1):
             train_F1, test_F1, val_loss = train_test_eval(model, train_loader, test_loader, 
                     val_loader, optimizer, node_num_per_graph, sequence_len, window_len, padding,
-                    y_type, pred, pred_len, predictor,shuffle_steps,writer,fold)
+                    pred, pred_len, predictor,shuffle_steps,writer,fold)
 
             val_losses.append(val_loss)
             train_scores.append(train_F1)
@@ -156,7 +152,7 @@ def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
     return loss_mean, test_acc_mean
 
 def train_test_eval(model, train_loader, test_loader, val_loader, optimizer, node_num_per_graph,
-                    sequence_len, window_len, padding, y_type, pred, pred_len, predictor,shuffle_steps,
+                    sequence_len, window_len, padding, pred, pred_len, predictor,shuffle_steps,
                     writer,fold):
 
     """ This function implements the training, testing, and eval of a model.
@@ -170,7 +166,6 @@ def train_test_eval(model, train_loader, test_loader, val_loader, optimizer, nod
         sequence_len: The length of a graph. (integer)
         window_len: The length of the sliding window. (integer)
         padding: The type of padding to use. For more details, look up run_windowed_model. (enum)
-        y_type: The type of task to carry out. (enum)
         pred: Wether using prediction task or not. (bool)
         pred_len: Length of prediction. (integer)
         writer: The tensorboardX summary writer. 
@@ -184,15 +179,15 @@ def train_test_eval(model, train_loader, test_loader, val_loader, optimizer, nod
 
     train_acc, train_loss = train(model, train_loader, optimizer, 
         node_num_per_graph, sequence_len, 
-        window_len,padding=padding,y_type=y_type, shuffle_steps=shuffle_steps)
+        window_len,padding=padding,shuffle_steps=shuffle_steps)
 
     val_acc, val_loss = eval_loss(model, val_loader, optimizer,
             node_num_per_graph, sequence_len, 
-        window_len,padding=padding,y_type=y_type, shuffle_steps=shuffle_steps)
+        window_len,padding=padding,shuffle_steps=shuffle_steps)
 
     test_acc, test_loss = eval_acc(model, test_loader, optimizer, 
         node_num_per_graph, sequence_len, 
-        window_len,padding=padding,y_type=y_type, shuffle_steps=shuffle_steps)
+        window_len,padding=padding,shuffle_steps=shuffle_steps)
 
     writer.add_scalar( 'train/fold_'+str(fold)+'/loss', train_loss )
     writer.add_scalar( 'train/fold_'+str(fold)+'/acc', train_acc )
@@ -204,25 +199,25 @@ def train_test_eval(model, train_loader, test_loader, val_loader, optimizer, nod
     return train_acc, test_acc, val_loss
 
 def eval_acc( model, loader, optimizer, node_num_per_graph, sequence_len, 
-    window_len,padding,y_type,shuffle_steps ):
+    window_len,padding,shuffle_steps ):
     model.eval()
     return run_windowed_model( model,loader,optimizer,node_num_per_graph,sequence_len,
-        window_len,padding,y_type,shuffle_steps )
+        window_len,padding,shuffle_steps )
 
 def eval_loss( model, loader, optimizer, node_num_per_graph, sequence_len, 
-    window_len,padding, y_type,shuffle_steps ):
+    window_len,padding,shuffle_steps ):
     model.eval()
     return run_windowed_model( model,loader,optimizer,node_num_per_graph,sequence_len,
-        window_len,padding,y_type,shuffle_steps )
+        window_len,padding,shuffle_steps )
 
 def train( model, loader, optimizer, node_num_per_graph, sequence_len, 
-    window_len,padding, y_type, shuffle_steps ):
+    window_len,padding,shuffle_steps ):
     model.train()
     return run_windowed_model( model,loader,optimizer,node_num_per_graph,sequence_len,
-        window_len,padding,y_type,shuffle_steps )
+        window_len,padding,shuffle_steps )
 
 def run_windowed_model( model,loader,opt,node_num_per_graph,sequence_len,
-        window_len=100,padding=paddings.valid_left,y_type=y_types.regression,shuffle_steps=False ):
+        window_len=100,padding=paddings.valid_left,shuffle_steps=False ):
     """ This function does a single run through the loader. 
 
     Args:
@@ -233,28 +228,21 @@ def run_windowed_model( model,loader,opt,node_num_per_graph,sequence_len,
         sequence_len: The length of all sequences. (integer)
         window_len: The length of the sliding window. (integer)
         padding: the type of padding to deal with invalid positions. (enum)
-        y_type: The type of task being done. (enum)
     
     Returns:
-        acc: The accuracy of the whole run through dataloader. When doing regression tasks,
-            a fuzzy accurary is used. Delta is an adjustable threshold for fuzzy accuracy.
+        acc: The accuracy of the whole run through dataloader. 
         loss: The average loss across all batches.
 
     1. Will train the model if it's in training mode.
-    2. Regression task will need the model to predict the exact magnitude undernneath each node, 
-        while the classification task will ask the model to simply say yes or no.
-    3. Possible values for paddings argument:
+    2. Possible values for paddings argument:
         a. 'right': Pad zeros to the end and align the windowing result to the start of the window.
         b. 'left': Pad zeros to the start and align the windowing result to the end of the window.
         c. 'valid_left': Ignore the results that include invalid positions and align result to the left.
         d. 'valid_right': Ignore the results that include invalid positions and align result to the right.
         e. 'valid_mid': Ignore the results that include invalid positions and align result to the middle.
     """
-    if y_type is y_types.regression:
-        loss_fun = F.l1_loss
-    else:
-        #Imbalanced classification loss
-        loss_fun = nn.NLLLoss()
+
+    loss_fun = nn.NLLLoss()
 
     if padding in valid_paddings:
         if padding is paddings.valid_mid:
@@ -278,10 +266,7 @@ def run_windowed_model( model,loader,opt,node_num_per_graph,sequence_len,
         elif padding is paddings.right:
             x = torch.cat( [ torch.zeros( x.shape[0], window_len-1, 1 ,device=device), x], dim=1 )            
                 
-        if y_type is y_types.regression:
-            y = torch.flatten(data['y_reg'],0,1).to(device)
-        else:
-            y = torch.flatten(data['y_class'],0,1).to(device)
+        y = torch.flatten(data['y'],0,1).to(device)
         
         #If valid padding mode, only keep valid positions
         if padding is paddings.valid_right:
@@ -300,11 +285,7 @@ def run_windowed_model( model,loader,opt,node_num_per_graph,sequence_len,
             opt.zero_grad()
             y_temp = y[:, time_step]
             out = model(x[:, time_step:time_step+window_len]) 
-            #[ batch_size,1 ] for regression;
-            #[ batch_size,2 ] for classification
             
-            if y_type is y_types.regression:
-                y_temp = y_temp.unsqueeze(1)
             #Calculate and add loss
             if model.training:    
                 loss_temp = loss_fun( out, y_temp )
@@ -314,16 +295,13 @@ def run_windowed_model( model,loader,opt,node_num_per_graph,sequence_len,
             else:
                 with torch.no_grad():
                     loss += loss_fun( out, y_temp ).detach()
-            #Find the accuracy of the model
-            if y_type is y_types.classification:
-                #res will have switched its 1 and 2 axis here
-                F1 = f1_score( y_temp.cpu().numpy(),out.max(1)[1].cpu().numpy(),average='micro' )
-                total_F1 += F1
-                total_elems += 1
-            else: 
-                #Fuzzy accuracy
-                exit(1)
 
+            #Find the accuracy of the model
+            F1 = f1_score( y_temp.cpu().numpy(),out.max(1)[1].cpu().numpy(),average='average' )
+            #out will have switched its 1 and 2 axis here
+            total_F1 += F1
+            total_elems += 1
+        
         total_loss += loss.detach()
         batch_num += 1
 
