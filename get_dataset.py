@@ -14,8 +14,30 @@ T = 749
 num_graphs = 150
 url = 'https://cmu.box.com/shared/static/zhqdxd1g14f5t50nhbv7zc53zgko5c2g.tar' 
 
+def printProgressBar (iteration, total, prefix = '', suffix = '', decimals = 1, length = 100, fill = '█', printEnd = "\r"):
+    """
+    Call in a loop to create terminal progress bar
+    Got from https://stackoverflow.com/questions/3173320/text-progress-bar-in-the-console
+    @params:
+        iteration   - Required  : current iteration (Int)
+        total       - Required  : total iterations (Int)
+        prefix      - Optional  : prefix string (Str)
+        suffix      - Optional  : suffix string (Str)
+        decimals    - Optional  : positive number of decimals in percent complete (Int)
+        length      - Optional  : character length of bar (Int)
+        fill        - Optional  : bar fill character (Str)
+        printEnd    - Optional  : end character (e.g. "\r", "\r\n") (Str)
+    """
+    percent = ("{0:." + str(decimals) + "f}").format(100 * (iteration / float(total)))
+    filledLength = int(length * iteration // total)
+    bar = fill * filledLength + '-' * (length - filledLength)
+    print('\r%s |%s| %s%% %s' % (prefix, bar, percent, suffix), end = printEnd)
+    # Print New Line on Complete
+    if iteration == total: 
+        print()
+
 class CSD_dataset(Dataset):
-    def __init__(self, root_path='.', episode_lst=[], file_dict=None, alpha=10, downsample=0):
+    def __init__(self, root_path='', episode_lst=[], file_dict=None, alpha=10, downsample=0):
         """ Creates and initializes a dataset
         Args:
             root_path: The directory from which it will look for data 
@@ -30,6 +52,7 @@ class CSD_dataset(Dataset):
         assert file_dict==None or (file_dict!=None and len(episode_lst) == len(file_dict))
 
         self.name = 'CSD_dataset'
+        self.perm = None
         self.root_path = root_path
         self.episode_lst = episode_lst
         self.read_file = False #A boolean variable to indicate whether files had been read
@@ -64,6 +87,8 @@ class CSD_dataset(Dataset):
                 #After finishing with unpacking, will delete the archive file.
                 os.remove(filename)
                 self.__init__(root_path,episode_lst)
+            
+            self.read()
 
         else:
             self.episode_lst = list( file_dict.keys() )
@@ -144,9 +169,12 @@ class CSD_dataset(Dataset):
     
     def read(self):
         self.read_file = True
+
+        printProgressBar(0, len(self.episode_lst), prefix = 'Reading files:\t', suffix = 'Complete', length = 50)
         for ep in self.episode_lst:
             filename = self.file_dict[ep]
             tup = torch.load( filename )
+            printProgressBar(ep + 1, len(self.episode_lst), prefix = 'Reading files:\t', suffix = 'Complete', length = 50)
             if self.downsample == 0:
                 self.file_dict[ep] = tup
             else:
@@ -156,6 +184,32 @@ class CSD_dataset(Dataset):
                     )
                 self.file_dict[ep] = tup_new
         return self
+    
+    def vertical_shuffle(self):
+        """Vertically shuffles the dataset. Destroys the neighbor relationship.
+        """
+        assert self.read_file
+        #Collect all the data in a tensor and shuffle all rows
+        lst_data_x = []
+        lst_data_y = []
+        for i in self.episode_lst:
+            lst_data_x.append( self.file_dict[i][0] )
+            lst_data_y.append( self.file_dict[i][1] )
+        
+        total_x = torch.cat( lst_data_x, dim=0 )
+        total_y = torch.cat( lst_data_y, dim=0 )
+
+        perm = torch.randperm( total_x.shape[0] )
+        self.perm = perm
+
+        total_x = total_x[perm,:]
+        total_y = total_y[perm,:]
+
+        for i in range(len(self.episode_lst)):
+            self.file_dict[self.episode_lst[i]] = (total_x[i*N:(i+1)*N,:,:],total_y[i*N:(i+1)*N,:])
+        
+    def restore_v_shuffle(self):
+        raise NotImplementedError('Restoration not implemented')
 
     def __getitem__(self, idx):
         assert self.read_file 
@@ -185,11 +239,27 @@ class CSD_dataset(Dataset):
             print("{:6d} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f}".format(
                 k, x_mean, x_min, x_max, x_std, y_0_count/all_num, y_1_count/all_num, y_2_count/all_num, y_3_count/all_num
             ))
+    
+    def weight_balance(self):
+        #Assumes 4 classes
+        y_0_count = 0
+        y_1_count = 0
+        y_2_count = 0
+        y_3_count = 0
+        for _, v in self.file_dict.items():
+            (_, y) = v
+            y_0_count += (y==0).sum().item()
+            y_1_count += (y==1).sum().item()
+            y_2_count += (y==2).sum().item()
+            y_3_count += (y==3).sum().item()
+        M = max( y_0_count, y_1_count, y_2_count, y_3_count )
+        l = [ M/y_0_count, M/y_1_count, M/y_2_count, M/y_3_count ]
+        return torch.tensor(l)
 
 def process_csv_to_pt():
     """
     This function takes the time series specified by a csv file,
-    and convert every set of time series into a single .pt file.
+    and convert every session of time series into a single .pt file.
     """
     path = 'Data/ready_data/series.txt'
     to_path = 'Data/ready_data/'

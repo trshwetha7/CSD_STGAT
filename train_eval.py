@@ -9,8 +9,11 @@ from sklearn.model_selection import KFold
 from sklearn.metrics import f1_score 
 from torch.utils.data import DataLoader
 from tensorboardX import SummaryWriter
+from get_dataset import printProgressBar
 import enum
 import random
+import os
+import shutil
 
 class paddings(enum.Enum):
     right = 0
@@ -45,12 +48,18 @@ def k_fold(dataset, folds):
 def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
                                   lr, lr_decay_factor, lr_decay_step_size,
                                   node_num_per_graph, sequence_len, window_len, padding,
-                                  weight_decay,shuffle_steps,path,pred=False,pred_len=20,predictor=None):
+                                  weight_decay,shuffle_steps,path,weight_balancing,pred=False,pred_len=20,predictor=None,
+                                  smoothing=0.0):
 
     val_losses, test_scores, durations, train_scores, epoch_fin = [], [], [], [], []
+    if os.path.exists(path):
+        shutil.rmtree(path) #Delete existing logs in the same directory
+    os.mkdir(path)
     writer = SummaryWriter(path) #Writer for logging tensorboard
     for fold, (train_idx, test_idx,
                val_idx) in enumerate(zip(*k_fold(dataset, folds))):
+        
+        printProgressBar(0, epochs*3, prefix = 'Fold '+str(fold)+':\t\t', suffix = 'Init', length = 50)
 
         train_dataset = dataset.split(train_idx)
         test_dataset = dataset.split(test_idx)
@@ -70,7 +79,6 @@ def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
         t_start = time.perf_counter()
 
         epoch_fin = []
-        report_period = 10
         patience = 20
         epoch_fin.append(-1)
         state_dict_best = None 
@@ -78,15 +86,11 @@ def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
         for epoch in range(1, epochs + 1):
             train_F1, test_F1, val_loss = train_test_eval(model, train_loader, test_loader, 
                     val_loader, optimizer, node_num_per_graph, sequence_len, window_len, padding,
-                    pred, pred_len, predictor,shuffle_steps,writer,fold)
+                    pred, pred_len, predictor,shuffle_steps,writer,fold, smoothing, weight_balancing, epoch-1,epochs)
 
             val_losses.append(val_loss)
             train_scores.append(train_F1)
             test_scores.append(test_F1)
-            if (epoch-1) % report_period==0:
-                print('Report at epoch {}: val loss: {:.5f}; test F1 score: {:.2%}; train F1 score: {:.2%}'.format(
-                        epoch, val_loss,test_F1,train_F1
-                ))
             if val_losses[-1] < best_res[0]:
                 #If perform better than before, log the best loss and 
                 #keep the state dict.
@@ -153,7 +157,7 @@ def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
 
 def train_test_eval(model, train_loader, test_loader, val_loader, optimizer, node_num_per_graph,
                     sequence_len, window_len, padding, pred, pred_len, predictor,shuffle_steps,
-                    writer,fold):
+                    writer,fold,smoothing,weight_balancing,epoch,epochs):
 
     """ This function implements the training, testing, and eval of a model.
     Args:
@@ -169,6 +173,7 @@ def train_test_eval(model, train_loader, test_loader, val_loader, optimizer, nod
         pred: Wether using prediction task or not. (bool)
         pred_len: Length of prediction. (integer)
         writer: The tensorboardX summary writer. 
+        smoothing: Label smoothing parameter
 
     Returns:
         train_loss: Train loss.
@@ -177,47 +182,56 @@ def train_test_eval(model, train_loader, test_loader, val_loader, optimizer, nod
 
     """
 
+    printProgressBar(epoch*3, epochs*3, prefix = 'Fold '+str(fold)+':\t\t', suffix = 'Training epoch {};'.format(epoch), length = 50)
+
     train_acc, train_loss = train(model, train_loader, optimizer, 
         node_num_per_graph, sequence_len, 
-        window_len,padding=padding,shuffle_steps=shuffle_steps)
-
-    val_acc, val_loss = eval_loss(model, val_loader, optimizer,
-            node_num_per_graph, sequence_len, 
-        window_len,padding=padding,shuffle_steps=shuffle_steps)
+        window_len,weight_balancing,padding=padding,shuffle_steps=shuffle_steps,
+        smoothing=smoothing)
+    
+    printProgressBar(epoch*3+1, epochs*3, prefix = 'Fold '+str(fold)+':\t\t', suffix = 'Testing epoch {}; Train acc: {:.3%}'.format(epoch,train_acc), length = 50)
 
     test_acc, test_loss = eval_acc(model, test_loader, optimizer, 
         node_num_per_graph, sequence_len, 
-        window_len,padding=padding,shuffle_steps=shuffle_steps)
+        window_len,weight_balancing,padding=padding,shuffle_steps=shuffle_steps,
+        smoothing=smoothing)
 
-    writer.add_scalar( 'train/fold_'+str(fold)+'/loss', train_loss )
-    writer.add_scalar( 'train/fold_'+str(fold)+'/acc', train_acc )
-    writer.add_scalar( 'test/fold_'+str(fold)+'/loss', test_loss )
-    writer.add_scalar( 'test/fold_'+str(fold)+'/acc', test_acc )
-    writer.add_scalar( 'validation/fold_'+str(fold)+'/loss', val_loss )
-    writer.add_scalar( 'validation/fold_'+str(fold)+'/acc', val_acc )
+    printProgressBar(epoch*3+2, epochs*3, prefix = 'Fold '+str(fold)+':\t\t', suffix = 'Validating epoch {}; Test acc: {:.3%}'.format(epoch,test_acc), length = 50)
+
+    val_acc, val_loss = eval_loss(model, val_loader, optimizer,
+            node_num_per_graph, sequence_len, 
+        window_len,weight_balancing,padding=padding,shuffle_steps=shuffle_steps,
+        smoothing=smoothing)
+    
+    writer.add_scalar( 'train/fold_'+str(fold)+'/loss', train_loss, epoch )
+    writer.add_scalar( 'train/fold_'+str(fold)+'/acc', train_acc, epoch )
+    writer.add_scalar( 'test/fold_'+str(fold)+'/loss', test_loss, epoch )
+    writer.add_scalar( 'test/fold_'+str(fold)+'/acc', test_acc, epoch )
+    writer.add_scalar( 'validation/fold_'+str(fold)+'/loss', val_loss, epoch )
+    writer.add_scalar( 'validation/fold_'+str(fold)+'/acc', val_acc, epoch )
     
     return train_acc, test_acc, val_loss
 
 def eval_acc( model, loader, optimizer, node_num_per_graph, sequence_len, 
-    window_len,padding,shuffle_steps ):
+    window_len,weight_balancing,padding,shuffle_steps,smoothing ):
     model.eval()
-    return run_windowed_model( model,loader,optimizer,node_num_per_graph,sequence_len,
-        window_len,padding,shuffle_steps )
+    return run_windowed_model( model,loader,optimizer,node_num_per_graph,sequence_len,weight_balancing,
+        window_len,padding,shuffle_steps, smoothing)
 
 def eval_loss( model, loader, optimizer, node_num_per_graph, sequence_len, 
-    window_len,padding,shuffle_steps ):
+    window_len,weight_balancing,padding,shuffle_steps,smoothing ):
     model.eval()
-    return run_windowed_model( model,loader,optimizer,node_num_per_graph,sequence_len,
-        window_len,padding,shuffle_steps )
+    return run_windowed_model( model,loader,optimizer,node_num_per_graph,sequence_len,weight_balancing,
+        window_len,padding,shuffle_steps, smoothing )
 
 def train( model, loader, optimizer, node_num_per_graph, sequence_len, 
-    window_len,padding,shuffle_steps ):
+    window_len,weight_balancing,padding,shuffle_steps,smoothing ):
     model.train()
-    return run_windowed_model( model,loader,optimizer,node_num_per_graph,sequence_len,
-        window_len,padding,shuffle_steps )
+    return run_windowed_model( model,loader,optimizer,node_num_per_graph,sequence_len ,weight_balancing,
+        window_len,padding,shuffle_steps, smoothing)
 
-def run_windowed_model( model,loader,opt,node_num_per_graph,sequence_len,
-        window_len=100,padding=paddings.valid_left,shuffle_steps=False ):
+def run_windowed_model( model,loader,opt,node_num_per_graph,sequence_len,weight_balancing,
+        window_len=100,padding=paddings.valid_left,shuffle_steps=False, smoothing=0.0):
     """ This function does a single run through the loader. 
 
     Args:
@@ -242,7 +256,8 @@ def run_windowed_model( model,loader,opt,node_num_per_graph,sequence_len,
         e. 'valid_mid': Ignore the results that include invalid positions and align result to the middle.
     """
 
-    loss_fun = nn.NLLLoss()
+    weight_balancing = weight_balancing.to(device)
+    loss_fun = nn.NLLLoss(weight=weight_balancing)
 
     if padding in valid_paddings:
         if padding is paddings.valid_mid:
@@ -297,7 +312,7 @@ def run_windowed_model( model,loader,opt,node_num_per_graph,sequence_len,
                     loss += loss_fun( out, y_temp ).detach()
 
             #Find the accuracy of the model
-            F1 = f1_score( y_temp.cpu().numpy(),out.max(1)[1].cpu().numpy(),average='average' )
+            F1 = f1_score( y_temp.cpu().numpy(),out.max(1)[1].cpu().numpy(),average='macro' )
             #out will have switched its 1 and 2 axis here
             total_F1 += F1
             total_elems += 1

@@ -1,5 +1,4 @@
 import numpy as np 
-import pylab as p
 import matplotlib as mpl
 import matplotlib.pyplot as plt 
 import mpl_toolkits.mplot3d.axes3d as p3
@@ -7,10 +6,9 @@ from matplotlib.animation import FuncAnimation
 
 N_EEG = 340
 N_Scalp = 33254
-m=64
 
 class CSD_visualizer(object):
-    def __init__(self, path=''):
+    def __init__(self, path='./Data/plotting/'):
         x_pial, y_pial, z_pial, sulci, faces, sensors = read_files(path)
         self.faces = faces
         self.pial = np.concatenate( (np.expand_dims(x_pial,1), np.expand_dims(y_pial,1), np.expand_dims(z_pial,1)) , axis=1 )
@@ -44,8 +42,8 @@ class CSD_visualizer(object):
 
     def init_sensor_plot(self,x,ax=None,fig=None):
         if ax==None and fig==None:
-            fig=p.figure()
-            ax = p3.Axes3D(fig)
+            fig = plt.figure()
+            ax = fig.add_subplot(1, 1, 1, projection='3d')
         ax.axis('off')
         line = ax.scatter( self.sensors[:,0],self.sensors[:,1],self.sensors[:,2], c=x[:,0],cmap=self.cmap, marker='.', s=20)
         return fig, line, ax

@@ -1,0 +1,28 @@
+Traceback (most recent call last):
+  File "main.py", line 6, in <module>
+    from train_eval import cross_validation_with_val_set, paddings
+  File "/afs/ece.cmu.edu/usr/xujinl/CSD/train_eval.py", line 59
+    def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
+                                     ^
+SyntaxError: non-default argument follows default argument
+Traceback (most recent call last):
+  File "main.py", line 6, in <module>
+    from train_eval import cross_validation_with_val_set, paddings
+  File "/afs/ece.cmu.edu/usr/xujinl/CSD/train_eval.py", line 59
+    def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
+                                     ^
+SyntaxError: non-default argument follows default argument
+Using backend: pytorch
+Reading files:	 |--------------------------------------------------| 0.0% CompleteReading files:	 |█-------------------------------------------------| 3.3% CompleteReading files:	 |███-----------------------------------------------| 6.7% CompleteReading files:	 |█████---------------------------------------------| 10.0% CompleteReading files:	 |██████--------------------------------------------| 13.3% CompleteReading files:	 |████████------------------------------------------| 16.7% CompleteReading files:	 |██████████----------------------------------------| 20.0% CompleteReading files:	 |███████████---------------------------------------| 23.3% CompleteReading files:	 |█████████████-------------------------------------| 26.7% CompleteReading files:	 |███████████████-----------------------------------| 30.0% CompleteReading files:	 |████████████████----------------------------------| 33.3% CompleteReading files:	 |██████████████████--------------------------------| 36.7% CompleteReading files:	 |████████████████████------------------------------| 40.0% CompleteReading files:	 |█████████████████████-----------------------------| 43.3% CompleteReading files:	 |███████████████████████---------------------------| 46.7% CompleteReading files:	 |█████████████████████████-------------------------| 50.0% CompleteReading files:	 |██████████████████████████------------------------| 53.3% CompleteReading files:	 |████████████████████████████----------------------| 56.7% CompleteReading files:	 |██████████████████████████████--------------------| 60.0% CompleteReading files:	 |███████████████████████████████-------------------| 63.3% CompleteReading files:	 |█████████████████████████████████-----------------| 66.7% CompleteReading files:	 |███████████████████████████████████---------------| 70.0% CompleteReading files:	 |████████████████████████████████████--------------| 73.3% CompleteReading files:	 |██████████████████████████████████████------------| 76.7% CompleteReading files:	 |████████████████████████████████████████----------| 80.0% CompleteReading files:	 |█████████████████████████████████████████---------| 83.3% CompleteReading files:	 |███████████████████████████████████████████-------| 86.7% CompleteReading files:	 |█████████████████████████████████████████████-----| 90.0% CompleteReading files:	 |██████████████████████████████████████████████----| 93.3% CompleteReading files:	 |████████████████████████████████████████████████--| 96.7% CompleteReading files:	 |██████████████████████████████████████████████████| 100.0% Complete
+Fold 0:		 |--------------------------------------------------| 0.0% InitFold 0:		 |--------------------------------------------------| 0.0% Training epoch 0;Traceback (most recent call last):
+  File "main.py", line 138, in <module>
+    args.label_smoothing)
+  File "/afs/ece.cmu.edu/usr/xujinl/CSD/train_eval.py", line 89, in cross_validation_with_val_set
+    pred, pred_len, predictor,shuffle_steps,writer,fold, smoothing, weight_balancing, epoch-1,epochs)
+  File "/afs/ece.cmu.edu/usr/xujinl/CSD/train_eval.py", line 190, in train_test_eval
+    smoothing=smoothing)
+  File "/afs/ece.cmu.edu/usr/xujinl/CSD/train_eval.py", line 231, in train
+    window_len,padding,shuffle_steps, smoothing)
+  File "/afs/ece.cmu.edu/usr/xujinl/CSD/train_eval.py", line 315, in run_windowed_model
+    F1 = f1_score( y_temp.cpu().numpy(),out.max(1)[1].cpu().numpy(),average='macro' )
+KeyboardInterrupt

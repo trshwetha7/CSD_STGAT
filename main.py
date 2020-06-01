@@ -39,6 +39,11 @@ parser.add_argument('--denoise', type=bool, default=True)
 parser.add_argument('--downsample', type=int, default=0) #Skipping every n samples every time step
 parser.add_argument('--alpha', type=float, default=1.0) #Tuning parameter for graph denoising
 parser.add_argument('--padding', type=str, default='valid_mid') #Can be right, left, valid_right, valid_left, valid_mid
+parser.add_argument('--label_smoothing',type=float,default=0.1)
+parser.add_argument('--dataset_size',type=int,default=-1)
+parser.add_argument('--weight_balancing',type=bool,default=True)
+parser.add_argument('--v_shuffle',type=bool,default=True)
+#V shuffle should only be used when your algorithm does not require graph knowledge
 
 parser.add_argument('--net', type=str, default='MLP')
 parser.add_argument('--resnet_id', type=int, default=0)
@@ -79,14 +84,24 @@ path = '/afs/ece.cmu.edu/usr/xujinl/CSD/Data/ready_data/' #Will search for data 
 """
 Dataset processing. 
 """
-all_set = []
-dataset = CSD_dataset( root_path=path, episode_lst=all_set, alpha=args.alpha, downsample=args.downsample ).read()
+if args.dataset_size==-1:
+    episodes = []
+else:
+    episodes = list(range(args.dataset_size))
 
+dataset = CSD_dataset( root_path=path, episode_lst=episodes, alpha=args.alpha, downsample=args.downsample )
 if args.denoise:
     dataset.denoise()
+if args.v_shuffle:
+    dataset.vertical_shuffle()
 
 dataset.normalize_dataset()
-dataset.summarize()
+#dataset.summarize()
+
+if args.weight_balancing:
+    weight_balancing = dataset.weight_balance()
+else:
+    weight_balancing = torch.tensor([1.0] * 4)
 
 DGL_g = dataset.get_DGL_graph(args.batch_size)
 g = dataset.get_adj()
@@ -113,10 +128,11 @@ elif args.net == 'LSTM':
 else:
     raise NotImplementedError('Network not implemented!')
 
-num_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
-print('------------\nStarting model {}; \nNumber of Params: {}; \n------------'.format(model,num_params))
+#num_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
+#print('------------\nStarting model {}; \nNumber of Params: {}; \n------------'.format(model,num_params))
 
 if not  args.pred:
     cross_validation_with_val_set( dataset, model,  args.folds,  args.epochs,  args.batch_size,
                                      args.lr,  args.lr_decay_factor,  args.lr_decay_step_size, node_num_per_graph,
-                                    sequence_len,  args.window_len, padding, args.weight_decay, args.shuffle_steps, args.log_path)
+                                    sequence_len,  args.window_len, padding, args.weight_decay, args.shuffle_steps, args.log_path, weight_balancing,
+                                    args.label_smoothing)
