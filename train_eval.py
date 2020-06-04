@@ -75,10 +75,6 @@ def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
         test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False)
         val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False)
 
-        print(train_dataset.episode_lst)
-        print(test_dataset.episode_lst)
-        print(val_dataset.episode_lst)
-
         if torch.cuda.is_available():
             torch.cuda.synchronize()
 

@@ -13,7 +13,7 @@ import sklearn
 N = 340
 T = 749
 num_graphs = 150
-url = 'https://cmu.box.com/shared/static/zhqdxd1g14f5t50nhbv7zc53zgko5c2g.tar' 
+url = 'https://cmu.box.com/shared/static/oex5uhozay7wq9hngt7fy851hmfs9f96.tar' 
 
 def printProgressBar (iteration, total, prefix = '', suffix = '', decimals = 1, length = 100, fill = '█', printEnd = "\r"):
     """
@@ -49,7 +49,7 @@ def set_data_mtx(dataset, data):
         dataset.file_dict[dataset.episode_lst[i]] = (torch.from_numpy(data[ i*N:(i+1)*N,: ]),dataset.file_dict[dataset.episode_lst[i]][1])
 
 class CSD_dataset(Dataset):
-    def __init__(self, root_path='', episode_lst=[], file_dict=None, alpha=10, downsample=0, transform=''):
+    def __init__(self, root_path='', episode_lst=[], file_dict=None, alpha=10, downsample=0, transform='', max_graphs=-1):
         """ Creates and initializes a dataset
         Args:
             root_path: The directory from which it will look for data 
@@ -59,6 +59,12 @@ class CSD_dataset(Dataset):
             episode_lst: A list to specify which episode to include in dataset. 
             If left blank, will include all episodes.
             alpha: The tuning parameter for denoising.
+            downsample: The downsampling constant. If not zero, when training and evaling will
+            skip this number of samples.
+            transform: The transform for dataset. Will be fitted on the training set
+            and transforms the val and test using the statistics of training set.
+            max_graphs: The maximum number of graphs unloaded from raw .txt file. Use
+            a small number if you have limited disk space.
         """
         super(CSD_dataset, self).__init__()
         assert file_dict==None or (file_dict!=None and len(episode_lst) == len(file_dict))
@@ -100,6 +106,10 @@ class CSD_dataset(Dataset):
                 print('Finished unpacking.')
                 #After finishing with unpacking, will delete the archive file.
                 os.remove(filename)
+                if max_graphs != -1:
+                    process_csv_to_pt(self.root_path,max_graphs=max_graphs)
+                else:
+                    process_csv_to_pt(self.root_path)
                 self.__init__(root_path,episode_lst)
             
             self.read()
@@ -342,22 +352,25 @@ class CSD_dataset(Dataset):
         l = [ M/i for i in counts ]
         return torch.tensor(l)
 
-def process_csv_to_pt():
+def process_csv_to_pt(path,max_graphs=-1):
     """
     This function takes the time series specified by a csv file,
     and convert every session of time series into a single .pt file.
     """
-    path = 'Data/ready_data/series.txt'
-    to_path = 'Data/ready_data/'
+    path = path+'series.txt'
     series = get_datalist(path)
+    if max_graphs != -1:
+        series = series[:max_graphs]
     for i in range(len(series)):
         series_single = series[i]
         if i <= 9:
+            filename = 'ep00'+str(i)+'.pt'
+        elif i <= 99:
             filename = 'ep0'+str(i)+'.pt'
         else:
             filename = 'ep'+str(i)+'.pt'
         print(i,'th file finished')
-        torch.save( series_single, os.path.join(to_path, filename) )
+        torch.save( series_single, os.path.join(path, filename) )
 
 def get_series(path_series):
     """

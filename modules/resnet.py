@@ -19,18 +19,18 @@ class BasicBlock(nn.Module):
         self.stride = stride
 
     def forward(self, x):
-        residual = x
-
         out = self.conv1(x)
-        out = self.relu(out)
         out = self.bn1(out)
+        out = self.relu(out)
+
+        residual = x
 
         out = self.conv2(out)
         out = self.bn2(out)
 
         if self.downsample is not None:
             residual = self.downsample(x)
-        out += residual
+        # out += residual
         out = self.relu(out)
 
         return out

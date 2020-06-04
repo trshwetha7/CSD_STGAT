@@ -8,6 +8,7 @@ from get_dataset import CSD_dataset
 from modules.resnet import ResNet, BasicBlock, Bottleneck
 from modules.linear import MLP_class
 from modules.lstm import LSTM_class
+from modules.inception import Inception_class
 
 from render_CSD import CSD_visualizer
 
@@ -96,6 +97,7 @@ else:
     episodes = list(range(args.dataset_size))
 
 dataset = CSD_dataset( root_path=path, episode_lst=episodes, alpha=args.alpha, downsample=args.downsample )
+#If don't want to unload all 150 episodes, specify 'max_graphs = 50' for dataset init call
 if args.denoise:
     dataset.denoise()
 if args.v_shuffle:
@@ -138,6 +140,8 @@ elif args.net == 'RES':
     model = ResNet(B, struc_lst, classes, in_feat, args.dropout)
 elif args.net == 'LSTM':
     model = LSTM_class(in_feat, args.hiddens, args.layers, args.dropout, args.lstm_bidirectional, classes)
+elif args.net == 'Inception':
+    model = Inception_class(args.window_len,in_feat, classes )
 else:
     raise NotImplementedError('Network not implemented!')
 
