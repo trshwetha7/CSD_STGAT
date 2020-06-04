@@ -65,6 +65,8 @@ def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
         test_dataset = dataset.split(test_idx)
         val_dataset = dataset.split(val_idx)
 
+        train_dataset.transform_dataset(val_dataset, test_dataset)
+
         model.reset_parameters()
         model = model.to(device).float()
         optimizer = Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
@@ -73,13 +75,17 @@ def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
         test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False)
         val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False)
 
+        print(train_dataset.episode_lst)
+        print(test_dataset.episode_lst)
+        print(val_dataset.episode_lst)
+
         if torch.cuda.is_available():
             torch.cuda.synchronize()
 
         t_start = time.perf_counter()
 
         epoch_fin = []
-        patience = 20
+        patience = 200
         epoch_fin.append(-1)
         state_dict_best = None 
         best_res = (np.inf, 0) #Lowest loss, epochs since lowest loss
@@ -189,40 +195,46 @@ def train_test_eval(model, train_loader, test_loader, val_loader, optimizer, nod
         window_len,weight_balancing,padding=padding,shuffle_steps=shuffle_steps,
         smoothing=smoothing)
     
-    printProgressBar(epoch*3+1, epochs*3, prefix = 'Fold '+str(fold)+':\t\t', suffix = 'Testing epoch {}; Train acc: {:.3%}'.format(epoch,train_acc), length = 50)
+    train_acc_mean = np.asarray(train_acc).mean()
 
-    test_acc, test_loss = eval_acc(model, test_loader, optimizer, 
+    printProgressBar(epoch*3+1, epochs*3, prefix = 'Fold '+str(fold)+':\t\t', suffix = 'Testing epoch {}; Train acc: {:.3%}'.format(epoch,train_acc_mean), length = 50)
+
+    test_acc, test_loss = eval_model(model, test_loader, optimizer, 
         node_num_per_graph, sequence_len, 
         window_len,weight_balancing,padding=padding,shuffle_steps=shuffle_steps,
         smoothing=smoothing)
+    
+    test_acc_mean = np.asarray(test_acc).mean()
 
-    printProgressBar(epoch*3+2, epochs*3, prefix = 'Fold '+str(fold)+':\t\t', suffix = 'Validating epoch {}; Test acc: {:.3%}'.format(epoch,test_acc), length = 50)
+    printProgressBar(epoch*3+2, epochs*3, prefix = 'Fold '+str(fold)+':\t\t', suffix = 'Validating epoch {}; Test acc: {:.3%}'.format(epoch,test_acc_mean), length = 50)
 
-    val_acc, val_loss = eval_loss(model, val_loader, optimizer,
+    val_acc, val_loss = eval_model(model, val_loader, optimizer,
             node_num_per_graph, sequence_len, 
         window_len,weight_balancing,padding=padding,shuffle_steps=shuffle_steps,
         smoothing=smoothing)
-    
-    writer.add_scalar( 'train/fold_'+str(fold)+'/loss', train_loss, epoch )
-    writer.add_scalar( 'train/fold_'+str(fold)+'/acc', train_acc, epoch )
-    writer.add_scalar( 'test/fold_'+str(fold)+'/loss', test_loss, epoch )
-    writer.add_scalar( 'test/fold_'+str(fold)+'/acc', test_acc, epoch )
-    writer.add_scalar( 'validation/fold_'+str(fold)+'/loss', val_loss, epoch )
-    writer.add_scalar( 'validation/fold_'+str(fold)+'/acc', val_acc, epoch )
-    
-    return train_acc, test_acc, val_loss
 
-def eval_acc( model, loader, optimizer, node_num_per_graph, sequence_len, 
+    writer.add_scalar( 'train/fold_'+str(fold)+'/loss', train_loss, epoch )
+    writer.add_scalar( 'test/fold_'+str(fold)+'/loss', test_loss, epoch )
+    writer.add_scalar( 'validation/fold_'+str(fold)+'/loss', val_loss, epoch )
+
+    for i in range(train_loader.dataset.classes):
+        writer.add_scalar( 'train/fold_'+str(fold)+'/acc/class'+str(i), train_acc[i], epoch )
+        writer.add_scalar( 'test/fold_'+str(fold)+'/acc/class'+str(i), test_acc[i], epoch )
+        writer.add_scalar( 'validation/fold_'+str(fold)+'/acc/class'+str(i), val_acc[i], epoch )
+    
+    val_acc_mean = np.asarray(val_acc).mean()
+
+    writer.add_scalar( 'train/fold_'+str(fold)+'/acc/average', train_acc_mean, epoch )
+    writer.add_scalar( 'test/fold_'+str(fold)+'/acc/average', test_acc_mean, epoch )
+    writer.add_scalar( 'validation/fold_'+str(fold)+'/acc/average', val_acc_mean, epoch )
+    
+    return train_acc_mean, test_acc_mean, val_loss
+
+def eval_model( model, loader, optimizer, node_num_per_graph, sequence_len, 
     window_len,weight_balancing,padding,shuffle_steps,smoothing ):
     model.eval()
     return run_windowed_model( model,loader,optimizer,node_num_per_graph,sequence_len,weight_balancing,
         window_len,padding,shuffle_steps, smoothing)
-
-def eval_loss( model, loader, optimizer, node_num_per_graph, sequence_len, 
-    window_len,weight_balancing,padding,shuffle_steps,smoothing ):
-    model.eval()
-    return run_windowed_model( model,loader,optimizer,node_num_per_graph,sequence_len,weight_balancing,
-        window_len,padding,shuffle_steps, smoothing )
 
 def train( model, loader, optimizer, node_num_per_graph, sequence_len, 
     window_len,weight_balancing,padding,shuffle_steps,smoothing ):
@@ -270,7 +282,7 @@ def run_windowed_model( model,loader,opt,node_num_per_graph,sequence_len,weight_
     batch_num = 0
     total_loss = 0
     total_elems = 0
-    total_F1 = 0
+    total_F1 = [0] * loader.dataset.classes
     for data in loader: 
         x = data['x']
         x = torch.flatten(x,0,1)        
@@ -312,13 +324,15 @@ def run_windowed_model( model,loader,opt,node_num_per_graph,sequence_len,weight_
                     loss += loss_fun( out, y_temp ).detach()
 
             #Find the accuracy of the model
-            F1 = f1_score( y_temp.cpu().numpy(),out.max(1)[1].cpu().numpy(),average='macro' )
+            F1 = f1_score( y_temp.cpu().numpy(),out.max(1)[1].cpu().numpy(), average=None )
             #out will have switched its 1 and 2 axis here
-            total_F1 += F1
+            for i in range(len(total_F1)): 
+                total_F1[i] += F1[i]
             total_elems += 1
         
         total_loss += loss.detach()
         batch_num += 1
+    total_F1 = [ item/total_elems for item in total_F1 ]
 
-    return torch.true_divide(total_F1, total_elems), torch.true_divide(total_loss, batch_num)
+    return total_F1, torch.true_divide(total_loss, batch_num)
         

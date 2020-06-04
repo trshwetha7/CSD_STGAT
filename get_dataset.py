@@ -8,6 +8,7 @@ import urllib.request
 import tarfile
 import dgl
 import scipy
+import sklearn
 
 N = 340
 T = 749
@@ -36,8 +37,19 @@ def printProgressBar (iteration, total, prefix = '', suffix = '', decimals = 1, 
     if iteration == total: 
         print()
 
+def get_data_mtx(dataset):
+    data = []
+    for (_, v) in dataset.file_dict.items():
+        data.append(v[0])
+    data = torch.cat( data, dim=0 ).numpy()
+    return data
+
+def set_data_mtx(dataset, data):
+    for i in range(len(dataset.episode_lst)):
+        dataset.file_dict[dataset.episode_lst[i]] = (torch.from_numpy(data[ i*N:(i+1)*N,: ]),dataset.file_dict[dataset.episode_lst[i]][1])
+
 class CSD_dataset(Dataset):
-    def __init__(self, root_path='', episode_lst=[], file_dict=None, alpha=10, downsample=0):
+    def __init__(self, root_path='', episode_lst=[], file_dict=None, alpha=10, downsample=0, transform=''):
         """ Creates and initializes a dataset
         Args:
             root_path: The directory from which it will look for data 
@@ -51,12 +63,14 @@ class CSD_dataset(Dataset):
         super(CSD_dataset, self).__init__()
         assert file_dict==None or (file_dict!=None and len(episode_lst) == len(file_dict))
 
+        self.transform = transform
+        self.transformers_lst = []
         self.name = 'CSD_dataset'
         self.perm = None
         self.root_path = root_path
         self.episode_lst = episode_lst
-        self.read_file = False #A boolean variable to indicate whether files had been read
         self.downsample = downsample
+        self.classes = 4
         if file_dict == None:
             if len(episode_lst) == 0:
                 self.episode_lst = list(range(num_graphs))
@@ -93,20 +107,51 @@ class CSD_dataset(Dataset):
         else:
             self.episode_lst = list( file_dict.keys() )
             self.file_dict = file_dict
-            self.read_file = True
 
-    def normalize_dataset(self):
-        """ Normalizes the dataset using
+    def transform_dataset(self,test_set,val_set):
+        """ Transform the datasets using
             statistics of training set
         """
-        assert self.read_file
-        for (k, v) in self.file_dict.items():
-            x = v[0]
-            Ma = x.max()
-            Mi = x.min()
-            new_x = (x-Mi)/(Ma-Mi)
+        #First construct the data matrix
+        data_train = get_data_mtx(self)
+        data_val = get_data_mtx(val_set)
+        data_test = get_data_mtx(test_set)
 
-            self.file_dict[k] = (new_x, v[1])
+        dim_3 = data_train.shape[2]
+
+        #Carry out transformations in order
+        #Transform self, then use its stats to transform test and val
+        #Store the transformations
+        if 'power' in self.transform:
+            for dim in range(dim_3):
+                Tr_train = sklearn.preprocessing.PowerTransformer(standardize=False)
+                Tr_train.fit( data_train[:,:,dim].T )
+                data_train[:,:,dim] = Tr_train.transform( data_train[:,:,dim] ).T
+
+                Tr_test = sklearn.preprocessing.PowerTransformer(standardize=False)
+                Tr_test.fit( data_test[:,:,dim].T )
+                data_test = Tr_test.transform( data_test[:,:,dim] ).T
+
+                Tr_val = sklearn.preprocessing.PowerTransformer(standardize=False)
+                Tr_val.fit( data_val[:,:,dim].T )
+                data_val[:,:,dim] = Tr_val.transform( data_val[:,:,dim] ).T
+        
+        Trs = []
+        if 'standard' in self.transform:
+            Trs.append(sklearn.preprocessing.StandardScaler())
+        if 'normal' in self.transform:
+            Trs.append(sklearn.preprocessing.MinMaxScaler())
+        
+        for Tr in Trs:
+            for dim in range(dim_3):
+                Tr.fit(data_train[:,:,dim].flatten().T)
+                data_train[:,:,dim] = np.reshape(Tr.transform(data_train[:,:,dim].flatten().T).T,data_train.shape[0],data_train.shape[1])
+                data_test[:,:,dim] = np.reshape(Tr.transform(data_test[:,:,dim].flatten().T).T,data_test.shape[0],data_test.shape[1])
+                data_val[:,:,dim] = np.reshape(Tr.transform(data_val[:,:,dim].flatten().T).T,data_val.shape[0],data_val.shape[1])
+        
+        set_data_mtx(self, data_train)
+        set_data_mtx(test_set, data_test)
+        set_data_mtx(val_set, data_val)
 
     def get_adj(self):
         """ Returns the adjacency matrix
@@ -122,13 +167,12 @@ class CSD_dataset(Dataset):
             x: matrix of shape [N, *]. Optional. If not provided,
             will denoise the observations in the dataset.
         """
-        assert self.read_file
         if x==None:
             for (k, v) in self.file_dict.items():
                 x_new = self.graph_denoiser.denoise(v[0].squeeze(2)).unsqueeze(2)
                 self.file_dict[k] = ( x_new,v[1] )
         else:
-            return  self.graph_denoiser.denoise(v[0])
+            return  self.graph_denoiser.denoise(x)
     
     def get_DGL_graph(self,batch_size):
         """ Returns the DGL graph
@@ -140,6 +184,25 @@ class CSD_dataset(Dataset):
         sp_mtx = scipy.sparse.coo_matrix(g_get)
         g.from_scipy_sparse_matrix( sp_mtx )
         return g
+    
+    def shrink_class_3(self):
+        """Shrinks the 3rd class into 2
+        """
+        self.classes = 3
+        for (k, v) in self.file_dict.items():
+            temp = v[1]
+            temp[temp==3] = 2
+            self.file_dict[k] = ( v[0],temp )
+    
+    def shrink_class_2(self):
+        """Shrinks the 2nd, 3rd class into 1
+        """
+        self.classes = 2
+        for (k, v) in self.file_dict.items():
+            temp = v[1]
+            temp[temp==3] = 1
+            temp[temp==2] = 1
+            self.file_dict[k] = ( v[0],temp )
 
     def split(self,lst):
         """ Creates a subset of the dataset.
@@ -158,7 +221,14 @@ class CSD_dataset(Dataset):
             ep_id = self.episode_lst[i]
             new_file_dict[i] = self.file_dict[ep_id]
             new_episode_lst.append(ep_id)
-        return CSD_dataset( self.root_path, new_episode_lst, file_dict=new_file_dict )
+        new = CSD_dataset( self.root_path, new_episode_lst, file_dict=new_file_dict, transform=self.transform,
+            downsample=self.downsample )
+        new.adj = self.adj 
+        new.transformers_lst = self.transformers_lst
+        new.classes = self.classes
+        if hasattr(self,'graph_denoiser'):
+            new.graph_denoiser = self.graph_denoiser
+        return new
 
     def __len__(self):
         """ Returns the length of the dataset
@@ -168,8 +238,6 @@ class CSD_dataset(Dataset):
         return len(self.file_dict)
     
     def read(self):
-        self.read_file = True
-
         printProgressBar(0, len(self.episode_lst), prefix = 'Reading files:\t', suffix = 'Complete', length = 50)
         for ep in self.episode_lst:
             filename = self.file_dict[ep]
@@ -185,10 +253,25 @@ class CSD_dataset(Dataset):
                 self.file_dict[ep] = tup_new
         return self
     
+    def append_diff_feat(self):
+        """ Append 1st, 2nd difference as features
+        """
+        degs = [1,2]
+        for ep in self.episode_lst:
+            diffs = []
+            x,y = self.file_dict[ep] 
+            new_x = x.squeeze(2).numpy()
+            for deg in degs:
+                diff_new = np.diff(new_x,deg)
+                diffs.append( np.expand_dims(np.concatenate( [diff_new,np.zeros( (N,deg) )],axis=1 ),2 ))
+                #Pad zeros at the end
+            new_x = np.expand_dims(new_x,2)
+            new_x = np.concatenate([new_x,*diffs],axis=2)
+            self.file_dict[ep] = (torch.tensor(new_x),y)
+                
     def vertical_shuffle(self):
         """Vertically shuffles the dataset. Destroys the neighbor relationship.
         """
-        assert self.read_file
         #Collect all the data in a tensor and shuffle all rows
         lst_data_x = []
         lst_data_y = []
@@ -212,7 +295,6 @@ class CSD_dataset(Dataset):
         raise NotImplementedError('Restoration not implemented')
 
     def __getitem__(self, idx):
-        assert self.read_file 
         ep_id = self.episode_lst[idx]
         tup = self.file_dict[ep_id]
         return {'x':tup[0],'y':tup[1]}
@@ -223,8 +305,12 @@ class CSD_dataset(Dataset):
         (Call after .read())
         """
         print( '------------\nDataset summary:' )
-        print ("{:9s} {:8s} {:8s} {:8s} {:8s} {:8s} {:8s} {:8s} {:8s}".format('Episode','x Mean','x Min',
-            'x Max','x Std',"y 0's ratio","y 1's ratio","y 2's ratio","y 3's ratio"))
+        if self.classes == 4:
+            print ("{:9s} {:8s} {:8s} {:8s} {:8s} {:8s} {:8s} {:8s} {:8s}".format('Episode','x Mean','x Min',
+                'x Max','x Std',"y 0's ratio","y 1's ratio","y 2's ratio","y 3's ratio"))
+        else:
+            print ("{:9s} {:8s} {:8s} {:8s} {:8s} {:8s} {:8s} {:8s}".format('Episode','x Mean','x Min',
+                'x Max','x Std',"y 0's ratio","y 1's ratio","y 2's ratio"))
         for k, v in self.file_dict.items():
             (x, y) = v
             x_mean = x.mean()
@@ -234,26 +320,26 @@ class CSD_dataset(Dataset):
             y_0_count = (y==0).sum().item()
             y_1_count = (y==1).sum().item()
             y_2_count = (y==2).sum().item()
-            y_3_count = (y==3).sum().item()
-            all_num = y_0_count + y_1_count + y_2_count + y_3_count
-            print("{:6d} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f}".format(
+            if self.classes==4:
+                y_3_count = (y==3).sum().item()
+                all_num = y_0_count + y_1_count + y_2_count + y_3_count
+                print("{:6d} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f}".format(
                 k, x_mean, x_min, x_max, x_std, y_0_count/all_num, y_1_count/all_num, y_2_count/all_num, y_3_count/all_num
             ))
-    
+            else:
+                all_num = y_0_count + y_1_count + y_2_count
+                print("{:6d} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f}".format(
+                k, x_mean, x_min, x_max, x_std, y_0_count/all_num, y_1_count/all_num, y_2_count/all_num
+            ))
+            
     def weight_balance(self):
-        #Assumes 4 classes
-        y_0_count = 0
-        y_1_count = 0
-        y_2_count = 0
-        y_3_count = 0
+        counts = [0] * self.classes
         for _, v in self.file_dict.items():
             (_, y) = v
-            y_0_count += (y==0).sum().item()
-            y_1_count += (y==1).sum().item()
-            y_2_count += (y==2).sum().item()
-            y_3_count += (y==3).sum().item()
-        M = max( y_0_count, y_1_count, y_2_count, y_3_count )
-        l = [ M/y_0_count, M/y_1_count, M/y_2_count, M/y_3_count ]
+            for i in range(self.classes):
+                counts[i] += (y==i).sum().item()
+        M = max( counts )
+        l = [ M/i for i in counts ]
         return torch.tensor(l)
 
 def process_csv_to_pt():
