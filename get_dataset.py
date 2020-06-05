@@ -44,12 +44,23 @@ def get_data_mtx(dataset):
     data = torch.cat( data, dim=0 ).numpy()
     return data
 
+def get_label_mtx(dataset):
+    label = []
+    for (_, v) in dataset.file_dict.items():
+        label.append(v[1])
+    label = torch.cat( label, dim=0 ).numpy()
+    return label
+
+def set_label_mtx(dataset, label):
+    for i in range(len(dataset.episode_lst)):
+        dataset.file_dict[dataset.episode_lst[i]] = (dataset.file_dict[dataset.episode_lst[i]][0],torch.from_numpy(label[ i*N:(i+1)*N,: ]))
+
 def set_data_mtx(dataset, data):
     for i in range(len(dataset.episode_lst)):
         dataset.file_dict[dataset.episode_lst[i]] = (torch.from_numpy(data[ i*N:(i+1)*N,: ]),dataset.file_dict[dataset.episode_lst[i]][1])
 
 class CSD_dataset(Dataset):
-    def __init__(self, root_path='', episode_lst=[], file_dict=None, alpha=10, downsample=0, transform='', max_graphs=-1):
+    def __init__(self, root_path='', episode_lst=[], file_dict=None, alpha=10, downsample=0, transform='', max_episodes=-1, invalid_tail=0):
         """ Creates and initializes a dataset
         Args:
             root_path: The directory from which it will look for data 
@@ -77,6 +88,7 @@ class CSD_dataset(Dataset):
         self.episode_lst = episode_lst
         self.downsample = downsample
         self.classes = 4
+        self.invalid_tail = invalid_tail
         if file_dict == None:
             if len(episode_lst) == 0:
                 self.episode_lst = list(range(num_graphs))
@@ -106,8 +118,8 @@ class CSD_dataset(Dataset):
                 print('Finished unpacking.')
                 #After finishing with unpacking, will delete the archive file.
                 os.remove(filename)
-                if max_graphs != -1:
-                    process_csv_to_pt(self.root_path,max_graphs=max_graphs)
+                if max_episodes != -1:
+                    process_csv_to_pt(self.root_path,max_graphs=max_episodes)
                 else:
                     process_csv_to_pt(self.root_path)
                 self.__init__(root_path,episode_lst)
@@ -195,23 +207,15 @@ class CSD_dataset(Dataset):
         g.from_scipy_sparse_matrix( sp_mtx )
         return g
     
-    def shrink_class_3(self):
-        """Shrinks the 3rd class into 2
+    def shrink_class(self, classes):
+        """Shrinks the classes into 2 or 3
         """
-        self.classes = 3
-        for (k, v) in self.file_dict.items():
-            temp = v[1]
-            temp[temp==3] = 2
-            self.file_dict[k] = ( v[0],temp )
-    
-    def shrink_class_2(self):
-        """Shrinks the 2nd, 3rd class into 1
-        """
-        self.classes = 2
+        self.classes = classes
         for (k, v) in self.file_dict.items():
             temp = v[1]
             temp[temp==3] = 1
-            temp[temp==2] = 1
+            if classes == 2:
+                temp[temp==2] = 1
             self.file_dict[k] = ( v[0],temp )
 
     def split(self,lst):
@@ -253,14 +257,10 @@ class CSD_dataset(Dataset):
             filename = self.file_dict[ep]
             tup = torch.load( filename )
             printProgressBar(ep + 1, len(self.episode_lst), prefix = 'Reading files:\t', suffix = 'Complete', length = 50)
-            if self.downsample == 0:
+            if self.invalid_tail==0:
                 self.file_dict[ep] = tup
             else:
-                tup_new = (
-                    tup[0][:,::self.downsample], 
-                    tup[1][:,::self.downsample]
-                    )
-                self.file_dict[ep] = tup_new
+                self.file_dict[ep] = ( tup[0][:,:-1*self.invalid_tail,:],tup[1] )
         return self
     
     def append_diff_feat(self):
@@ -283,14 +283,8 @@ class CSD_dataset(Dataset):
         """Vertically shuffles the dataset. Destroys the neighbor relationship.
         """
         #Collect all the data in a tensor and shuffle all rows
-        lst_data_x = []
-        lst_data_y = []
-        for i in self.episode_lst:
-            lst_data_x.append( self.file_dict[i][0] )
-            lst_data_y.append( self.file_dict[i][1] )
-        
-        total_x = torch.cat( lst_data_x, dim=0 )
-        total_y = torch.cat( lst_data_y, dim=0 )
+        total_x = get_data_mtx(self)
+        total_y = get_label_mtx(self)
 
         perm = torch.randperm( total_x.shape[0] )
         self.perm = perm
@@ -298,11 +292,23 @@ class CSD_dataset(Dataset):
         total_x = total_x[perm,:]
         total_y = total_y[perm,:]
 
-        for i in range(len(self.episode_lst)):
-            self.file_dict[self.episode_lst[i]] = (total_x[i*N:(i+1)*N,:,:],total_y[i*N:(i+1)*N,:])
+        set_data_mtx(self,total_x)
+        set_label_mtx(self,total_y)
         
     def restore_v_shuffle(self):
-        raise NotImplementedError('Restoration not implemented')
+        #Collect all the data in a tensor and reverse shuffle all rows
+        total_x = get_data_mtx(self)
+        total_y = get_label_mtx(self)
+
+        perm = self.perm 
+        new_x = torch.zeros(total_x.shape)
+        new_y = torch.zeros(total_y.shape)
+        for i in range(len(self.perm)):
+            new_x[i,:,:] = total_x[perm[i]]
+            new_y[i,:] = total_y[perm[i]]
+
+        set_data_mtx(self,new_x)
+        set_label_mtx(self,new_y)
 
     def __getitem__(self, idx):
         ep_id = self.episode_lst[idx]

@@ -39,7 +39,7 @@ parser.add_argument('--label_smoothing',type=float,default=0.1)
 parser.add_argument('--dataset_size',type=int,default=-1)
 parser.add_argument('--weight_balancing',type=bool,default=True)
 parser.add_argument('--v_shuffle',type=bool,default=True)
-#V shuffle should only be used when your algorithm does not require graph knowledge
+#Remember to restore shuffle before whenever you need graph structure
 parser.add_argument('--classes',type=int,default=2) #2,3,4
 parser.add_argument('--transform',type=str,default='power,standard')
 parser.add_argument('--append_diff_feat',type=bool,default=False)
@@ -62,7 +62,8 @@ struc_lst = [ int(item) for item in args.resnet_structure.split(',') ]
 #Parse the structure list for resnet
 
 node_num_per_graph = 340
-sequence_len = 749
+invalid_tail = 80
+sequence_len = 749 - invalid_tail
 
 """
 Reproducibility
@@ -96,8 +97,8 @@ if args.dataset_size==-1:
 else:
     episodes = list(range(args.dataset_size))
 
-dataset = CSD_dataset( root_path=path, episode_lst=episodes, alpha=args.alpha, downsample=args.downsample )
-#If don't want to unload all 150 episodes, specify 'max_graphs = 50' for dataset init call
+dataset = CSD_dataset( root_path=path, episode_lst=episodes, alpha=args.alpha, downsample=args.downsample, invalid_tail=invalid_tail )
+#If don't want to unload all 150 episodes, specify 'max_episodes = 50' for dataset init call
 if args.denoise:
     dataset.denoise()
 if args.v_shuffle:
@@ -105,12 +106,9 @@ if args.v_shuffle:
 
 in_feat = 1
 classes = 4
-if args.classes==3:
-    dataset.shrink_class_3()
-    classes = 3
-elif args.classes==2:
-    dataset.shrink_class_2()
-    classes = 2
+if args.classes!=4:
+    classes = args.classes
+    dataset.shrink_class(args.classes)
 if args.append_diff_feat:
     dataset.append_diff_feat()
     in_feat = 3
@@ -148,8 +146,7 @@ else:
 num_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
 print('------------\nStarting model {}; \nNumber of Params: {}; \n------------'.format(model,num_params))
 
-if not  args.pred:
-    cross_validation_with_val_set( dataset, model,  args.folds,  args.epochs,  args.batch_size,
-                                     args.lr,  args.lr_decay_factor,  args.lr_decay_step_size, node_num_per_graph,
-                                    sequence_len,  args.window_len, padding, args.weight_decay, args.shuffle_steps, args.log_path, weight_balancing,
-                                    args.label_smoothing)
+cross_validation_with_val_set( dataset, model,  args.folds,  args.epochs,  args.batch_size,
+            args.lr,  args.lr_decay_factor,  args.lr_decay_step_size, node_num_per_graph,
+            sequence_len,  args.window_len, padding, args.weight_decay, args.shuffle_steps, args.log_path, weight_balancing,
+            args.label_smoothing)
