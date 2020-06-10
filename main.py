@@ -15,10 +15,8 @@ from render_CSD import CSD_visualizer
 parser = argparse.ArgumentParser()
 """
 Parameters for the problem.
-Note: Pred_len is the length to predict. Beware that using any valid padding type
-will reduce length of window_len from it.
 """
-parser.add_argument('--seed', type=int, default=0)
+parser.add_argument('--seed', type=int, default=555)
 parser.add_argument('--log_path',type=str, default='runs/default')
 parser.add_argument('--shuffle_steps', type=bool, default=True)
 parser.add_argument('--window_len', type=int, default=200)
@@ -29,8 +27,6 @@ parser.add_argument('--lr', type=float, default=0.00025)
 parser.add_argument('--lr_decay_factor', type=float, default=0.5)
 parser.add_argument('--lr_decay_step_size', type=int, default=35)
 parser.add_argument('--weight_decay', type=float, default=0.0005)
-parser.add_argument('--pred', type=bool, default=False)
-parser.add_argument('--pred_len', type=int, default=60)
 parser.add_argument('--denoise', type=bool, default=True)
 parser.add_argument('--downsample', type=int, default=0) #Skipping every n samples every time step
 parser.add_argument('--alpha', type=float, default=1.0) #Tuning parameter for graph denoising
@@ -41,12 +37,16 @@ parser.add_argument('--weight_balancing',type=bool,default=True)
 parser.add_argument('--v_shuffle',type=bool,default=True)
 #Remember to restore shuffle before whenever you need graph structure
 parser.add_argument('--classes',type=int,default=2) #2,3,4
-parser.add_argument('--transform',type=str,default='power,standard')
-parser.add_argument('--append_diff_feat',type=bool,default=False)
+parser.add_argument('--transform',type=str,default='standard,normal')
+parser.add_argument('--append_diff_feat',type=bool,default=True)
+parser.add_argument('--save_model',type=str, default='trained_model/model.pt')
 
 parser.add_argument('--net', type=str, default='RES')
 parser.add_argument('--resnet_block', type=str, default='basic') #Or bottleneck
-parser.add_argument('--resnet_structure', type=str, default='2') #Comma delimited list, 4>length>0
+parser.add_argument('--resnet_structure', type=str, default='1,1,1') #Comma delimited list, 4>length>0
+parser.add_argument('--resnet_filter_len',type=int,default=3) #has to be odd
+parser.add_argument('--resnet_inplanes',type=int,default=16) 
+parser.add_argument('--inception_kernel_size', type=str, default='5,9,13') #Comma delimited list, length=3
 parser.add_argument('--layers', type=int, default=4)
 parser.add_argument('--hiddens', type=int, default=512)
 parser.add_argument('--heads', type=int, default=4)
@@ -59,7 +59,8 @@ parser.add_argument('--lstm_bidirectional', type=bool, default=False)
 args = parser.parse_args()
 
 struc_lst = [ int(item) for item in args.resnet_structure.split(',') ]
-#Parse the structure list for resnet
+ker_lst = [ int(item) for item in args.inception_kernel_size.split(',') ]
+#Parse the structure list for resnet and inception
 
 node_num_per_graph = 340
 invalid_tail = 80
@@ -97,12 +98,16 @@ if args.dataset_size==-1:
 else:
     episodes = list(range(args.dataset_size))
 
-dataset = CSD_dataset( root_path=path, episode_lst=episodes, alpha=args.alpha, downsample=args.downsample, invalid_tail=invalid_tail )
+dataset = CSD_dataset( root_path=path, episode_lst=episodes, 
+        alpha=args.alpha, downsample=args.downsample, 
+        invalid_tail=invalid_tail, transform=args.transform )
 #If don't want to unload all 150 episodes, specify 'max_episodes = 50' for dataset init call
 if args.denoise:
     dataset.denoise()
 if args.v_shuffle:
     dataset.vertical_shuffle()
+
+#dataset.summarize()
 
 in_feat = 1
 classes = 4
@@ -112,8 +117,6 @@ if args.classes!=4:
 if args.append_diff_feat:
     dataset.append_diff_feat()
     in_feat = 3
-    
-dataset.summarize()
 
 if args.weight_balancing:
     weight_balancing = dataset.weight_balance()
@@ -128,18 +131,21 @@ V = CSD_visualizer()
 Model definitions
 """
 if args.net == 'MLP':
-    model = MLP_class(in_feat, args.hiddens, args.layers, classes, dropout=0.5)
+    model = MLP_class(in_feat*args.window_len, args.hiddens, args.layers, classes, dropout=0.5)
 elif args.net == 'RES':
     assert args.window_len==200
+    assert args.resnet_filter_len%2==1
     if args.resnet_block == 'basic':
         B = BasicBlock
     else:
         B = Bottleneck
-    model = ResNet(B, struc_lst, classes, in_feat, args.dropout)
+    model = ResNet(B, struc_lst, classes, in_feat, args.dropout, args.resnet_filter_len, args.resnet_inplanes)
 elif args.net == 'LSTM':
     model = LSTM_class(in_feat, args.hiddens, args.layers, args.dropout, args.lstm_bidirectional, classes)
 elif args.net == 'Inception':
-    model = Inception_class(args.window_len,in_feat, classes )
+    assert args.window_len == 160
+    assert len(ker_lst)==3
+    model = Inception_class( in_feat, classes, ker_lst )
 else:
     raise NotImplementedError('Network not implemented!')
 
@@ -150,3 +156,6 @@ cross_validation_with_val_set( dataset, model,  args.folds,  args.epochs,  args.
             args.lr,  args.lr_decay_factor,  args.lr_decay_step_size, node_num_per_graph,
             sequence_len,  args.window_len, padding, args.weight_decay, args.shuffle_steps, args.log_path, weight_balancing,
             args.label_smoothing)
+
+#Save the trained model
+torch.save( model, args.save_model )

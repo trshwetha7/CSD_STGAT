@@ -12,7 +12,7 @@ import sklearn
 
 N = 340
 T = 749
-num_graphs = 150
+num_episodes = 150
 url = 'https://cmu.box.com/shared/static/oex5uhozay7wq9hngt7fy851hmfs9f96.tar' 
 
 def printProgressBar (iteration, total, prefix = '', suffix = '', decimals = 1, length = 100, fill = '█', printEnd = "\r"):
@@ -81,7 +81,6 @@ class CSD_dataset(Dataset):
         assert file_dict==None or (file_dict!=None and len(episode_lst) == len(file_dict))
 
         self.transform = transform
-        self.transformers_lst = []
         self.name = 'CSD_dataset'
         self.perm = None
         self.root_path = root_path
@@ -91,7 +90,7 @@ class CSD_dataset(Dataset):
         self.invalid_tail = invalid_tail
         if file_dict == None:
             if len(episode_lst) == 0:
-                self.episode_lst = list(range(num_graphs))
+                self.episode_lst = list(range(num_episodes))
             self.file_dict = {}
             #First will get a dict of all the files in the specified directory
             for (root,_,filenames) in walk(root_path):
@@ -100,7 +99,7 @@ class CSD_dataset(Dataset):
                         self.adj = get_adj(os.path.join(root, filename))
                         self.graph_denoiser = graph_denoiser(self.adj, alpha)
                     elif 'ep' in filename:
-                        ep_id = int(filename[2:4])
+                        ep_id = int(filename[2:5])
                         if ep_id in self.episode_lst:
                             self.file_dict[ep_id] = os.path.join(root,filename)
                         
@@ -118,12 +117,13 @@ class CSD_dataset(Dataset):
                 print('Finished unpacking.')
                 #After finishing with unpacking, will delete the archive file.
                 os.remove(filename)
-                if max_episodes != -1:
-                    process_csv_to_pt(self.root_path,max_graphs=max_episodes)
-                else:
-                    process_csv_to_pt(self.root_path)
-                self.__init__(root_path,episode_lst)
-            
+
+                process_csv_to_pt(self.root_path,max_graphs=max_episodes)
+                self.__init__(root_path=root_path, episode_lst=episode_lst, 
+                    file_dict=None, alpha=alpha, downsample=downsample, transform=transform, 
+                    max_episodes=max_episodes, invalid_tail=invalid_tail)
+                return
+
             self.read()
 
         else:
@@ -147,16 +147,16 @@ class CSD_dataset(Dataset):
         if 'power' in self.transform:
             for dim in range(dim_3):
                 Tr_train = sklearn.preprocessing.PowerTransformer(standardize=False)
-                Tr_train.fit( data_train[:,:,dim].T )
-                data_train[:,:,dim] = Tr_train.transform( data_train[:,:,dim] ).T
+                Tr_train.fit( data_train[:,:,dim] )
+                data_train[:,:,dim] = Tr_train.transform( data_train[:,:,dim] )
 
                 Tr_test = sklearn.preprocessing.PowerTransformer(standardize=False)
-                Tr_test.fit( data_test[:,:,dim].T )
-                data_test = Tr_test.transform( data_test[:,:,dim] ).T
+                Tr_test.fit( data_test[:,:,dim] )
+                data_test[:,:,dim] = Tr_test.transform( data_test[:,:,dim] )
 
                 Tr_val = sklearn.preprocessing.PowerTransformer(standardize=False)
-                Tr_val.fit( data_val[:,:,dim].T )
-                data_val[:,:,dim] = Tr_val.transform( data_val[:,:,dim] ).T
+                Tr_val.fit( data_val[:,:,dim] )
+                data_val[:,:,dim] = Tr_val.transform( data_val[:,:,dim] )
         
         Trs = []
         if 'standard' in self.transform:
@@ -166,10 +166,10 @@ class CSD_dataset(Dataset):
         
         for Tr in Trs:
             for dim in range(dim_3):
-                Tr.fit(data_train[:,:,dim].flatten().T)
-                data_train[:,:,dim] = np.reshape(Tr.transform(data_train[:,:,dim].flatten().T).T,data_train.shape[0],data_train.shape[1])
-                data_test[:,:,dim] = np.reshape(Tr.transform(data_test[:,:,dim].flatten().T).T,data_test.shape[0],data_test.shape[1])
-                data_val[:,:,dim] = np.reshape(Tr.transform(data_val[:,:,dim].flatten().T).T,data_val.shape[0],data_val.shape[1])
+                Tr.fit(data_train[:,:,dim].reshape(-1,1))
+                data_train[:,:,dim] = Tr.transform(data_train[:,:,dim].reshape(-1,1)).reshape(data_train.shape[0],data_train.shape[1])
+                data_test[:,:,dim] = Tr.transform(data_test[:,:,dim].reshape(-1,1)).reshape(data_test.shape[0],data_test.shape[1])
+                data_val[:,:,dim] = Tr.transform(data_val[:,:,dim].reshape(-1,1)).reshape(data_val.shape[0],data_val.shape[1])
         
         set_data_mtx(self, data_train)
         set_data_mtx(test_set, data_test)
@@ -187,7 +187,7 @@ class CSD_dataset(Dataset):
         """ Denoises the dataset's observations
         Args: 
             x: matrix of shape [N, *]. Optional. If not provided,
-            will denoise the observations in the dataset.
+                will denoise the observations in the dataset.
         """
         if x==None:
             for (k, v) in self.file_dict.items():
@@ -209,6 +209,10 @@ class CSD_dataset(Dataset):
     
     def shrink_class(self, classes):
         """Shrinks the classes into 2 or 3
+        Args:
+            classes: The target class number to shrink to. If 3,
+                will shrink class 3 into class 2. If 2, will shrink 2 and 3
+                into 1.
         """
         self.classes = classes
         for (k, v) in self.file_dict.items():
@@ -238,7 +242,6 @@ class CSD_dataset(Dataset):
         new = CSD_dataset( self.root_path, new_episode_lst, file_dict=new_file_dict, transform=self.transform,
             downsample=self.downsample )
         new.adj = self.adj 
-        new.transformers_lst = self.transformers_lst
         new.classes = self.classes
         if hasattr(self,'graph_denoiser'):
             new.graph_denoiser = self.graph_denoiser
@@ -304,8 +307,8 @@ class CSD_dataset(Dataset):
         new_x = torch.zeros(total_x.shape)
         new_y = torch.zeros(total_y.shape)
         for i in range(len(self.perm)):
-            new_x[i,:,:] = total_x[perm[i]]
-            new_y[i,:] = total_y[perm[i]]
+            new_x[i,:,:] = total_x[perm[i],:,:]
+            new_y[i,:] = total_y[perm[i],:]
 
         set_data_mtx(self,new_x)
         set_label_mtx(self,new_y)
@@ -363,11 +366,13 @@ def process_csv_to_pt(path,max_graphs=-1):
     This function takes the time series specified by a csv file,
     and convert every session of time series into a single .pt file.
     """
-    path = path+'series.txt'
-    series = get_datalist(path)
+    path_source = path+'series.txt'
+    series = get_datalist(path_source)
     if max_graphs != -1:
         series = series[:max_graphs]
-    for i in range(len(series)):
+    L = len(series)
+    for i in range(L):
+        printProgressBar(i, L, prefix = 'Converting to .pt:\t', suffix = 'Complete', length = 50)
         series_single = series[i]
         if i <= 9:
             filename = 'ep00'+str(i)+'.pt'
@@ -375,7 +380,6 @@ def process_csv_to_pt(path,max_graphs=-1):
             filename = 'ep0'+str(i)+'.pt'
         else:
             filename = 'ep'+str(i)+'.pt'
-        print(i,'th file finished')
         torch.save( series_single, os.path.join(path, filename) )
 
 def get_series(path_series):
@@ -385,12 +389,12 @@ def get_series(path_series):
     """
     matrix = np.genfromtxt( path_series, delimiter=',' )
     matrix = torch.from_numpy(matrix)
-    Series = torch.zeros( [N,T,2,num_graphs] ) #2 is for x, y
+    Series = torch.zeros( [N,T,2,num_episodes] ) #2 is for x, y
 
     assert matrix.shape[0] == N * 2
-    assert matrix.shape[1] == T * num_graphs
+    assert matrix.shape[1] == T * num_episodes
 
-    for graph_id in range(num_graphs):
+    for graph_id in range(num_episodes):
         Series[ :,:,0,graph_id ] = matrix[ :N,      graph_id*T : (graph_id+1)*T ]
         Series[ :,:,1,graph_id ] = matrix[ N:2*N ,  graph_id*T : (graph_id+1)*T ]
 
@@ -412,7 +416,7 @@ def get_datalist(path_series):
 
     series = get_series(path_series)
 
-    origins = range(num_graphs)
+    origins = range(num_episodes)
     for origin in origins:
         data_list.append(
             (series[:,:,0,origin].unsqueeze(2), series[:,:,1,origin].long())

@@ -81,7 +81,7 @@ def cross_validation_with_val_set(dataset, model, folds, epochs, batch_size,
         t_start = time.perf_counter()
 
         epoch_fin = []
-        patience = 200
+        patience = 20
         epoch_fin.append(-1)
         state_dict_best = None 
         best_res = (np.inf, 0) #Lowest loss, epochs since lowest loss

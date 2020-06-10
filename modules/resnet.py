@@ -2,35 +2,35 @@ import torch
 import math
 import torch.nn as nn
 import torch.nn.functional as F 
+import math
 
 #Taken from https://github.com/bhpfelix/PyTorch-Time-Series-Classification-Benchmarks/blob/master/MaterialRecognitionModels.ipynb
 class BasicBlock(nn.Module):
     expansion = 1
 
-    def __init__(self, inplanes, planes, stride=1, downsample=None):
+    def __init__(self, inplanes, planes, stride=1, downsample=None, kernel_size=3):
         super(BasicBlock, self).__init__()
-        self.conv1 = nn.Conv1d(inplanes, planes, kernel_size=3, padding=1, stride=stride, bias=False)
+        self.conv1 = nn.Conv1d(inplanes, planes, kernel_size=kernel_size, padding=kernel_size//2, stride=stride, bias=False)
         self.bn1 = nn.BatchNorm1d(planes)
         self.relu = nn.ReLU(inplace=True)
-        self.conv2 = nn.Conv1d(planes, planes, kernel_size=3, padding=1, stride=stride, bias=False)
+        self.conv2 = nn.Conv1d(planes, planes, kernel_size=kernel_size, padding=kernel_size//2, stride=stride, bias=False)
         self.bn2 = nn.BatchNorm1d(planes)
         self.downsample = downsample
 
         self.stride = stride
 
     def forward(self, x):
+        residual = x
         out = self.conv1(x)
         out = self.bn1(out)
         out = self.relu(out)
-
-        residual = x
 
         out = self.conv2(out)
         out = self.bn2(out)
 
         if self.downsample is not None:
             residual = self.downsample(x)
-        # out += residual
+        out += residual
         out = self.relu(out)
 
         return out
@@ -44,11 +44,11 @@ class BasicBlock(nn.Module):
 class Bottleneck(nn.Module):
     expansion = 4
 
-    def __init__(self, inplanes, planes, stride=1, downsample=None):
+    def __init__(self, inplanes, planes, stride=1, downsample=None, kernel_size=3):
         super(Bottleneck, self).__init__()
         self.conv1 = nn.Conv1d(inplanes, planes, kernel_size=1, padding=1, stride=stride, bias=False)
         self.bn1 = nn.BatchNorm1d(planes)
-        self.conv2 = nn.Conv1d(planes, planes, kernel_size=1, padding=1, stride=stride, bias=False)
+        self.conv2 = nn.Conv1d(planes, planes, kernel_size=kernel_size, padding=kernel_size//2, stride=stride, bias=False)
         self.bn2 = nn.BatchNorm1d(planes)
         self.conv3 = nn.Conv1d(planes, planes * 4, kernel_size=1, padding=1, stride=stride, bias=False)
         self.bn3 = nn.BatchNorm1d(planes * 4)
@@ -88,10 +88,10 @@ class Bottleneck(nn.Module):
 
 class ResNet(nn.Module):
 
-    def __init__(self, block, layers, num_classes,in_feat,dropout):
+    def __init__(self, block, layers, num_classes,in_feat,dropout, kernel_size, inplanes):
         super(ResNet, self).__init__()
 
-        self.inplanes = 64
+        self.inplanes = inplanes
         self.dropout = dropout
 
         self.conv1 = nn.Conv1d(in_feat, self.inplanes, kernel_size=7, stride=2, padding=3,
@@ -101,13 +101,12 @@ class ResNet(nn.Module):
         self.maxpool = nn.MaxPool1d(kernel_size=3, stride=2, padding=1)
 
         self.layers_lst = nn.ModuleList()
-        for L in layers:
-            self.layers_lst.append(self._make_layer(block,self.inplanes, L))
+
+        for i in range(len(layers)):
+            self.layers_lst.append(self._make_layer(block,(i+1) * self.inplanes, layers[i], kernel_size))    
 
         self.avgpool = nn.AvgPool1d(7, stride=1)
-        self.fc1 = nn.Linear(256 * 11 , 128) #? why?
-        self.fc2 = nn.Linear(128 , num_classes) #? why?
-        self.bn_fc = nn.BatchNorm1d( 128 )
+        self.fc = nn.Linear( 264*inplanes, num_classes) 
 
         for m in self.modules():
             if isinstance(m, nn.Conv1d):
@@ -117,7 +116,7 @@ class ResNet(nn.Module):
                 m.weight.data.fill_(1)
                 m.bias.data.zero_()
 
-    def _make_layer(self, block, planes, blocks, stride=1):
+    def _make_layer(self, block, planes, blocks, kernel_size, stride=1):
         downsample = None
         if stride != 1 or self.inplanes != planes * block.expansion:
             downsample = nn.Sequential(
@@ -127,10 +126,10 @@ class ResNet(nn.Module):
             )
 
         layers = []
-        layers.append(block(self.inplanes, planes, stride, downsample))
+        layers.append(block(self.inplanes, planes, stride, downsample,kernel_size=kernel_size))
         self.inplanes = planes * block.expansion
         for i in range(1, blocks):
-            layers.append(block(self.inplanes, planes))
+            layers.append(block(self.inplanes, planes, kernel_size=kernel_size))
 
         return nn.Sequential(*layers)
 
@@ -149,11 +148,7 @@ class ResNet(nn.Module):
         x = self.avgpool(x)
         x = x.view(x.size(0), -1)
 
-        x = self.fc1(x)
-        x = F.relu(x)
-        x = self.bn_fc(x)
-        x = F.dropout( x, p=self.dropout, training=self.training )
-        x = self.fc2(x)
+        x = self.fc(x)
 
         return F.log_softmax(x,dim=-1)
     
@@ -163,6 +158,4 @@ class ResNet(nn.Module):
         for l in self.layers_lst:
             for ll in l:
                 ll.reset_parameters()
-        self.fc1.reset_parameters()
-        self.fc2.reset_parameters()
-        self.bn_fc.reset_parameters()
+        self.fc.reset_parameters()
