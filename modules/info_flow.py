@@ -151,9 +151,6 @@ class info_flow(nn.Module):
         """
         x = [self.init_state.unsqueeze(1)]
         for step in range(time_steps-1):
-
-            print(step)
-
             x.append(self.forward_step(x[step],device).unsqueeze(2))
         x = torch.cat( x, dim=1 )
         if label:
