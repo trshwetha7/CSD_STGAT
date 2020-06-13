@@ -259,7 +259,7 @@ class CSD_dataset(Dataset):
         return len(self.file_dict)
     
     def read(self):
-        printProgressBar(0, len(self.episode_lst), prefix = 'Reading files:\t', suffix = 'Complete', length = 50)
+        printProgressBar(0, len(self.episode_lst), prefix = '\nReading files:\t', suffix = 'Complete', length = 50)
         for ep in self.episode_lst:
             filename = self.file_dict[ep]
             tup = torch.load( filename )
