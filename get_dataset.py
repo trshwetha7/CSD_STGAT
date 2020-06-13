@@ -79,6 +79,7 @@ class CSD_dataset(Dataset):
         """
         super(CSD_dataset, self).__init__()
         assert file_dict==None or (file_dict!=None and len(episode_lst) == len(file_dict))
+        assert max_episodes <= num_episodes
 
         self.transform = transform
         self.name = 'CSD_dataset'
@@ -90,7 +91,10 @@ class CSD_dataset(Dataset):
         self.invalid_tail = invalid_tail
         if file_dict == None:
             if len(episode_lst) == 0:
-                self.episode_lst = list(range(num_episodes))
+                if max_episodes==-1:
+                    self.episode_lst = list(range(num_episodes))
+                else:
+                    self.episode_lst = list(range(max_episodes))
             self.file_dict = {}
             #First will get a dict of all the files in the specified directory
             for (root,_,filenames) in walk(root_path):
