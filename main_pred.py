@@ -52,7 +52,7 @@ torch.manual_seed(seed)
 torch.backends.cudnn.benchmark = False
 torch.backends.cudnn.deterministic = True
 
-path = '/afs/ece.cmu.edu/usr/xujinl/CSD/Data/ready_data/' 
+path = '/afs/ece.cmu.edu/usr/xujinl/CSD/Data/ready_data/'
 #Will search for data in this path
 
 N = 340
@@ -69,7 +69,7 @@ else:
 
 dataset = CSD_dataset( root_path=path, episode_lst=episodes, 
         alpha=args.alpha, invalid_tail=invalid_tail,
-         transform=args.transform)
+         transform=args.transform, max_episodes=50)
 DGL_g = dataset.get_DGL_graph(args.batch_size)
 g = dataset.get_adj()
 #If don't want to unload all 150 episodes, specify 'max_episodes = 50' for dataset init call
@@ -90,7 +90,9 @@ if args.net == 'info_flow':
 
     if os.path.exists(args.log_path):
         shutil.rmtree(args.log_path) #Delete existing logs in the same directory
-    os.mkdir(args.log_path)
+    else:
+        os.makedirs(args.log_path)
+        #os.mkdir(args.log_path)
     writer = SummaryWriter(args.log_path) #Writer for logging tensorboard
     model.to(device)
     model.float()
