@@ -90,9 +90,8 @@ if args.net == 'info_flow':
 
     if os.path.exists(args.log_path):
         shutil.rmtree(args.log_path) #Delete existing logs in the same directory
-    else:
-        os.makedirs(args.log_path)
-        #os.mkdir(args.log_path)
+    os.makedirs(args.log_path)
+    #os.mkdir(args.log_path)
     writer = SummaryWriter(args.log_path) #Writer for logging tensorboard
     model.to(device)
     model.float()
