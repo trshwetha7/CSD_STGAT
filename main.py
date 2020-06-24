@@ -1,16 +1,75 @@
 import torch
 import numpy as np
 import random
+import argparse
 
-from train_eval import cross_validation_with_val_set
+from train_eval import cross_validation_with_val_set, paddings
 from get_dataset import CSD_dataset
-from modules.linear import MLP_class, MLP_reg, MLP_pred
-from modules.conv1d import conv1d_class,conv1d_reg
+from modules.resnet import ResNet, BasicBlock, Bottleneck
+from modules.linear import MLP_class
+from modules.lstm import LSTM_class
+from modules.inception import Inception_class
+
+from render_CSD import CSD_visualizer
+
+parser = argparse.ArgumentParser()
+"""
+Parameters for the problem.
+"""
+parser.add_argument('--seed', type=int, default=555)
+parser.add_argument('--log_path',type=str, default='runs/default')
+parser.add_argument('--shuffle_steps', type=bool, default=True)
+parser.add_argument('--window_len', type=int, default=200)
+parser.add_argument('--folds', type=int, default=4)
+parser.add_argument('--epochs', type=int, default=400) #Cap
+parser.add_argument('--batch_size', type=int, default=128)
+parser.add_argument('--lr', type=float, default=0.00025)
+parser.add_argument('--lr_decay_factor', type=float, default=0.5)
+parser.add_argument('--lr_decay_step_size', type=int, default=35)
+parser.add_argument('--weight_decay', type=float, default=0.0005)
+parser.add_argument('--denoise', type=bool, default=True)
+parser.add_argument('--downsample', type=int, default=0) #Skipping every n samples every time step
+parser.add_argument('--alpha', type=float, default=1.0) #Tuning parameter for graph denoising
+parser.add_argument('--padding', type=str, default='valid_mid') #Can be right, left, valid_right, valid_left, valid_mid
+parser.add_argument('--label_smoothing',type=float,default=0.1)
+parser.add_argument('--dataset_size',type=int,default=-1)
+parser.add_argument('--weight_balancing',type=bool,default=True)
+parser.add_argument('--v_shuffle',type=bool,default=True)
+#Remember to restore shuffle before whenever you need graph structure
+parser.add_argument('--classes',type=int,default=2) #2,3,4
+parser.add_argument('--transform',type=str,default='standard,normal')
+parser.add_argument('--append_diff_feat',type=bool,default=True)
+parser.add_argument('--save_model',type=str, default='trained_model/model.pt')
+
+parser.add_argument('--net', type=str, default='RES')
+parser.add_argument('--resnet_block', type=str, default='basic') #Or bottleneck
+parser.add_argument('--resnet_structure', type=str, default='1,1,1') #Comma delimited list, 4>length>0
+parser.add_argument('--resnet_filter_len',type=int,default=3) #has to be odd
+parser.add_argument('--resnet_inplanes',type=int,default=16) 
+parser.add_argument('--inception_kernel_size', type=str, default='5,9,13') #Comma delimited list, length=3
+parser.add_argument('--layers', type=int, default=4)
+parser.add_argument('--hiddens', type=int, default=512)
+parser.add_argument('--heads', type=int, default=4)
+parser.add_argument('--negative_slope', type=float, default=0.01)
+parser.add_argument('--dropout', type=float, default=0.5)
+parser.add_argument('--kernel_num_1', type=int, default=100)
+parser.add_argument('--kernel_num_2', type=int, default=160)
+parser.add_argument('--residual', type=bool, default=False)
+parser.add_argument('--lstm_bidirectional', type=bool, default=False)
+args = parser.parse_args()
+
+struc_lst = [ int(item) for item in args.resnet_structure.split(',') ]
+ker_lst = [ int(item) for item in args.inception_kernel_size.split(',') ]
+#Parse the structure list for resnet and inception
+
+node_num_per_graph = 340
+invalid_tail = 80
+sequence_len = 749 - invalid_tail
 
 """
 Reproducibility
 """
-seed = 1
+seed = args.seed
 torch.manual_seed(seed)
 torch.cuda.manual_seed(seed)
 torch.cuda.manual_seed_all(seed)  
@@ -20,80 +79,83 @@ torch.manual_seed(seed)
 torch.backends.cudnn.benchmark = False
 torch.backends.cudnn.deterministic = True
 
-"""
-Parameters for the problem.
-Note: Pred_len is the length to predict. Beware that using any valid padding type
-will reduce length of window_len from it.
-"""
-N = 340
-T = 749
-window_len = 100
-folds = 6
-epochs = 1000
-batch_size = 512
-lr = 0.001
-lr_decay_factor = 0.2
-lr_decay_step_size = 50
-weight_decay = 0.0005
-dropout = 0.5
-
-DEBUG = False
-node_num_per_graph = N
-sequence_len = T 
-padding = 'valid-mid' #Can be right, left, valid-right, valid-left, valid-mid
-y_type = 'classification' #Can be regression or classification
-pred = False 
-pred_len = 60
-
-path = '/afs/ece.cmu.edu/usr/xujinl/CSD/Data/ready_data/' #Will search for data in this path
-device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+padding_dict = { 
+    'valid_mid': paddings.valid_mid,
+    'valid_left': paddings.valid_left,
+    'valid_right': paddings.valid_right,
+    'left': paddings.left,
+    'right': paddings.right
+}
+padding = padding_dict[args.padding]
+path = '/afs/ece.cmu.edu/usr/xujinl/CSD/Data/ready_data/' 
+#Will search for data in this path
 
 """
-Classification models: 
-input size [batch, window_len, 1] -> output size [batch, 2].
-Regression models: 
-input size [batch, window_len, 1] -> output size [batch, 1].
+Dataset processing. 
 """
-layers = 3
-hiddens = 64
-kernel_num1 = 200
-kernel_num2 = 300
+if args.dataset_size==-1:
+    episodes = []
+else:
+    episodes = list(range(args.dataset_size))
 
-dataset = CSD_dataset( path, [] ).read()
+dataset = CSD_dataset( root_path=path, episode_lst=episodes, 
+        alpha=args.alpha, downsample=args.downsample, 
+        invalid_tail=invalid_tail, transform=args.transform )
+#If don't want to unload all 150 episodes, specify 'max_episodes = 50' for dataset init call
+if args.denoise:
+    dataset.denoise()
+if args.v_shuffle:
+    dataset.vertical_shuffle()
 
-#model = conv1d_class( kernel_num1,kernel_num2,window_len, dropout ) #Currently only support 100 length
-#model = conv1d_reg( kernel_num1,kernel_num2,window_len, dropout ) 
-model = MLP_class( window_len, hiddens, layers, 2, dropout )
-#model = MLP_reg( window_len, hiddens, layers, 1, dropout )
+#dataset.summarize()
+
+in_feat = 1
+classes = 4
+if args.classes!=4:
+    classes = args.classes
+    dataset.shrink_class(args.classes)
+if args.append_diff_feat:
+    dataset.append_diff_feat()
+    in_feat = 3
+
+if args.weight_balancing:
+    weight_balancing = dataset.weight_balance()
+else:
+    weight_balancing = torch.tensor([1.0] * classes)
+
+DGL_g = dataset.get_DGL_graph(args.batch_size)
+g = dataset.get_adj()
+V = CSD_visualizer()
+
+"""
+Model definitions
+"""
+if args.net == 'MLP':
+    model = MLP_class(in_feat*args.window_len, args.hiddens, args.layers, classes, dropout=0.5)
+elif args.net == 'RES':
+    assert args.window_len==200
+    assert args.resnet_filter_len%2==1
+    if args.resnet_block == 'basic':
+        B = BasicBlock
+    else:
+        B = Bottleneck
+    model = ResNet(B, struc_lst, classes, in_feat, args.dropout, args.resnet_filter_len, args.resnet_inplanes)
+elif args.net == 'LSTM':
+    model = LSTM_class(in_feat, args.hiddens, args.layers, args.dropout, args.lstm_bidirectional, classes)
+elif args.net == 'Inception':
+    assert args.window_len == 160
+    assert len(ker_lst)==3
+    model = Inception_class( in_feat, classes, ker_lst )
+else:
+    raise NotImplementedError('Network not implemented!')
 
 num_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
-print('----\nStarting model {}; \nNumber of Params: {}; Hidden: {}; Layers: {}\n----'.format(model,num_params,hiddens,layers))
+print('------------\nStarting model {}; \nNumber of Params: {}; \n------------'.format(model,num_params))
 
-if not pred:
-    """
-    If not predicting, can just pass in the model.
-    """
-    model.to(device).float()
-    cross_validation_with_val_set( dataset, model, folds, epochs, batch_size,
-                                    lr, lr_decay_factor, lr_decay_step_size, node_num_per_graph,
-                                    sequence_len, window_len, y_type, padding, weight_decay)
+cross_validation_with_val_set( dataset, model,  args.folds,  args.epochs,  args.batch_size,
+            args.lr,  args.lr_decay_factor,  args.lr_decay_step_size, node_num_per_graph,
+            sequence_len,  args.window_len, padding, args.weight_decay, args.shuffle_steps, args.log_path, weight_balancing,
+            args.label_smoothing)
 
-else:
-    """
-    If predicting, need to also pass in the predictor model.
-    Predictor models:
-    input size [batch, window_len, 1] -> output size [batch, pred_len]
-    """
-    predictor_layers = 2
-    predictor_hiddens = 128
-    predictor_dropout = 0.5
-
-    predictor_model = MLP_pred( window_len, predictor_hiddens, predictor_layers, pred_len, 0.5 )
-
-    model.to(device).float()
-    predictor_model.to(device).float()
-
-    cross_validation_with_val_set( dataset, model, folds, epochs, batch_size,
-                                    lr, lr_decay_factor, lr_decay_step_size, node_num_per_graph,
-                                    sequence_len, window_len, y_type, padding, weight_decay, pred, pred_len,
-                                    predictor_model)
+#Save the trained model
+torch.save( model, args.save_model )
