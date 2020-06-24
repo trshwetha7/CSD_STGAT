@@ -6,31 +6,10 @@ This is a project where we try to use simulated EEG signals to detect and predic
 The classification problem is: Given the sensor readings, can we predict whether there is a CSD under the scalp? 
 
 ## Files the project:
-- train_eval.py: Includes the utility functions for sliding windows, cross validation and wrappers for training, testing and evaluating loss.
-- get_dataset.py: Reads the .pt files of different episodes and preprocesses the data. All data are being normalized by: 
-```
-(x-min)/(max-min)
-```
-- modules: The modules that we tested on are included in this folder. Currently we are offering these modules:
-  - MLP classification model (Baseline)
-- main.py: Contains the tests and parameters to tune. Includes which episodes of CSD to use, doing either classification problem or regression problem, etc. 
-- Data: This folder contains the data, and two scripts for processing EEG data into the format our experiment is based on.
+- main.py contains the main loop of the classification problem. It loads, trains and evaluates specified models' performance.
+- main_pred.py contains the main loop of the prediction problem. It loads, trains and evaluates specified models' performance.
 
-## How to run
-First, go to main.py and change the string 'path' to include a directory to store data.
-The dataset will be automatically downloaded and will occupy about 3GB of space. Then you can run:
-```
-python main.py
-```
-
-## Requirements
-* PyTorch 
-* sklearn 
-* numpy 
-* dgl 
-* scipy 
-* tarfile  
-* urllib 
-* matplotlib
-* tensorboard
-* tensorboardX
+## How to run main.py and main_pred.py:
+0. Install the virtual environment using "env.yml"
+1. Open the main file, and find a string variable "path". This variable tells the program where to look for data. Replace an empty folder of your choice.
+2. The script will automatically download and unpack all of the episodes by default. This takes about 20G of disk space. If you want to only unpack a few, you can specify "max_episodes" variable in the init call to dataset object to reduce the number of data unpacked. 
