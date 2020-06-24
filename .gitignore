@@ -7,4 +7,5 @@
 **/.DS_Store
 runs/
 preds/
+.idea/*
 **/__pycache__/
