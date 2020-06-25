@@ -114,7 +114,7 @@ if args.net == 'info_flow':
         model.reset_parameters()
 
         # Fitting
-        loss, F1 = model.fit(y_total[:, :sequence_len - args.pred_len],
+        loss, F1 = model.fit(y_total[:, 0:sequence_len - args.pred_len],
                              optim,
                              device,
                              args.epochs,
@@ -128,7 +128,7 @@ if args.net == 'info_flow':
                 F1))
 
         # Testing
-        y = y_total[:, 0:sequence_len - args.pred_len]
+        y = y_total[:, sequence_len - args.pred_len:-1]
         labels = model.forward(args.pred_len, device)
         loss = F.nll_loss(torch.log(labels), y)
         F1 = f1_score(
