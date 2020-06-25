@@ -69,9 +69,9 @@ else:
     episodes = list(range(args.dataset_size))
 
 dataset = CSD_dataset(root_path=path, episode_lst=episodes,
-                      alpha=args.alpha, invalid_tail=invalid_tail,
+                      alpha=args.alpha, invalid_ta)il=invalid_tail,
                       transform=args.transform, max_episodes=1)
-DGL_g = dataset.get_DGL_graph(args.batch_size)
+DGL_g = dataset.get_DGL_graph(args.batch_size
 g = dataset.get_adj()
 # If don't want to unload all 150 episodes, specify 'max_episodes = 50'
 # for dataset init call
@@ -128,7 +128,7 @@ if args.net == 'info_flow':
                 F1))
 
         # Testing
-        y = y_total[:, sequence_len - args.pred_len:-1]
+        y = y_total[:, sequence_len - args.pred_len:]
         labels = model.forward(args.pred_len, device)
         loss = F.nll_loss(torch.log(labels), y)
         F1 = f1_score(

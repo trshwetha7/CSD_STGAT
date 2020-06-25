@@ -4,11 +4,11 @@ import matplotlib.pyplot as plt
 import mpl_toolkits.mplot3d.axes3d as p3
 from matplotlib.animation import FuncAnimation
 
-N_EEG = 340
-N_Scalp = 33254
+N_EEG = 340  # number of EEG sensors
+N_Scalp = 33254  # number of nodes in scalp model
 
 
-class CSD_visualizer(object):
+class VisualizerCSD(object):
     def __init__(self, path='./Data/plotting/'):
         x_pial, y_pial, z_pial, sulci, faces, sensors = read_files(path)
         self.faces = faces
@@ -90,7 +90,7 @@ def read_files(path):
 if __name__ == '__main__':
     # Small test
     import numpy.matlib as mlb
-    A = CSD_visualizer()
+    A = VisualizerCSD()
     data = np.arange(50) / 50
     data = mlb.repmat(np.expand_dims(data, 0), 340, 1)
     A.render_sensor_data(data)
