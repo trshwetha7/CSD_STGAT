@@ -75,11 +75,9 @@ def set_data_mtx(dataset, data):
         dataset.file_dict[dataset.episode_lst[i]] = (torch.from_numpy(
             data[i * N:(i + 1) * N, :]), dataset.file_dict[dataset.episode_lst[i]][1])
 
-
 class CSD_dataset(Dataset):
     def __init__(
             self,
-            root_path='',
             episode_lst=[],
             file_dict=None,
             alpha=10,
@@ -107,6 +105,10 @@ class CSD_dataset(Dataset):
         assert file_dict is None or (
             file_dict is not None and len(episode_lst) == len(file_dict))
         assert max_episodes <= num_episodes
+
+        root_path = os.getcwd() + '/Data/ready_data/'
+        if not os.path.exists(root_path):
+            os.makedirs(root_path)
 
         self.transform = transform
         self.name = 'CSD_dataset'
@@ -154,7 +156,6 @@ class CSD_dataset(Dataset):
 
                 process_csv_to_pt(self.root_path, max_graphs=max_episodes)
                 self.__init__(
-                    root_path=root_path,
                     episode_lst=episode_lst,
                     file_dict=None,
                     alpha=alpha,
@@ -288,7 +289,6 @@ class CSD_dataset(Dataset):
             new_file_dict[i] = self.file_dict[ep_id]
             new_episode_lst.append(ep_id)
         new = CSD_dataset(
-            self.root_path,
             new_episode_lst,
             file_dict=new_file_dict,
             transform=self.transform,
