@@ -53,11 +53,8 @@ torch.manual_seed(seed)
 torch.backends.cudnn.benchmark = False
 torch.backends.cudnn.deterministic = True
 
-path = '/Users/Lavender/Desktop/Research/neuro_research/CSD_graph_detection/Data/ready_data/'
-# Will search for data in this path
-
 N = 340
-invalid_tail = 80
+invalid_tail = 500
 sequence_len = 749 - invalid_tail
 
 """
@@ -68,8 +65,8 @@ if args.dataset_size == -1:
 else:
     episodes = list(range(args.dataset_size))
 
-dataset = CSD_dataset(root_path=path, episode_lst=episodes,
-                      alpha=args.alpha, invalid_ta)il=invalid_tail,
+dataset = CSD_dataset(episode_lst=episodes,
+                      alpha=args.alpha, invalid_tail=invalid_tail,
                       transform=args.transform, max_episodes=1)
 DGL_g = dataset.get_DGL_graph(args.batch_size
 g = dataset.get_adj()
@@ -132,10 +129,10 @@ if args.net == 'info_flow':
         labels = model.forward(args.pred_len, device)
         loss = F.nll_loss(torch.log(labels), y)
         F1 = f1_score(
-            y.cpu().numpy(),
+            y.flatten().cpu().numpy(),
             torch.argmax(
                 labels,
-                dim=1).cpu().numpy())
+                dim=1).flatten().cpu().detach().numpy())
         print(
             'Testing finished; Test loss: {:.5f}; avg F1: {:.5%}.'.format(
                 loss,
