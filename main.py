@@ -100,8 +100,6 @@ padding_dict = {
     'right': paddings.right
 }
 padding = padding_dict[args.padding]
-path = '/afs/ece.cmu.edu/usr/xujinl/CSD/Data/ready_data/'
-# Will search for data in this path
 
 """
 Dataset processing.
@@ -111,7 +109,7 @@ if args.dataset_size == -1:
 else:
     episodes = list(range(args.dataset_size))
 
-dataset = CSD_dataset(root_path=path, episode_lst=episodes,
+dataset = CSD_dataset(episode_lst=episodes,
                       alpha=args.alpha, downsample=args.downsample,
                       invalid_tail=invalid_tail, transform=args.transform)
 # If don't want to unload all 150 episodes, specify 'max_episodes = 50'
