@@ -17,7 +17,7 @@ The classification problem is: Given the sensor readings, can we predict whether
 ## How to add new networks to the classification task:
 The templates are provided in the modules folder. Write a pytorch style neural network in a separate file and place it in the modules folder. Depending on whether the neural network needs to use the graph structure, there are slight differences in some steps. Since we want to create a time varying label of the EEG readings, we slide a window of fixed length and feed every window into the neural network and get one prediction from the model.
 1. Initialization: (Identical for both types of neural networks)
-The initialization should take all the necessary hyperparameters and arguments from main file. These include the length of the sliding window, the number of features (1st difference, 2nd difference, PCA coefficients, the graph being used if using graph structure, etc.), and others.
+The initialization should take all the necessary hyperparameters and arguments from main file. These include the length of the sliding window, the number of features (1st difference, 2nd difference, PCA coefficients, etc.),the graph being used if using graph structure, and others.
 2. Reset_parameters method: (Identical for both types of neural networks)
 The model needs to define a 'reset_parameters()' method, with which it can initialize all of its hyperparameters.
 3. How is batching achieved
