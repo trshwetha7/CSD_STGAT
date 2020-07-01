@@ -19,7 +19,8 @@ Parameters for the problem.
 parser.add_argument('--seed', type=int, default=555)
 parser.add_argument('--log_path', type=str, default='runs/default')
 parser.add_argument('--shuffle_steps', type=bool, default=True)
-parser.add_argument('--window_len', type=int, default=200)
+parser.add_argument('--dft', type=bool, default=False)
+parser.add_argument('--window_len', type=int, default=100)
 parser.add_argument('--folds', type=int, default=4)
 parser.add_argument('--epochs', type=int, default=400)  # Cap
 parser.add_argument('--batch_size', type=int, default=128)
@@ -61,7 +62,7 @@ parser.add_argument(
     type=str,
     default='5,9,13')  # Comma delimited list, length=3
 parser.add_argument('--layers', type=int, default=4)
-parser.add_argument('--hiddens', type=int, default=512)
+parser.add_argument('--hiddens', type=int, default=256)
 parser.add_argument('--heads', type=int, default=4)
 parser.add_argument('--negative_slope', type=float, default=0.01)
 parser.add_argument('--dropout', type=float, default=0.5)
@@ -114,28 +115,34 @@ dataset = CSD_dataset(episode_lst=episodes,
                       invalid_tail=invalid_tail, transform=args.transform)
 # If don't want to unload all 150 episodes, specify 'max_episodes = 50'
 # for dataset init call
+in_feat = 1
+classes = 4
+mult = 1 
+# If complex features are involved, the real and imaginary parts are treated as separate features
 if args.denoise:
     dataset.denoise()
+if args.append_diff_feat:
+    dataset.append_diff_feat()
+    in_feat = 3
+if 'GFT' in args.transform:
+    dataset.GFT()
+    mult = 2
 if args.v_shuffle:
     dataset.vertical_shuffle()
 
 # dataset.summarize()
 
-in_feat = 1
-classes = 4
 if args.classes != 4:
     classes = args.classes
     dataset.shrink_class(args.classes)
-if args.append_diff_feat:
-    dataset.append_diff_feat()
-    in_feat = 3
-
+if args.dft:
+    mult = 2
 if args.weight_balancing:
     weight_balancing = dataset.weight_balance()
 else:
     weight_balancing = torch.tensor([1.0] * classes)
 
-DGL_g = dataset.get_DGL_graph(args.batch_size)
+DGL_g = dataset.get_DGL_graph()
 g = dataset.get_adj()
 V = CSD_visualizer()
 
@@ -144,6 +151,7 @@ Model definitions
 """
 if args.net == 'MLP':
     model = MLP_class(
+        mult *
         in_feat *
         args.window_len,
         args.hiddens,
@@ -200,6 +208,7 @@ cross_validation_with_val_set(
     args.shuffle_steps,
     args.log_path,
     weight_balancing,
+    args.dft,
     args.label_smoothing)
 
 # Save the trained model
