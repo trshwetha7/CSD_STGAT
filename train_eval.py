@@ -9,7 +9,7 @@ from sklearn.model_selection import KFold
 from sklearn.metrics import f1_score
 from torch.utils.data import DataLoader
 from tensorboardX import SummaryWriter
-from get_dataset import printProgressBar
+from get_dataset import print_progress_bar
 import enum
 import random
 import os
@@ -81,7 +81,7 @@ def cross_validation_with_val_set(dataset,
     for fold, (train_idx, test_idx,
                val_idx) in enumerate(zip(*k_fold(dataset, folds))):
 
-        printProgressBar(
+        print_progress_bar(
             0,
             epochs *
             3,
@@ -243,7 +243,7 @@ def train_test_eval(model,
 
     """
 
-    printProgressBar(
+    print_progress_bar(
         epoch *
         3,
         epochs *
@@ -261,7 +261,7 @@ def train_test_eval(model,
 
     train_acc_mean = np.asarray(train_acc).mean()
 
-    printProgressBar(
+    print_progress_bar(
         epoch * 3 + 1,
         epochs * 3,
         prefix='Fold ' + str(fold) + ':\t\t',
@@ -277,7 +277,7 @@ def train_test_eval(model,
 
     test_acc_mean = np.asarray(test_acc).mean()
 
-    printProgressBar(
+    print_progress_bar(
         epoch * 3 + 2,
         epochs * 3,
         prefix='Fold ' + str(fold) + ':\t\t',

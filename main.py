@@ -4,7 +4,7 @@ import random
 import argparse
 
 from train_eval import cross_validation_with_val_set, paddings
-from get_dataset import CSD_dataset
+from get_dataset import DatasetCSD
 from modules.resnet import ResNet, BasicBlock, Bottleneck
 from modules.linear import MLP_class
 from modules.lstm import LSTM_class
@@ -109,9 +109,9 @@ if args.dataset_size == -1:
 else:
     episodes = list(range(args.dataset_size))
 
-dataset = CSD_dataset(episode_lst=episodes,
-                      alpha=args.alpha, downsample=args.downsample,
-                      invalid_tail=invalid_tail, transform=args.transform)
+dataset = DatasetCSD(episode_lst=episodes,
+                     alpha=args.alpha, downsample=args.downsample,
+                     invalid_tail=invalid_tail, transform=args.transform)
 # If don't want to unload all 150 episodes, specify 'max_episodes = 50'
 # for dataset init call
 if args.denoise:
@@ -135,7 +135,7 @@ if args.weight_balancing:
 else:
     weight_balancing = torch.tensor([1.0] * classes)
 
-DGL_g = dataset.get_DGL_graph(args.batch_size)
+DGL_g = dataset.get_dgl_graph(args.batch_size)
 g = dataset.get_adj()
 V = CSD_visualizer()
 
