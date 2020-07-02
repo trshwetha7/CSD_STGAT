@@ -523,8 +523,8 @@ def get_series(path_series):
 
 
 def get_adj(path_adj):
-    Adj = np.genfromtxt(path_adj, delimiter=',')
-    return Adj
+    adj = np.genfromtxt(path_adj, delimiter=',')
+    return adj
 
 
 def get_datalist(path_series):
