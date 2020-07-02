@@ -519,3 +519,30 @@ def run_windowed_model(model,
     total_F1 = [item / total_elems for item in total_F1]
 
     return total_F1, torch.true_divide(total_loss, batch_num)
+
+def CCC_metric(y_true, y_pred):
+    """ Metric for measuring CSD classification performance. Further readings: 
+        https://www.wikiwand.com/en/Concordance_correlation_coefficient
+        Args: 
+            y_true: The true labels 
+            y_pred: Estimated labels
+        Returns:
+            loss: A float in the range of [-1,1], with 0 being overall random, 
+                -1 being inverse, 1 being all correct.
+    """
+    cor=np.corrcoef(y_true,y_pred)[0][1]
+    
+    mean_true=np.mean(y_true)
+    mean_pred=np.mean(y_pred)
+    
+    var_true=np.var(y_true)
+    var_pred=np.var(y_pred)
+    
+    sd_true=np.std(y_true)
+    sd_pred=np.std(y_pred)
+    
+    numerator=2*cor*sd_true*sd_pred
+    
+    denominator=var_true+var_pred+(mean_true-mean_pred)**2
+
+    return numerator/denominator
