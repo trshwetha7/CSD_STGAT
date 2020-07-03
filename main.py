@@ -10,7 +10,7 @@ from modules.linear import MLP_class
 from modules.lstm import LSTM_class
 from modules.inception import Inception_class
 
-from render_CSD import CSD_visualizer
+from render_CSD import VisualizerCSD
 
 parser = argparse.ArgumentParser()
 """
@@ -144,7 +144,7 @@ else:
 
 DGL_g = dataset.get_dgl_graph(args.batch_size)
 g = dataset.get_adj()
-V = CSD_visualizer()
+V = VisualizerCSD()
 
 """
 Model definitions

@@ -278,11 +278,8 @@ class DatasetCSD(Dataset):
         else:
             return self.graph_denoiser.denoise(x)
 
-<<<<<<< HEAD
     def get_dgl_graph(self, batch_size):
-=======
-    def get_DGL_graph(self):
->>>>>>> master
+
         """ Returns the DGL graph
         Returns:
             adj: the DGL graph of the dataset.
