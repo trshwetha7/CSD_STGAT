@@ -6,7 +6,7 @@ import torch.nn.functional as F
 import time
 from torch.optim import Adam
 from sklearn.model_selection import KFold
-from sklearn.metrics import f1_score
+from sklearn.metrics import cohen_kappa_score
 from torch.utils.data import DataLoader
 from tensorboardX import SummaryWriter
 from get_dataset import printProgressBar
@@ -262,15 +262,13 @@ def train_test_eval(model,
                                   window_len, weight_balancing, padding=padding, shuffle_steps=shuffle_steps,
                                   smoothing=smoothing)
 
-    train_acc_mean = np.asarray(train_acc).mean()
-
     printProgressBar(
         epoch * 3 + 1,
         epochs * 3,
         prefix='Fold ' + str(fold) + ':\t\t',
         suffix='Testing epoch {}; Train acc: {:.3%}'.format(
             epoch,
-            train_acc_mean),
+            train_acc),
         length=50)
 
     test_acc, test_loss = eval_model(model, test_loader, dft, optimizer,
@@ -278,15 +276,13 @@ def train_test_eval(model,
                                      window_len, weight_balancing, padding=padding, shuffle_steps=shuffle_steps,
                                      smoothing=smoothing)
 
-    test_acc_mean = np.asarray(test_acc).mean()
-
     printProgressBar(
         epoch * 3 + 2,
         epochs * 3,
         prefix='Fold ' + str(fold) + ':\t\t',
         suffix='Validating epoch {}; Test acc: {:.3%}'.format(
             epoch,
-            test_acc_mean),
+            test_acc),
         length=50)
 
     val_acc, val_loss = eval_model(model, val_loader, dft, optimizer,
@@ -303,51 +299,26 @@ def train_test_eval(model,
         val_loss,
         epoch)
 
-    for i in range(train_loader.dataset.classes):
-        writer.add_scalar(
-            'train/fold_' +
-            str(fold) +
-            '/acc/class' +
-            str(i),
-            train_acc[i],
-            epoch)
-        writer.add_scalar(
-            'test/fold_' +
-            str(fold) +
-            '/acc/class' +
-            str(i),
-            test_acc[i],
-            epoch)
-        writer.add_scalar(
-            'validation/fold_' +
-            str(fold) +
-            '/acc/class' +
-            str(i),
-            val_acc[i],
-            epoch)
-
-    val_acc_mean = np.asarray(val_acc).mean()
-
     writer.add_scalar(
         'train/fold_' +
         str(fold) +
         '/acc/average',
-        train_acc_mean,
+        train_acc,
         epoch)
     writer.add_scalar(
         'test/fold_' +
         str(fold) +
         '/acc/average',
-        test_acc_mean,
+        test_acc,
         epoch)
     writer.add_scalar(
         'validation/fold_' +
         str(fold) +
         '/acc/average',
-        val_acc_mean,
+        val_acc,
         epoch)
 
-    return train_acc_mean, test_acc_mean, val_loss
+    return train_acc, test_acc, val_loss
 
 
 def eval_model(
@@ -443,8 +414,8 @@ def run_windowed_model(model,
 
     batch_num = 0
     total_loss = 0
-    total_elems = 0
-    total_F1 = [0] * loader.dataset.classes
+    y_hat, y_res = [], []
+
     for data in loader:
         x = data['x']
         x = torch.flatten(x, 0, 1)
@@ -504,45 +475,16 @@ def run_windowed_model(model,
                 with torch.no_grad():
                     loss += loss_fun(out, y_temp).detach()
 
-            # Find the accuracy of the model
-            F1 = f1_score(
-                y_temp.cpu().numpy(),
-                out.max(1)[1].cpu().numpy(),
-                average=None)
-            # out will have switched its 1 and 2 axis here
-            for i in range(len(total_F1)):
-                total_F1[i] += F1[i]
-            total_elems += 1
+            #Concatenate the results and real labels
+            y_res.append( out.max(1)[1].cpu().numpy() )
+            y_hat.append( y_temp.cpu().numpy() )
 
-        total_loss += loss.detach()
-        batch_num += 1
-    total_F1 = [item / total_elems for item in total_F1]
+            total_loss += loss
 
-    return total_F1, torch.true_divide(total_loss, batch_num)
+    # Find the accuracy of the model
+    y_res = np.concatenate( y_res, axis=0 )
+    y_hat = np.concatenate( y_hat, axis=0 )
+    metric = cohen_kappa_score(y_res, y_hat)
 
-def CCC_metric(y_true, y_pred):
-    """ Metric for measuring CSD classification performance. Further readings: 
-        https://www.wikiwand.com/en/Concordance_correlation_coefficient
-        Args: 
-            y_true: The true labels 
-            y_pred: Estimated labels
-        Returns:
-            loss: A float in the range of [-1,1], with 0 being overall random, 
-                -1 being inverse, 1 being all correct.
-    """
-    cor=np.corrcoef(y_true,y_pred)[0][1]
-    
-    mean_true=np.mean(y_true)
-    mean_pred=np.mean(y_pred)
-    
-    var_true=np.var(y_true)
-    var_pred=np.var(y_pred)
-    
-    sd_true=np.std(y_true)
-    sd_pred=np.std(y_pred)
-    
-    numerator=2*cor*sd_true*sd_pred
-    
-    denominator=var_true+var_pred+(mean_true-mean_pred)**2
+    return metric, torch.true_divide(total_loss, batch_num)
 
-    return numerator/denominator
