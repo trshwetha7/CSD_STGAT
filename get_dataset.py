@@ -12,6 +12,9 @@ import tarfile
 import dgl
 import scipy
 import sklearn
+from dtw import dtw
+from numpy.linalg import norm
+from modules.utils import stack_batch_graph
 
 N = 340  # number of sensors
 T = 749  # number of time steps
@@ -74,9 +77,14 @@ def set_label_mtx(dataset, label):
 
 
 def set_data_mtx(dataset, data):
-    for i in range(len(dataset.episode_lst)):
-        dataset.file_dict[dataset.episode_lst[i]] = (torch.from_numpy(
-            data[i * N:(i + 1) * N, :]), dataset.file_dict[dataset.episode_lst[i]][1])
+    if len(data.shape)==3:
+        for i in range(len(dataset.episode_lst)):
+            dataset.file_dict[dataset.episode_lst[i]] = (torch.from_numpy(
+                data[i * N:(i + 1) * N, :, :]), dataset.file_dict[dataset.episode_lst[i]][1])
+    else:
+        for i in range(len(dataset.episode_lst)):
+            dataset.file_dict[dataset.episode_lst[i]] = (torch.from_numpy(
+                data[i * N:(i + 1) * N, :, :, :]), dataset.file_dict[dataset.episode_lst[i]][1])
 
 
 class DatasetCSD(Dataset):
@@ -186,6 +194,7 @@ class DatasetCSD(Dataset):
         data_test = get_data_mtx(test_set)
 
         dim_3 = data_train.shape[2]
+        dim_4 = data_train.shape[3]
 
         # Carry out transformations in order
         # Transform self, then use its stats to transform test and val
@@ -224,9 +233,29 @@ class DatasetCSD(Dataset):
                 data_val[:, :, dim] = tr.transform(
                     data_val[:, :, dim].reshape(-1, 1)).reshape(data_val.shape[0], data_val.shape[1])
 
+
         set_data_mtx(self, data_train)
         set_data_mtx(test_set, data_test)
         set_data_mtx(val_set, data_val)
+
+    def GFT(self):
+        device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+
+        _, GFTinv = np.linalg.eigh(self.adj)
+        GFT = np.linalg.inv(GFTinv)
+        data = get_data_mtx(self)
+        GFT = stack_batch_graph(data,GFT)
+
+        GFT_real = torch.from_numpy(GFT.real.copy()).to(device)
+        GFT_imagine = torch.from_numpy(GFT.imag.copy()).to(device)
+
+        dim_3 = data.shape[2]
+        data = torch.tensor(data).expand(data.shape[0],data.shape[1],data.shape[2],2)
+        data = data.to(device)
+        for dim in range(dim_3):
+            data[:,:,dim,0] = torch.matmul(GFT_real , data[:,:,dim,0])
+            data[:,:,dim,1] = torch.matmul(GFT_imagine , data[:,:,dim,1])
+        set_data_mtx(self, data.cpu().numpy())
 
     def get_adj(self):
         """ Returns the adjacency matrix
@@ -244,13 +273,16 @@ class DatasetCSD(Dataset):
         """
         if x is None:
             for (k, v) in self.file_dict.items():
-                x_new = self.graph_denoiser.denoise(
-                    v[0].squeeze(2)).unsqueeze(2)
+                x_new = self.graph_denoiser.denoise(v[0])
                 self.file_dict[k] = (x_new, v[1])
         else:
             return self.graph_denoiser.denoise(x)
 
+<<<<<<< HEAD
     def get_dgl_graph(self, batch_size):
+=======
+    def get_DGL_graph(self):
+>>>>>>> master
         """ Returns the DGL graph
         Returns:
             adj: the DGL graph of the dataset.
@@ -328,8 +360,10 @@ class DatasetCSD(Dataset):
             if self.invalid_tail == 0:
                 self.file_dict[ep] = tup
             else:
+                temp = tup[0][:, :-1 * self.invalid_tail, :].unsqueeze(2)
                 self.file_dict[ep] = (
-                    tup[0][:, :-1 * self.invalid_tail, :], tup[1][:, :-1 * self.invalid_tail])
+                    temp, tup[1][:, :-1 * self.invalid_tail])
+            
         return self
 
     def append_diff_feat(self):
@@ -339,7 +373,7 @@ class DatasetCSD(Dataset):
         for ep in self.episode_lst:
             diffs = []
             x, y = self.file_dict[ep]
-            new_x = x.squeeze(2).numpy()
+            new_x = x.squeeze(2).squeeze(2).numpy()
             for deg in degs:
                 diff_new = np.diff(new_x, deg)
                 diffs.append(np.expand_dims(np.concatenate(
@@ -347,7 +381,9 @@ class DatasetCSD(Dataset):
                 # Pad zeros at the end
             new_x = np.expand_dims(new_x, 2)
             new_x = np.concatenate([new_x, *diffs], axis=2)
-            self.file_dict[ep] = (torch.tensor(new_x), y)
+            new_x = torch.tensor(new_x)
+            new_x = new_x.unsqueeze(3)
+            self.file_dict[ep] = (new_x, y)
 
     def vertical_shuffle(self):
         """Vertically shuffles the dataset. Destroys the neighbor relationship (adjacency matrix has wrong index).
@@ -360,7 +396,7 @@ class DatasetCSD(Dataset):
         perm = torch.randperm(total_x.shape[0])
         self.perm = perm
 
-        total_x = total_x[perm, :]
+        total_x = total_x[perm, :, :]
         total_y = total_y[perm, :]
 
         set_data_mtx(self, total_x)
@@ -375,7 +411,7 @@ class DatasetCSD(Dataset):
         new_x = torch.zeros(total_x.shape)
         new_y = torch.zeros(total_y.shape)
         for i in range(len(self.perm)):
-            new_x[i, :, :] = total_x[perm[i], :, :]
+            new_x[i, :, :] = total_x[perm[i], :, :, :]
             new_y[i, :] = total_y[perm[i], :]
 
         set_data_mtx(self, new_x)
@@ -472,6 +508,50 @@ class DatasetCSD(Dataset):
         M = max(counts)
         l = [M / i for i in counts]
         return torch.tensor(l)
+
+
+def create_dtw_dist_mtx(transform='standard,normal', invalid_tail=80, window_len=100):
+    """ This function takes the path of CSD data and creates the 
+        DTW matrices between them for each period of CSD.
+        Args:
+        transform: The transformation to apply to the episodes' reading.
+        invalid_tail: The number of trailing elements to remove.
+        window_len: The length of the window.
+    """
+    dataset = CSD_dataset( invalid_tail=invalid_tail, transform=transform )
+    
+    for episode_id in range(len(dataset)):
+        episode = dataset[episode_id]
+        x_total = episode['x'].numpy()
+        total_steps, feats = x_total.shape[1] - window_len, x_total.shape[2]
+        # Create a tensor of size 340 x 340 x steps x features for storing distance
+        ep_res = np.zeros( (340, 340, total_steps, feats) )
+        for feat in range(feats):
+            for time_step in range(total_steps):
+                for from_node in range(340):
+                    for to_node in range(340):
+                        if from_node >= to_node: continue
+                        # Since distance is symmetric, only create an upper triangular with a diag
+                
+                        # Populate the matrix using distance calculated from time series
+                        ep_res[from_node, to_node, time_step, feat],_,_,_ = dtw(
+                                    x_total[from_node, time_step : (time_step + 1) * window_len, feat, 0], 
+                                    x_total[to_node, time_step : (time_step + 1) * window_len, feat, 0],  
+                                    dist=lambda x, y: norm(x - y, ord=1))
+
+                #Convert the upper triangle + diagonal to a symmetric matrix
+                il = np.tril_indices(340)
+                temp = ep_res[:, :, time_step, feat]
+                temp[il] = temp.T[il]
+                ep_res[:, :, time_step, feat] = temp
+        if episode_id < 10:
+            num = '00'+str(episode_id)
+        elif episode_id < 100:
+            num = '0'+str(episode_id)
+        else:
+            num = str(episode_id)
+        filename = dataset.root_path + num + '_' + str(window_len) 
+        np.save( ep_res, filename )
 
 
 def process_csv_to_pt(path, max_graphs=-1):

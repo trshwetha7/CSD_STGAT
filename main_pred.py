@@ -54,7 +54,7 @@ torch.backends.cudnn.benchmark = False
 torch.backends.cudnn.deterministic = True
 
 N = 340
-invalid_tail = 500
+invalid_tail = 80
 sequence_len = 749 - invalid_tail
 
 """

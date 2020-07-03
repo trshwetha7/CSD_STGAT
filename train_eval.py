@@ -68,6 +68,7 @@ def cross_validation_with_val_set(dataset,
                                   shuffle_steps,
                                   path,
                                   weight_balancing,
+                                  dft,
                                   pred=False,
                                   pred_len=20,
                                   predictor=None,
@@ -126,8 +127,9 @@ def cross_validation_with_val_set(dataset,
         best_res = (np.inf, 0)  # Lowest loss, epochs since lowest loss
         for epoch in range(1, epochs + 1):
             train_F1, test_F1, val_loss = train_test_eval(model, train_loader, test_loader,
-                                                          val_loader, optimizer, node_num_per_graph, sequence_len, window_len, padding,
-                                                          pred, pred_len, predictor, shuffle_steps, writer, fold, smoothing, weight_balancing, epoch - 1, epochs)
+                                                          val_loader, dft ,optimizer, node_num_per_graph, sequence_len, window_len, padding,
+                                                          pred, pred_len, predictor, shuffle_steps, writer, fold, smoothing, weight_balancing, 
+                                                          epoch - 1, epochs)
 
             val_losses.append(val_loss)
             train_scores.append(train_F1)
@@ -205,6 +207,7 @@ def train_test_eval(model,
                     train_loader,
                     test_loader,
                     val_loader,
+                    dft,
                     optimizer,
                     node_num_per_graph,
                     sequence_len,
@@ -254,7 +257,7 @@ def train_test_eval(model,
         suffix='Training epoch {};'.format(epoch),
         length=50)
 
-    train_acc, train_loss = train(model, train_loader, optimizer,
+    train_acc, train_loss = train(model, train_loader, dft, optimizer,
                                   node_num_per_graph, sequence_len,
                                   window_len, weight_balancing, padding=padding, shuffle_steps=shuffle_steps,
                                   smoothing=smoothing)
@@ -270,7 +273,7 @@ def train_test_eval(model,
             train_acc_mean),
         length=50)
 
-    test_acc, test_loss = eval_model(model, test_loader, optimizer,
+    test_acc, test_loss = eval_model(model, test_loader, dft, optimizer,
                                      node_num_per_graph, sequence_len,
                                      window_len, weight_balancing, padding=padding, shuffle_steps=shuffle_steps,
                                      smoothing=smoothing)
@@ -286,7 +289,7 @@ def train_test_eval(model,
             test_acc_mean),
         length=50)
 
-    val_acc, val_loss = eval_model(model, val_loader, optimizer,
+    val_acc, val_loss = eval_model(model, val_loader, dft, optimizer,
                                    node_num_per_graph, sequence_len,
                                    window_len, weight_balancing, padding=padding, shuffle_steps=shuffle_steps,
                                    smoothing=smoothing)
@@ -350,6 +353,7 @@ def train_test_eval(model,
 def eval_model(
         model,
         loader,
+        dft,
         optimizer,
         node_num_per_graph,
         sequence_len,
@@ -362,6 +366,7 @@ def eval_model(
     res = run_windowed_model(
         model,
         loader,
+        dft,
         optimizer,
         node_num_per_graph,
         sequence_len,
@@ -373,12 +378,13 @@ def eval_model(
     return res
 
 
-def train(model, loader, optimizer, node_num_per_graph, sequence_len,
+def train(model, loader, dft, optimizer, node_num_per_graph, sequence_len,
           window_len, weight_balancing, padding, shuffle_steps, smoothing):
     model.train()
     return run_windowed_model(
         model,
         loader,
+        dft,
         optimizer,
         node_num_per_graph,
         sequence_len,
@@ -391,6 +397,7 @@ def train(model, loader, optimizer, node_num_per_graph, sequence_len,
 
 def run_windowed_model(model,
                        loader,
+                       dft,
                        opt,
                        node_num_per_graph,
                        sequence_len,
@@ -442,13 +449,18 @@ def run_windowed_model(model,
         x = data['x']
         x = torch.flatten(x, 0, 1)
 
+        feats = x.shape[2]
+        imgs = x.shape[3]
+
         x = x.to(device).float()
         if padding is paddings.left:
             x = torch.cat(
-                [x, torch.zeros(x.shape[0], window_len - 1, 1, device=device)], dim=1)
+                [x, torch.zeros(x.shape[0], window_len - 1, feats, imgs, device=device)],
+                dim=1)
         elif padding is paddings.right:
             x = torch.cat(
-                [torch.zeros(x.shape[0], window_len - 1, 1, device=device), x], dim=1)
+                [torch.zeros(x.shape[0], window_len - 1, feats, imgs,  device=device), x],
+                dim=1)
 
         y = torch.flatten(data['y'], 0, 1).to(device)
 
@@ -468,7 +480,19 @@ def run_windowed_model(model,
         for time_step in all_steps:
             opt.zero_grad()
             y_temp = y[:, time_step]
-            out = model(x[:, time_step:time_step + window_len])
+            x_curr = x[:, time_step:time_step + window_len, :, :]
+            # Shape: [node, time steps, features, imagine/real]
+            if dft:
+                x_curr = x_curr.transpose(1,2)
+                if x_curr.shape[3]==2:
+                    x_curr = torch.fft(x_curr, 1) 
+                else:
+                    x_curr = torch.rfft(x_curr, 1, onesided=True) 
+                x_curr = x_curr.transpose(1,2)
+                x_curr = torch.reshape(x_curr, 
+                    (x_curr.shape[0], x_curr.shape[1], x_curr.shape[2] * 2))
+
+            out = model(x_curr)
 
             # Calculate and add loss
             if model.training:
@@ -495,3 +519,30 @@ def run_windowed_model(model,
     total_F1 = [item / total_elems for item in total_F1]
 
     return total_F1, torch.true_divide(total_loss, batch_num)
+
+def CCC_metric(y_true, y_pred):
+    """ Metric for measuring CSD classification performance. Further readings: 
+        https://www.wikiwand.com/en/Concordance_correlation_coefficient
+        Args: 
+            y_true: The true labels 
+            y_pred: Estimated labels
+        Returns:
+            loss: A float in the range of [-1,1], with 0 being overall random, 
+                -1 being inverse, 1 being all correct.
+    """
+    cor=np.corrcoef(y_true,y_pred)[0][1]
+    
+    mean_true=np.mean(y_true)
+    mean_pred=np.mean(y_pred)
+    
+    var_true=np.var(y_true)
+    var_pred=np.var(y_pred)
+    
+    sd_true=np.std(y_true)
+    sd_pred=np.std(y_pred)
+    
+    numerator=2*cor*sd_true*sd_pred
+    
+    denominator=var_true+var_pred+(mean_true-mean_pred)**2
+
+    return numerator/denominator

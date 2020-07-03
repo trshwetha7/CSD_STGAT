@@ -18,7 +18,17 @@ class GraphDenoiser(object):
         Args:
             x: A torch tensor to be denoised.
         """
+
+        if x.dim()==4:
+            change = True
+        else:
+            change = False
+        if change:
+            x = x.squeeze(2).squeeze(2)
         denoised_x = torch.mm(self.filter, x.double())
+        if change:
+            denoised_x = x.unsqueeze(2).unsqueeze(2)
+
         return denoised_x
 
 

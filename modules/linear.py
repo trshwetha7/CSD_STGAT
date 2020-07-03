@@ -34,7 +34,7 @@ class MLP(nn.Module):
         if x.shape[2] == 1:
             x = x.squeeze(2)
         else:
-            x = x.reshape(1,-1) #TODO: Fix this shape
+            x = torch.reshape(x, (x.shape[0],-1)) 
         x = F.dropout(F.relu(self.bn1(self.lin1(x))),p=self.dropout,training=self.training)
         for i in range(self.num_layers-1):
             x = F.dropout(F.relu(self.bns[i](self.lins[i](x))),p=self.dropout,training=self.training)
