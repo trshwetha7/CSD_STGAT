@@ -1,4 +1,5 @@
 """ download and process dataset
+author: Chris Liu
 """
 
 import numpy as np
@@ -77,7 +78,7 @@ def set_label_mtx(dataset, label):
 
 
 def set_data_mtx(dataset, data):
-    if len(data.shape)==3:
+    if len(data.shape) == 3:
         for i in range(len(dataset.episode_lst)):
             dataset.file_dict[dataset.episode_lst[i]] = (torch.from_numpy(
                 data[i * N:(i + 1) * N, :, :]), dataset.file_dict[dataset.episode_lst[i]][1])
@@ -118,7 +119,7 @@ class DatasetCSD(Dataset):
         """
         super(DatasetCSD, self).__init__()
         assert file_dict is None or (
-                file_dict is not None and len(episode_lst) == len(file_dict))
+            file_dict is not None and len(episode_lst) == len(file_dict))
         assert max_episodes <= num_episodes
 
         root_path = os.getcwd() + '/Data/ready_data/'
@@ -152,13 +153,15 @@ class DatasetCSD(Dataset):
                             self.file_dict[ep_id] = os.path.join(
                                 root, filename)
 
-            # If list is empty, will download the files from box and process again.
+            # If list is empty, will download the files from box and process
+            # again.
             if len(self.file_dict) == 0:
                 print('Data not found. Downloading...')
                 filename = os.path.join(root_path, 'temp.tar')
                 urllib.request.urlretrieve(url, filename)
                 print('Finished downloading to ' + filename)
-                # Downloaded file will be an archive file. Need to unpack it first.
+                # Downloaded file will be an archive file. Need to unpack it
+                # first.
                 print('Unpacking archive...')
                 tar_temp = tarfile.open(filename)
                 tar_temp.extractall(root_path)
@@ -233,28 +236,28 @@ class DatasetCSD(Dataset):
                 data_val[:, :, dim] = tr.transform(
                     data_val[:, :, dim].reshape(-1, 1)).reshape(data_val.shape[0], data_val.shape[1])
 
-
         set_data_mtx(self, data_train)
         set_data_mtx(test_set, data_test)
         set_data_mtx(val_set, data_val)
 
-    def GFT(self):
+    def gft(self):
         device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
-        _, GFTinv = np.linalg.eigh(self.adj)
-        GFT = np.linalg.inv(GFTinv)
+        _, gft_inv = np.linalg.eigh(self.adj)
+        gft = np.linalg.inv(gft_inv)
         data = get_data_mtx(self)
-        GFT = stack_batch_graph(data,GFT)
+        gft = stack_batch_graph(data, gft)
 
-        GFT_real = torch.from_numpy(GFT.real.copy()).to(device)
-        GFT_imagine = torch.from_numpy(GFT.imag.copy()).to(device)
+        gft_real = torch.from_numpy(gft.real.copy()).to(device)
+        gft_imagine = torch.from_numpy(gft.imag.copy()).to(device)
 
         dim_3 = data.shape[2]
-        data = torch.tensor(data).expand(data.shape[0],data.shape[1],data.shape[2],2)
+        data = torch.tensor(data).expand(
+            data.shape[0], data.shape[1], data.shape[2], 2)
         data = data.to(device)
         for dim in range(dim_3):
-            data[:,:,dim,0] = torch.matmul(GFT_real , data[:,:,dim,0])
-            data[:,:,dim,1] = torch.matmul(GFT_imagine , data[:,:,dim,1])
+            data[:, :, dim, 0] = torch.matmul(gft_real, data[:, :, dim, 0])
+            data[:, :, dim, 1] = torch.matmul(gft_imagine, data[:, :, dim, 1])
         set_data_mtx(self, data.cpu().numpy())
 
     def get_adj(self):
@@ -279,7 +282,6 @@ class DatasetCSD(Dataset):
             return self.graph_denoiser.denoise(x)
 
     def get_dgl_graph(self, batch_size):
-
         """ Returns the DGL graph
         Returns:
             adj: the DGL graph of the dataset.
@@ -341,6 +343,7 @@ class DatasetCSD(Dataset):
         return len(self.file_dict)
 
     def read(self):
+        # TODO: IMPROVE SPEED
         print_progress_bar(0,
                            len(self.episode_lst),
                            prefix='\nReading files:\t',
@@ -360,7 +363,7 @@ class DatasetCSD(Dataset):
                 temp = tup[0][:, :-1 * self.invalid_tail, :].unsqueeze(2)
                 self.file_dict[ep] = (
                     temp, tup[1][:, :-1 * self.invalid_tail])
-            
+
         return self
 
     def append_diff_feat(self):
@@ -507,48 +510,55 @@ class DatasetCSD(Dataset):
         return torch.tensor(l)
 
 
-def create_dtw_dist_mtx(transform='standard,normal', invalid_tail=80, window_len=100):
-    """ This function takes the path of CSD data and creates the 
+def create_dtw_dist_mtx(
+        transform='standard,normal',
+        invalid_tail=80,
+        window_len=100):
+    """ This function takes the path of CSD data and creates the
         DTW matrices between them for each period of CSD.
         Args:
         transform: The transformation to apply to the episodes' reading.
         invalid_tail: The number of trailing elements to remove.
         window_len: The length of the window.
     """
-    dataset = CSD_dataset( invalid_tail=invalid_tail, transform=transform )
-    
+    dataset = DatasetCSD(invalid_tail=invalid_tail, transform=transform)
+
     for episode_id in range(len(dataset)):
         episode = dataset[episode_id]
         x_total = episode['x'].numpy()
         total_steps, feats = x_total.shape[1] - window_len, x_total.shape[2]
-        # Create a tensor of size 340 x 340 x steps x features for storing distance
-        ep_res = np.zeros( (340, 340, total_steps, feats) )
+        # Create a tensor of size 340 x 340 x steps x features for storing
+        # distance
+        ep_res = np.zeros((340, 340, total_steps, feats))
         for feat in range(feats):
             for time_step in range(total_steps):
                 for from_node in range(340):
                     for to_node in range(340):
-                        if from_node >= to_node: continue
-                        # Since distance is symmetric, only create an upper triangular with a diag
-                
-                        # Populate the matrix using distance calculated from time series
-                        ep_res[from_node, to_node, time_step, feat],_,_,_ = dtw(
-                                    x_total[from_node, time_step : (time_step + 1) * window_len, feat, 0], 
-                                    x_total[to_node, time_step : (time_step + 1) * window_len, feat, 0],  
-                                    dist=lambda x, y: norm(x - y, ord=1))
+                        if from_node >= to_node:
+                            continue
+                        # Since distance is symmetric, only create an upper
+                        # triangular with a diag
 
-                #Convert the upper triangle + diagonal to a symmetric matrix
+                        # Populate the matrix using distance calculated from
+                        # time series
+                        ep_res[from_node, to_node, time_step, feat], _, _, _ = dtw(
+                            x_total[from_node, time_step: (time_step + 1) * window_len, feat, 0],
+                            x_total[to_node, time_step: (time_step + 1) * window_len, feat, 0],
+                            dist=lambda x, y: norm(x - y, ord=1))
+
+                # Convert the upper triangle + diagonal to a symmetric matrix
                 il = np.tril_indices(340)
                 temp = ep_res[:, :, time_step, feat]
                 temp[il] = temp.T[il]
                 ep_res[:, :, time_step, feat] = temp
         if episode_id < 10:
-            num = '00'+str(episode_id)
+            num = '00' + str(episode_id)
         elif episode_id < 100:
-            num = '0'+str(episode_id)
+            num = '0' + str(episode_id)
         else:
             num = str(episode_id)
-        filename = dataset.root_path + num + '_' + str(window_len) 
-        np.save( ep_res, filename )
+        filename = dataset.root_path + num + '_' + str(window_len)
+        np.save(ep_res, filename)
 
 
 def process_csv_to_pt(path, max_graphs=-1):
@@ -592,9 +602,9 @@ def get_series(path_series):
 
     for graph_id in range(num_episodes):
         series[:, :, 0, graph_id] = matrix[:N,
-                                    graph_id * T: (graph_id + 1) * T]
-        series[:, :, 1, graph_id] = matrix[N:2 *
-                                             N, graph_id * T: (graph_id + 1) * T]
+                                           graph_id * T: (graph_id + 1) * T]
+        series[:, :, 1, graph_id] = matrix[N:2 * N,
+                                           graph_id * T: (graph_id + 1) * T]
 
     return series
 

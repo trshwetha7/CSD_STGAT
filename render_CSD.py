@@ -1,3 +1,7 @@
+""" Visualize prediction results
+author: Chris Liu
+"""
+
 import numpy as np
 import matplotlib as mpl
 import matplotlib.pyplot as plt
@@ -16,10 +20,10 @@ class VisualizerCSD(object):
             (np.expand_dims(
                 x_pial, 1), np.expand_dims(
                 y_pial, 1), np.expand_dims(
-                z_pial, 1)), axis=1)
-        self.sulci = sulci
+                z_pial, 1)), axis=1)  # pia is the innermost layer of meninges
+        self.sulci = sulci  # sulci is the grooves in brain
         self.sensors = sensors
-        self.cmap = mpl.cm.get_cmap('Reds')
+        self.cmap = mpl.cm.get_cmap('Reds')  # color map
 
     def render_sensor_data(self, x, y=None):
         """Can either use 2 inputs and render together, or render one.
@@ -93,5 +97,5 @@ if __name__ == '__main__':
     A = VisualizerCSD()
     data = np.arange(50) / 50
     data = mlb.repmat(np.expand_dims(data, 0), 340, 1)
-    A.render_sensor_data(data)
-    A.render_sensor_data(data, data[:, ::-1])
+    A.render_sensor_data(data)  # single input
+    A.render_sensor_data(data, data[:, ::-1])  # two inputs (e.g. prediction VS ground truth)

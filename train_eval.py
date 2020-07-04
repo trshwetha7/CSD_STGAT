@@ -52,118 +52,86 @@ def k_fold(dataset, folds):
     return train_indices, test_indices, val_indices
 
 
-def cross_validation_with_val_set(dataset,
-                                  model,
-                                  folds,
-                                  epochs,
-                                  batch_size,
-                                  lr,
-                                  lr_decay_factor,
-                                  lr_decay_step_size,
-                                  node_num_per_graph,
-                                  sequence_len,
-                                  window_len,
-                                  padding,
-                                  weight_decay,
-                                  shuffle_steps,
-                                  path,
-                                  weight_balancing,
-                                  dft,
-                                  pred=False,
-                                  pred_len=20,
-                                  predictor=None,
-                                  smoothing=0.0):
-
+def cross_validation_with_val_set(model, params):
+    dataset = params['dataset']
     val_losses, test_scores, durations, train_scores, epoch_fin = [], [], [], [], []
+
+    # keep log
+    path = params['path']
     if os.path.exists(path):
         shutil.rmtree(path)  # Delete existing logs in the same directory
     os.mkdir(path)
     writer = SummaryWriter(path)  # Writer for logging tensorboard
-    for fold, (train_idx, test_idx,
-               val_idx) in enumerate(zip(*k_fold(dataset, folds))):
 
-        print_progress_bar(
-            0,
-            epochs *
-            3,
-            prefix='Fold ' +
-            str(fold) +
-            ':\t\t',
-            suffix='Init',
-            length=50)
+    for fold, (train_idx, test_idx,
+               val_idx) in enumerate(zip(*k_fold(dataset, params['folds']))):
+
+        print(train_idx)
+        print(test_idx)
+        print(val_idx)
+        print_progress_bar(0, params['epochs'] * 3,
+                           prefix='Fold ' + str(fold) + ':\t\t',
+                           suffix='Init', length=50)
 
         train_dataset = dataset.split(train_idx)
         test_dataset = dataset.split(test_idx)
         val_dataset = dataset.split(val_idx)
-
         train_dataset.transform_dataset(val_dataset, test_dataset)
 
         model.reset_parameters()
         model = model.to(device).float()
-        optimizer = Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
+        optimizer = Adam(model.parameters(), lr=params['lr'], weight_decay=params['weight_decay'])
 
-        train_loader = DataLoader(
-            train_dataset,
-            batch_size=batch_size,
-            shuffle=True)
-        test_loader = DataLoader(
-            test_dataset,
-            batch_size=batch_size,
-            shuffle=False)
-        val_loader = DataLoader(
-            val_dataset,
-            batch_size=batch_size,
-            shuffle=False)
+        train_loader = DataLoader(train_dataset, batch_size=params['batch_size'], shuffle=True)
+        test_loader = DataLoader(test_dataset, batch_size=params['batch_size'], shuffle=False)
+        val_loader = DataLoader(val_dataset, batch_size=params['batch_size'], shuffle=False)
+        loaders = {'train': train_loader, 'test': test_loader, 'val': val_loader}
 
         if torch.cuda.is_available():
             torch.cuda.synchronize()
 
         t_start = time.perf_counter()
 
+        total_epochs = params['epochs']
         epoch_fin = []
         patience = 20
         epoch_fin.append(-1)
         state_dict_best = None
         best_res = (np.inf, 0)  # Lowest loss, epochs since lowest loss
-        for epoch in range(1, epochs + 1):
-            train_F1, test_F1, val_loss = train_test_eval(model, train_loader, test_loader,
-                                                          val_loader, dft ,optimizer, node_num_per_graph, sequence_len, window_len, padding,
-                                                          pred, pred_len, predictor, shuffle_steps, writer, fold, smoothing, weight_balancing, 
-                                                          epoch - 1, epochs)
+        for epoch in range(1, params['epochs'] + 1):
+            train_F1, test_F1, val_loss = train_test_eval(model, loaders,
+                                                          epoch_index=epoch-1, params=params, writer=writer)
 
             val_losses.append(val_loss)
             train_scores.append(train_F1)
             test_scores.append(test_F1)
             if val_losses[-1] < best_res[0]:
-                # If perform better than before, log the best loss and
-                # keep the state dict.
+                # If perform better than before, log the best loss and keep the state dict.
                 state_dict_best = model.state_dict()
                 best_res = (val_loss, 0)
             else:
-                # If early termination requirement is met, will fill NaN's
-                # in the list that contains log for losses.
+                # If early termination requirement is met, will fill NaN's in the list that contains log for losses.
                 if best_res[1] == patience:
                     val_losses[-1 * patience:] = patience * [np.nan]
                     train_scores[-1 * patience:] = patience * [np.nan]
                     test_scores[-1 * patience:] = patience * [np.nan]
                     durations[-1 * patience:] = patience * [np.nan]
 
-                    val_losses += (epochs - epoch) * [np.nan]
-                    train_scores += (epochs - epoch) * [np.nan]
-                    test_scores += (epochs - epoch) * [np.nan]
+                    val_losses += (total_epochs - epoch) * [np.nan]
+                    train_scores += (total_epochs - epoch) * [np.nan]
+                    test_scores += (total_epochs - epoch) * [np.nan]
 
-                    durations += (epochs - epoch) * [np.nan]
+                    durations += (total_epochs - epoch) * [np.nan]
                     model.load_state_dict(state_dict_best)
                     epoch_fin[-1] = epoch - patience
                     print('Finished early.')
                     break
-                    # Early termination with backtrack if validation loss
-                    # doesn't improve
+                    # Early termination with backtrack if validation loss doesn't improve
                 best_res = (best_res[0], best_res[1] + 1)
 
-            if epoch % lr_decay_step_size == 0:
-                for param_group in optimizer.param_groups:
-                    param_group['lr'] = lr_decay_factor * param_group['lr']
+            if epoch % params['lr_decay_step_size'] == 0:
+                for p in optimizer.param_groups:
+                    p['lr'] = params['lr_decay_factor'] * p['lr']
 
         if epoch_fin[-1] == -1:
             if val_losses[-1] > best_res[0]:  # Finish while waiting
@@ -184,15 +152,13 @@ def cross_validation_with_val_set(dataset,
         t_end = time.perf_counter()
         durations.append(t_end - t_start)
 
-    loss, test_acc, duration = tensor(val_losses), tensor(
-        test_scores), tensor(durations)
-    loss, test_acc = loss.view(
-        folds, epochs).cpu().numpy(), test_acc.view(
-        folds, epochs).cpu().numpy()
+    loss, test_acc, duration = tensor(val_losses), tensor(test_scores), tensor(durations)
+    loss = loss.view(params['fold'], total_epochs).cpu().numpy()
+    test_acc = test_acc.view(params['fold'], total_epochs).cpu().numpy()
     duration = duration.cpu().numpy()
 
     loss, argmin = np.nanmin(loss, axis=1), np.nanargmin(loss, axis=1)
-    test_acc = test_acc[np.arange(folds), argmin]
+    test_acc = test_acc[np.arange(params['folds']), argmin]
     loss_mean = np.nanmean(loss)
     test_acc_mean = np.nanmean(test_acc)
     test_acc_std = np.nanstd(test_acc)
@@ -203,26 +169,7 @@ def cross_validation_with_val_set(dataset,
     return loss_mean, test_acc_mean
 
 
-def train_test_eval(model,
-                    train_loader,
-                    test_loader,
-                    val_loader,
-                    dft,
-                    optimizer,
-                    node_num_per_graph,
-                    sequence_len,
-                    window_len,
-                    padding,
-                    pred,
-                    pred_len,
-                    predictor,
-                    shuffle_steps,
-                    writer,
-                    fold,
-                    smoothing,
-                    weight_balancing,
-                    epoch,
-                    epochs):
+def train_test_eval(model, loaders, epoch_index, params, writer):
     """ This function implements the training, testing, and eval of a model.
     Args:
         model: The model to be trained/tested/val-ed. (nn.Module)
@@ -243,169 +190,69 @@ def train_test_eval(model,
         train_loss: Train loss.
         val_loss: Validation loss.
         test_acc: Test accuracy
-
     """
 
     print_progress_bar(
-        epoch *
-        3,
-        epochs *
-        3,
-        prefix='Fold ' +
-        str(fold) +
-        ':\t\t',
-        suffix='Training epoch {};'.format(epoch),
+        epoch_index * 3,
+        params['epochs'] * 3,
+        prefix='Fold ' + str(params['fold']) + ':\t\t',
+        suffix='Training epoch {};'.format(epoch_index),
         length=50)
 
-    train_acc, train_loss = train(model, train_loader, dft, optimizer,
-                                  node_num_per_graph, sequence_len,
-                                  window_len, weight_balancing, padding=padding, shuffle_steps=shuffle_steps,
-                                  smoothing=smoothing)
-
+    train_acc, train_loss = train(model, loaders['train'], params)
     train_acc_mean = np.asarray(train_acc).mean()
 
     print_progress_bar(
-        epoch * 3 + 1,
-        epochs * 3,
-        prefix='Fold ' + str(fold) + ':\t\t',
+        epoch_index * 3 + 1,
+        params['epochs'] * 3,
+        prefix='Fold ' + str(params['fold']) + ':\t\t',
         suffix='Testing epoch {}; Train acc: {:.3%}'.format(
-            epoch,
+            epoch_index,
             train_acc_mean),
-        length=50)
+        length=50)  # train epoch done
 
-    test_acc, test_loss = eval_model(model, test_loader, dft, optimizer,
-                                     node_num_per_graph, sequence_len,
-                                     window_len, weight_balancing, padding=padding, shuffle_steps=shuffle_steps,
-                                     smoothing=smoothing)
-
+    test_acc, test_loss = eval_model(model, loaders['test'], params)
     test_acc_mean = np.asarray(test_acc).mean()
 
     print_progress_bar(
-        epoch * 3 + 2,
-        epochs * 3,
-        prefix='Fold ' + str(fold) + ':\t\t',
-        suffix='Validating epoch {}; Test acc: {:.3%}'.format(
-            epoch,
-            test_acc_mean),
-        length=50)
+        epoch_index * 3 + 2,
+        params['epochs'] * 3,
+        prefix='Fold ' + str(params['fold']) + ':\t\t',
+        suffix='Validating epoch {}; Test acc: {:.3%}'.format(epoch_index, test_acc_mean),
+        length=50)  # test epoch done
 
-    val_acc, val_loss = eval_model(model, val_loader, dft, optimizer,
-                                   node_num_per_graph, sequence_len,
-                                   window_len, weight_balancing, padding=padding, shuffle_steps=shuffle_steps,
-                                   smoothing=smoothing)
+    val_acc, val_loss = eval_model(model, loaders['val'], params)  # val epoch done
 
-    writer.add_scalar('train/fold_' + str(fold) + '/loss', train_loss, epoch)
-    writer.add_scalar('test/fold_' + str(fold) + '/loss', test_loss, epoch)
-    writer.add_scalar(
-        'validation/fold_' +
-        str(fold) +
-        '/loss',
-        val_loss,
-        epoch)
+    # log progress
+    writer.add_scalar('train/fold_' + str(params['fold']) + '/loss', train_loss, epoch_index)
+    writer.add_scalar('test/fold_' + str(params['fold']) + '/loss', test_loss, epoch_index)
+    writer.add_scalar('validation/fold_' + str(params['fold']) + '/loss', val_loss, epoch_index)
 
-    for i in range(train_loader.dataset.classes):
-        writer.add_scalar(
-            'train/fold_' +
-            str(fold) +
-            '/acc/class' +
-            str(i),
-            train_acc[i],
-            epoch)
-        writer.add_scalar(
-            'test/fold_' +
-            str(fold) +
-            '/acc/class' +
-            str(i),
-            test_acc[i],
-            epoch)
-        writer.add_scalar(
-            'validation/fold_' +
-            str(fold) +
-            '/acc/class' +
-            str(i),
-            val_acc[i],
-            epoch)
+    for i in range(loaders['train'].dataset.classes):
+        writer.add_scalar('train/fold_' + str(params['fold']) + '/acc/class' + str(i), train_acc[i], epoch_index)
+        writer.add_scalar('test/fold_' + str(params['fold']) + '/acc/class' + str(i), test_acc[i], epoch_index)
+        writer.add_scalar('validation/fold_' + str(params['fold']) + '/acc/class' + str(i), val_acc[i], epoch_index)
 
     val_acc_mean = np.asarray(val_acc).mean()
 
-    writer.add_scalar(
-        'train/fold_' +
-        str(fold) +
-        '/acc/average',
-        train_acc_mean,
-        epoch)
-    writer.add_scalar(
-        'test/fold_' +
-        str(fold) +
-        '/acc/average',
-        test_acc_mean,
-        epoch)
-    writer.add_scalar(
-        'validation/fold_' +
-        str(fold) +
-        '/acc/average',
-        val_acc_mean,
-        epoch)
+    writer.add_scalar('train/fold_' + str(params['fold']) + '/acc/average', train_acc_mean, epoch_index)
+    writer.add_scalar('test/fold_' + str(params['fold']) + '/acc/average', test_acc_mean, epoch_index)
+    writer.add_scalar('validation/fold_' + str(params['fold']) + '/acc/average', val_acc_mean, epoch_index)
 
     return train_acc_mean, test_acc_mean, val_loss
 
 
-def eval_model(
-        model,
-        loader,
-        dft,
-        optimizer,
-        node_num_per_graph,
-        sequence_len,
-        window_len,
-        weight_balancing,
-        padding,
-        shuffle_steps,
-        smoothing):
+def eval_model(model, loader, params):
     model.eval()
-    res = run_windowed_model(
-        model,
-        loader,
-        dft,
-        optimizer,
-        node_num_per_graph,
-        sequence_len,
-        weight_balancing,
-        window_len,
-        padding,
-        shuffle_steps,
-        smoothing)
-    return res
+    return run_windowed_model(model, loader, params)
 
 
-def train(model, loader, dft, optimizer, node_num_per_graph, sequence_len,
-          window_len, weight_balancing, padding, shuffle_steps, smoothing):
+def train(model, loader, params):
     model.train()
-    return run_windowed_model(
-        model,
-        loader,
-        dft,
-        optimizer,
-        node_num_per_graph,
-        sequence_len,
-        weight_balancing,
-        window_len,
-        padding,
-        shuffle_steps,
-        smoothing)
+    return run_windowed_model(model, loader, params)
 
 
-def run_windowed_model(model,
-                       loader,
-                       dft,
-                       opt,
-                       node_num_per_graph,
-                       sequence_len,
-                       weight_balancing,
-                       window_len=100,
-                       padding=paddings.valid_left,
-                       shuffle_steps=False,
-                       smoothing=0.0):
+def run_windowed_model(model, loader, opt, params):
     """ This function does a single run through the loader.
 
     Args:
@@ -430,16 +277,16 @@ def run_windowed_model(model,
         e. 'valid_mid': Ignore the results that include invalid positions and align result to the middle.
     """
 
-    weight_balancing = weight_balancing.to(device)
+    weight_balancing = params['weight_balancing'].to(device)
     loss_fun = nn.NLLLoss(weight=weight_balancing)
 
-    if padding in valid_paddings:
-        if padding is paddings.valid_mid:
-            res_len = sequence_len - window_len // 2 * 2
+    if params['padding'] in valid_paddings:
+        if params['padding'] is paddings.valid_mid:
+            res_len = params['sequence_len'] - params['window_len'] // 2 * 2
         else:
-            res_len = sequence_len - window_len
+            res_len = params['sequence_len'] - params['window_len']
     else:
-        res_len = sequence_len
+        res_len = params['sequence_len']
 
     batch_num = 0
     total_loss = 0
@@ -453,42 +300,42 @@ def run_windowed_model(model,
         imgs = x.shape[3]
 
         x = x.to(device).float()
-        if padding is paddings.left:
+        if params['padding'] is paddings.left:
             x = torch.cat(
-                [x, torch.zeros(x.shape[0], window_len - 1, feats, imgs, device=device)],
+                [x, torch.zeros(x.shape[0], params['window_len'] - 1, feats, imgs, device=device)],
                 dim=1)
-        elif padding is paddings.right:
+        elif params['padding'] is paddings.right:
             x = torch.cat(
-                [torch.zeros(x.shape[0], window_len - 1, feats, imgs,  device=device), x],
+                [torch.zeros(x.shape[0], params['window_len'] - 1, feats, imgs,  device=device), x],
                 dim=1)
 
         y = torch.flatten(data['y'], 0, 1).to(device)
 
         # If valid padding mode, only keep valid positions
-        if padding is paddings.valid_right:
-            y = y[:, window_len:]
-        elif padding is paddings.valid_left:
-            y = y[:, :-1 * window_len]
-        elif padding is paddings.valid_mid:
-            erase = window_len // 2
+        if params['padding'] is paddings.valid_right:
+            y = y[:, params['window_len']:]
+        elif params['padding'] is paddings.valid_left:
+            y = y[:, :-1 * params['window_len']]
+        elif params['padding'] is paddings.valid_mid:
+            erase = params['window_len'] // 2
             y = y[:, erase:-1 * erase]
 
         loss = 0
         all_steps = list(range(res_len))
-        if shuffle_steps:
+        if params['shuffle_steps']:
             random.shuffle(all_steps)
         for time_step in all_steps:
             opt.zero_grad()
             y_temp = y[:, time_step]
-            x_curr = x[:, time_step:time_step + window_len, :, :]
+            x_curr = x[:, time_step:time_step + params['window_len'], :, :]
             # Shape: [node, time steps, features, imagine/real]
-            if dft:
-                x_curr = x_curr.transpose(1,2)
-                if x_curr.shape[3]==2:
+            if params['dft']:
+                x_curr = x_curr.transpose(1, 2)
+                if x_curr.shape[3] == 2:
                     x_curr = torch.fft(x_curr, 1) 
                 else:
                     x_curr = torch.rfft(x_curr, 1, onesided=True) 
-                x_curr = x_curr.transpose(1,2)
+                x_curr = x_curr.transpose(1, 2)
                 x_curr = torch.reshape(x_curr, 
                     (x_curr.shape[0], x_curr.shape[1], x_curr.shape[2] * 2))
 
@@ -519,30 +366,3 @@ def run_windowed_model(model,
     total_F1 = [item / total_elems for item in total_F1]
 
     return total_F1, torch.true_divide(total_loss, batch_num)
-
-def CCC_metric(y_true, y_pred):
-    """ Metric for measuring CSD classification performance. Further readings: 
-        https://www.wikiwand.com/en/Concordance_correlation_coefficient
-        Args: 
-            y_true: The true labels 
-            y_pred: Estimated labels
-        Returns:
-            loss: A float in the range of [-1,1], with 0 being overall random, 
-                -1 being inverse, 1 being all correct.
-    """
-    cor=np.corrcoef(y_true,y_pred)[0][1]
-    
-    mean_true=np.mean(y_true)
-    mean_pred=np.mean(y_pred)
-    
-    var_true=np.var(y_true)
-    var_pred=np.var(y_pred)
-    
-    sd_true=np.std(y_true)
-    sd_pred=np.std(y_pred)
-    
-    numerator=2*cor*sd_true*sd_pred
-    
-    denominator=var_true+var_pred+(mean_true-mean_pred)**2
-
-    return numerator/denominator

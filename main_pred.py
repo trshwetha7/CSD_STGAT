@@ -16,6 +16,8 @@ from get_dataset import DatasetCSD
 from render_CSD import CSD_visualizer
 
 parser = argparse.ArgumentParser()
+os.nice(20)
+
 """
 Parameters for the problem.
 """
