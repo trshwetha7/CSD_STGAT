@@ -1,14 +1,18 @@
+""" Visualize prediction results
+author: Chris Liu
+"""
+
 import numpy as np
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 import mpl_toolkits.mplot3d.axes3d as p3
 from matplotlib.animation import FuncAnimation
 
-N_EEG = 340
-N_Scalp = 33254
+N_EEG = 340  # number of EEG sensors
+N_Scalp = 33254  # number of nodes in scalp model
 
 
-class CSD_visualizer(object):
+class VisualizerCSD(object):
     def __init__(self, path='./Data/plotting/'):
         x_pial, y_pial, z_pial, sulci, faces, sensors = read_files(path)
         self.faces = faces
@@ -16,10 +20,10 @@ class CSD_visualizer(object):
             (np.expand_dims(
                 x_pial, 1), np.expand_dims(
                 y_pial, 1), np.expand_dims(
-                z_pial, 1)), axis=1)
-        self.sulci = sulci
+                z_pial, 1)), axis=1)  # pia is the innermost layer of meninges
+        self.sulci = sulci  # sulci is the grooves in brain
         self.sensors = sensors
-        self.cmap = mpl.cm.get_cmap('Reds')
+        self.cmap = mpl.cm.get_cmap('Reds')  # color map
 
     def render_sensor_data(self, x, y=None):
         """Can either use 2 inputs and render together, or render one.
@@ -90,8 +94,8 @@ def read_files(path):
 if __name__ == '__main__':
     # Small test
     import numpy.matlib as mlb
-    A = CSD_visualizer()
+    A = VisualizerCSD()
     data = np.arange(50) / 50
     data = mlb.repmat(np.expand_dims(data, 0), 340, 1)
-    A.render_sensor_data(data)
-    A.render_sensor_data(data, data[:, ::-1])
+    A.render_sensor_data(data)  # single input
+    A.render_sensor_data(data, data[:, ::-1])  # two inputs (e.g. prediction VS ground truth)

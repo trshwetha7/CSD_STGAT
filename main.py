@@ -1,18 +1,27 @@
+""" binary classification for a sensor at a fixed time
+label 0: no CSD wavefront; label 1: has CSD wavefront
+author: Chris Liu, Lavender Jiang
+"""
+
 import torch
 import numpy as np
 import random
 import argparse
 
 from train_eval import cross_validation_with_val_set, paddings
-from get_dataset import CSD_dataset
+from get_dataset import DatasetCSD
 from modules.resnet import ResNet, BasicBlock, Bottleneck
 from modules.linear import MLP_class
 from modules.lstm import LSTM_class
 from modules.inception import Inception_class
 
-from render_CSD import CSD_visualizer
+from render_CSD import VisualizerCSD
+import os
+os.nice(20)
+
 
 parser = argparse.ArgumentParser()
+
 """
 Parameters for the problem.
 """
@@ -21,8 +30,8 @@ parser.add_argument('--log_path', type=str, default='runs/default')
 parser.add_argument('--shuffle_steps', type=bool, default=True)
 parser.add_argument('--dft', type=bool, default=False)
 parser.add_argument('--window_len', type=int, default=100)
-parser.add_argument('--folds', type=int, default=4)
-parser.add_argument('--epochs', type=int, default=400)  # Cap
+parser.add_argument('--folds', type=int, default=4)  # note: folds >= 3
+parser.add_argument('--epochs', type=int, default=1)  # Cap
 parser.add_argument('--batch_size', type=int, default=128)
 parser.add_argument('--lr', type=float, default=0.00025)
 parser.add_argument('--lr_decay_factor', type=float, default=0.5)
@@ -36,7 +45,7 @@ parser.add_argument('--alpha', type=float, default=1.0)
 # Can be right, left, valid_right, valid_left, valid_mid
 parser.add_argument('--padding', type=str, default='valid_mid')
 parser.add_argument('--label_smoothing', type=float, default=0.1)
-parser.add_argument('--dataset_size', type=int, default=-1)
+parser.add_argument('--dataset_size', type=int, default=3)
 parser.add_argument('--weight_balancing', type=bool, default=True)
 parser.add_argument('--v_shuffle', type=bool, default=True)
 # Remember to restore shuffle before whenever you need graph structure
@@ -44,23 +53,13 @@ parser.add_argument('--classes', type=int, default=2)  # 2,3,4
 parser.add_argument('--transform', type=str, default='standard,normal')
 parser.add_argument('--append_diff_feat', type=bool, default=True)
 parser.add_argument('--save_model', type=str, default='trained_model/model.pt')
-
 parser.add_argument('--net', type=str, default='RES')
-parser.add_argument(
-    '--resnet_block',
-    type=str,
-    default='basic')  # Or bottleneck
+parser.add_argument('--resnet_block', type=str, default='basic')  # Or bottleneck
 # Comma delimited list, 4>length>0
 parser.add_argument('--resnet_structure', type=str, default='1,1,1')
-parser.add_argument(
-    '--resnet_filter_len',
-    type=int,
-    default=3)  # has to be odd
+parser.add_argument('--resnet_filter_len',type=int, default=3)  # has to be odd
 parser.add_argument('--resnet_inplanes', type=int, default=16)
-parser.add_argument(
-    '--inception_kernel_size',
-    type=str,
-    default='5,9,13')  # Comma delimited list, length=3
+parser.add_argument('--inception_kernel_size',type=str,default='5,9,13')   # Comma delimited list, length=3
 parser.add_argument('--layers', type=int, default=4)
 parser.add_argument('--hiddens', type=int, default=512)
 parser.add_argument('--heads', type=int, default=4)
@@ -103,18 +102,18 @@ padding_dict = {
 padding = padding_dict[args.padding]
 
 """
-Dataset processing.
+Load and preprocess dataset
 """
 if args.dataset_size == -1:
     episodes = []
 else:
     episodes = list(range(args.dataset_size))
 
-dataset = CSD_dataset(episode_lst=episodes,
-                      alpha=args.alpha, downsample=args.downsample,
-                      invalid_tail=invalid_tail, transform=args.transform)
-# If don't want to unload all 150 episodes, specify 'max_episodes = 50'
-# for dataset init call
+dataset = DatasetCSD(episode_lst=episodes,
+                     alpha=args.alpha, downsample=args.downsample,
+                     invalid_tail=invalid_tail, transform=args.transform)
+
+# If don't want to unload all 150 episodes, specify 'max_episodes = 50' for dataset init call
 in_feat = 1
 classes = 4
 mult = 1
@@ -140,22 +139,16 @@ if args.weight_balancing:
 else:
     weight_balancing = torch.tensor([1.0] * classes)
 
-DGL_g = dataset.get_DGL_graph()
+DGL_g = dataset.get_dgl_graph(args.batch_size)
 g = dataset.get_adj()
-V = CSD_visualizer()
+V = VisualizerCSD()
 
 """
 Model definitions
 """
 if args.net == 'MLP':
-    model = MLP_class(
-        mult *
-        in_feat *
-        args.window_len,
-        args.hiddens,
-        args.layers,
-        classes,
-        dropout=0.5)
+    model = MLP_class(mult * in_feat * args.window_len,
+                      args.hiddens, args.layers, classes, dropout=0.5)
 elif args.net == 'RES':
     assert args.window_len == 200
     assert args.resnet_filter_len % 2 == 1
@@ -163,22 +156,11 @@ elif args.net == 'RES':
         B = BasicBlock
     else:
         B = Bottleneck
-    model = ResNet(
-        B,
-        struc_lst,
-        classes,
-        in_feat,
-        args.dropout,
-        args.resnet_filter_len,
-        args.resnet_inplanes)
+    model = ResNet(B, struc_lst, classes, in_feat,
+                   args.dropout, args.resnet_filter_len, args.resnet_inplanes)
 elif args.net == 'LSTM':
-    model = LSTM_class(
-        in_feat,
-        args.hiddens,
-        args.layers,
-        args.dropout,
-        args.lstm_bidirectional,
-        classes)
+    model = LSTM_class(in_feat, args.hiddens, args.layers, args.dropout,
+                       args.lstm_bidirectional, classes)
 elif args.net == 'Inception':
     assert args.window_len == 160
     assert len(ker_lst) == 3
@@ -189,25 +171,24 @@ else:
 num_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
 print('------------\nStarting model {}; \nNumber of Params: {}; \n------------'.format(model, num_params))
 
-cross_validation_with_val_set(
-    dataset,
-    model,
-    args.folds,
-    args.epochs,
-    args.batch_size,
-    args.lr,
-    args.lr_decay_factor,
-    args.lr_decay_step_size,
-    node_num_per_graph,
-    sequence_len,
-    args.window_len,
-    padding,
-    args.weight_decay,
-    args.shuffle_steps,
-    args.log_path,
-    weight_balancing,
-    args.dft,
-    args.label_smoothing)
+params = {'dataset': dataset,
+          'folds': args.folds,
+          'epochs': args.epochs,
+          'batch_size': args.batch_size,
+          'lr': args.lr,
+          'lr_decay_factor': args.lr_decay_factor,
+          'lr_decay_step_size': args.lr_decay_step_size,
+          'node_num_per_graph': node_num_per_graph,
+          'sequence_len': sequence_len,
+          'window_len': args.window_len,
+          'padding': padding,
+          'weight_decay': args.weight_decay,
+          'shuffle_steps': args.shuffle_steps,
+          'path': args.log_path,
+          'weight_balancing': weight_balancing,
+          'dft': args.dft,
+          'label_smoothing': args.label_smoothing}
 
+cross_validation_with_val_set(model, params)
 # Save the trained model
 torch.save(model, args.save_model)

@@ -2,7 +2,7 @@ import numpy as np
 import torch
 
 
-class graph_denoiser(object):
+class GraphDenoiser(object):
     def __init__(self, g, alpha=10):
         """
         Args:

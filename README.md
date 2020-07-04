@@ -11,8 +11,8 @@ The classification problem is: Given the sensor readings, can we predict whether
 
 ## How to run main.py and main_pred.py:
 0. Install the virtual environment using "env.yml" with ```conda env create -f env.yml```
-1. Open the main file, and find a string variable "path". This variable tells the program where to look for data. Replace an empty folder of your choice.
-2. The script will automatically download and unpack all of the episodes by default. This takes about 20G of disk space. If you want to only unpack a few, you can specify "max_episodes" variable in the init call to dataset object to reduce the number of data unpacked. 
+1. Run ```python main.py``` or ```python main_pred.py``` with any additional arguments.\
+The script will automatically download and unpack all of the episodes by default. This takes about 20G of disk space. If you want to only unpack a few, you can specify "max_episodes" variable in the init call to dataset object to reduce the number of data unpacked. 
 
 ## How to add new networks to the classification task:
 The templates are provided in the modules folder. Write a pytorch style neural network in a separate file and place it in the modules folder. Depending on whether the neural network needs to use the graph structure, there are slight differences in some steps. Since we want to create a time varying label of the EEG readings, we slide a window of fixed length and feed every window into the neural network and get one prediction from the model.
