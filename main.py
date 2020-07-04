@@ -62,7 +62,7 @@ parser.add_argument(
     type=str,
     default='5,9,13')  # Comma delimited list, length=3
 parser.add_argument('--layers', type=int, default=4)
-parser.add_argument('--hiddens', type=int, default=256)
+parser.add_argument('--hiddens', type=int, default=512)
 parser.add_argument('--heads', type=int, default=4)
 parser.add_argument('--negative_slope', type=float, default=0.01)
 parser.add_argument('--dropout', type=float, default=0.5)
@@ -117,16 +117,14 @@ dataset = CSD_dataset(episode_lst=episodes,
 # for dataset init call
 in_feat = 1
 classes = 4
-mult = 1 
-# If complex features are involved, the real and imaginary parts are treated as separate features
+mult = 1
+# If complex features are involved, the real and imaginary parts are treated
+# as separate features
 if args.denoise:
     dataset.denoise()
 if args.append_diff_feat:
     dataset.append_diff_feat()
     in_feat = 3
-if 'GFT' in args.transform:
-    dataset.GFT()
-    mult = 2
 if args.v_shuffle:
     dataset.vertical_shuffle()
 
@@ -135,7 +133,7 @@ if args.v_shuffle:
 if args.classes != 4:
     classes = args.classes
     dataset.shrink_class(args.classes)
-if args.dft:
+if args.dft or 'GFT' in args.transform:
     mult = 2
 if args.weight_balancing:
     weight_balancing = dataset.weight_balance()

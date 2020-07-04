@@ -407,6 +407,7 @@ def run_windowed_model(model,
     if padding in valid_paddings:
         if padding is paddings.valid_mid:
             res_len = sequence_len - window_len // 2 * 2
+            print(res_len)
         else:
             res_len = sequence_len - window_len
     else:
