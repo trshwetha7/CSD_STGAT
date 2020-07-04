@@ -66,9 +66,6 @@ def cross_validation_with_val_set(model, params):
     for fold, (train_idx, test_idx,
                val_idx) in enumerate(zip(*k_fold(dataset, params['folds']))):
 
-        print(train_idx)
-        print(test_idx)
-        print(val_idx)
         print_progress_bar(0, params['epochs'] * 3,
                            prefix='Fold ' + str(fold) + ':\t\t',
                            suffix='Init', length=50)
@@ -99,7 +96,7 @@ def cross_validation_with_val_set(model, params):
         state_dict_best = None
         best_res = (np.inf, 0)  # Lowest loss, epochs since lowest loss
         for epoch in range(1, params['epochs'] + 1):
-            train_F1, test_F1, val_loss = train_test_eval(model, loaders,
+            train_F1, test_F1, val_loss = train_test_eval(model, optimizer, loaders,
                                                           epoch_index=epoch-1, params=params, writer=writer)
 
             val_losses.append(val_loss)
@@ -153,8 +150,8 @@ def cross_validation_with_val_set(model, params):
         durations.append(t_end - t_start)
 
     loss, test_acc, duration = tensor(val_losses), tensor(test_scores), tensor(durations)
-    loss = loss.view(params['fold'], total_epochs).cpu().numpy()
-    test_acc = test_acc.view(params['fold'], total_epochs).cpu().numpy()
+    loss = loss.view(params['folds'], total_epochs).cpu().numpy()
+    test_acc = test_acc.view(params['folds'], total_epochs).cpu().numpy()
     duration = duration.cpu().numpy()
 
     loss, argmin = np.nanmin(loss, axis=1), np.nanargmin(loss, axis=1)
@@ -169,7 +166,7 @@ def cross_validation_with_val_set(model, params):
     return loss_mean, test_acc_mean
 
 
-def train_test_eval(model, loaders, epoch_index, params, writer):
+def train_test_eval(model, opt, loaders, epoch_index, params, writer):
     """ This function implements the training, testing, and eval of a model.
     Args:
         model: The model to be trained/tested/val-ed. (nn.Module)
@@ -195,61 +192,61 @@ def train_test_eval(model, loaders, epoch_index, params, writer):
     print_progress_bar(
         epoch_index * 3,
         params['epochs'] * 3,
-        prefix='Fold ' + str(params['fold']) + ':\t\t',
+        prefix='Fold ' + str(params['folds']) + ':\t\t',
         suffix='Training epoch {};'.format(epoch_index),
         length=50)
 
-    train_acc, train_loss = train(model, loaders['train'], params)
+    train_acc, train_loss = train(model, loaders['train'], opt, params)
     train_acc_mean = np.asarray(train_acc).mean()
 
     print_progress_bar(
         epoch_index * 3 + 1,
         params['epochs'] * 3,
-        prefix='Fold ' + str(params['fold']) + ':\t\t',
+        prefix='Fold ' + str(params['folds']) + ':\t\t',
         suffix='Testing epoch {}; Train acc: {:.3%}'.format(
             epoch_index,
             train_acc_mean),
         length=50)  # train epoch done
 
-    test_acc, test_loss = eval_model(model, loaders['test'], params)
+    test_acc, test_loss = eval_model(model, loaders['test'], opt, params)
     test_acc_mean = np.asarray(test_acc).mean()
 
     print_progress_bar(
         epoch_index * 3 + 2,
         params['epochs'] * 3,
-        prefix='Fold ' + str(params['fold']) + ':\t\t',
+        prefix='Fold ' + str(params['folds']) + ':\t\t',
         suffix='Validating epoch {}; Test acc: {:.3%}'.format(epoch_index, test_acc_mean),
         length=50)  # test epoch done
 
-    val_acc, val_loss = eval_model(model, loaders['val'], params)  # val epoch done
+    val_acc, val_loss = eval_model(model, loaders['val'], opt, params)  # val epoch done
 
     # log progress
-    writer.add_scalar('train/fold_' + str(params['fold']) + '/loss', train_loss, epoch_index)
-    writer.add_scalar('test/fold_' + str(params['fold']) + '/loss', test_loss, epoch_index)
-    writer.add_scalar('validation/fold_' + str(params['fold']) + '/loss', val_loss, epoch_index)
+    writer.add_scalar('train/fold_' + str(params['folds']) + '/loss', train_loss, epoch_index)
+    writer.add_scalar('test/fold_' + str(params['folds']) + '/loss', test_loss, epoch_index)
+    writer.add_scalar('validation/fold_' + str(params['folds']) + '/loss', val_loss, epoch_index)
 
     for i in range(loaders['train'].dataset.classes):
-        writer.add_scalar('train/fold_' + str(params['fold']) + '/acc/class' + str(i), train_acc[i], epoch_index)
-        writer.add_scalar('test/fold_' + str(params['fold']) + '/acc/class' + str(i), test_acc[i], epoch_index)
-        writer.add_scalar('validation/fold_' + str(params['fold']) + '/acc/class' + str(i), val_acc[i], epoch_index)
+        writer.add_scalar('train/fold_' + str(params['folds']) + '/acc/class' + str(i), train_acc[i], epoch_index)
+        writer.add_scalar('test/fold_' + str(params['folds']) + '/acc/class' + str(i), test_acc[i], epoch_index)
+        writer.add_scalar('validation/fold_' + str(params['folds']) + '/acc/class' + str(i), val_acc[i], epoch_index)
 
     val_acc_mean = np.asarray(val_acc).mean()
 
-    writer.add_scalar('train/fold_' + str(params['fold']) + '/acc/average', train_acc_mean, epoch_index)
-    writer.add_scalar('test/fold_' + str(params['fold']) + '/acc/average', test_acc_mean, epoch_index)
-    writer.add_scalar('validation/fold_' + str(params['fold']) + '/acc/average', val_acc_mean, epoch_index)
+    writer.add_scalar('train/fold_' + str(params['folds']) + '/acc/average', train_acc_mean, epoch_index)
+    writer.add_scalar('test/fold_' + str(params['folds']) + '/acc/average', test_acc_mean, epoch_index)
+    writer.add_scalar('validation/fold_' + str(params['folds']) + '/acc/average', val_acc_mean, epoch_index)
 
     return train_acc_mean, test_acc_mean, val_loss
 
 
-def eval_model(model, loader, params):
+def eval_model(model, loader, opt, params):
     model.eval()
-    return run_windowed_model(model, loader, params)
+    return run_windowed_model(model, loader, opt, params)
 
 
-def train(model, loader, params):
+def train(model, loader, opt, params):
     model.train()
-    return run_windowed_model(model, loader, params)
+    return run_windowed_model(model, loader, opt, params)
 
 
 def run_windowed_model(model, loader, opt, params):

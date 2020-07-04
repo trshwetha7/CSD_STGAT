@@ -30,7 +30,7 @@ parser.add_argument('--log_path', type=str, default='runs/default')
 parser.add_argument('--shuffle_steps', type=bool, default=True)
 parser.add_argument('--dft', type=bool, default=False)
 parser.add_argument('--window_len', type=int, default=100)
-parser.add_argument('--folds', type=int, default=4)
+parser.add_argument('--folds', type=int, default=4)  # note: folds >= 3
 parser.add_argument('--epochs', type=int, default=1)  # Cap
 parser.add_argument('--batch_size', type=int, default=128)
 parser.add_argument('--lr', type=float, default=0.00025)
@@ -183,7 +183,7 @@ params = {'dataset': dataset,
           'node_num_per_graph': node_num_per_graph,
           'sequence_len': sequence_len,
           'window_len': args.window_len,
-          'padding': args.padding,
+          'padding': padding,
           'weight_decay': args.weight_decay,
           'shuffle_steps': args.shuffle_steps,
           'path': args.log_path,

@@ -203,22 +203,23 @@ class DatasetCSD(Dataset):
         # Transform self, then use its stats to transform test and val
         # Store the transformations
         if 'power' in self.transform:
-            for dim in range(dim_3):
-                tr_train = sklearn.preprocessing.PowerTransformer(
-                    standardize=False)
-                tr_train.fit(data_train[:, :, dim])
-                data_train[:, :, dim] = tr_train.transform(
-                    data_train[:, :, dim])
+            for dim_imagine in range(dim_4):
+                for dim in range(dim_3):
+                    tr_train = sklearn.preprocessing.PowerTransformer(
+                        standardize=False)
+                    tr_train.fit(data_train[:, :, dim, dim_imagine])
+                    data_train[:, :, dim, dim_imagine] = tr_train.transform(
+                        data_train[:, :, dim, dim_imagine])
 
-                tr_test = sklearn.preprocessing.PowerTransformer(
-                    standardize=False)
-                tr_test.fit(data_test[:, :, dim])
-                data_test[:, :, dim] = tr_test.transform(data_test[:, :, dim])
+                    tr_test = sklearn.preprocessing.PowerTransformer(
+                        standardize=False)
+                    tr_test.fit(data_test[:, :, dim, dim_imagine])
+                    data_test[:, :, dim, dim_imagine] = tr_test.transform(data_test[:, :, dim, dim_imagine])
 
-                tr_val = sklearn.preprocessing.PowerTransformer(
-                    standardize=False)
-                tr_val.fit(data_val[:, :, dim])
-                data_val[:, :, dim] = tr_val.transform(data_val[:, :, dim])
+                    tr_val = sklearn.preprocessing.PowerTransformer(
+                        standardize=False)
+                    tr_val.fit(data_val[:, :, dim, dim_imagine])
+                    data_val[:, :, dim, dim_imagine] = tr_val.transform(data_val[:, :, dim, dim_imagine])
 
         transforms = []
         if 'standard' in self.transform:
@@ -227,14 +228,15 @@ class DatasetCSD(Dataset):
             transforms.append(sklearn.preprocessing.MinMaxScaler())
 
         for tr in transforms:
-            for dim in range(dim_3):
-                tr.fit(data_train[:, :, dim].reshape(-1, 1))
-                data_train[:, :, dim] = tr.transform(
-                    data_train[:, :, dim].reshape(-1, 1)).reshape(data_train.shape[0], data_train.shape[1])
-                data_test[:, :, dim] = tr.transform(
-                    data_test[:, :, dim].reshape(-1, 1)).reshape(data_test.shape[0], data_test.shape[1])
-                data_val[:, :, dim] = tr.transform(
-                    data_val[:, :, dim].reshape(-1, 1)).reshape(data_val.shape[0], data_val.shape[1])
+            for dim_imagine in range(dim_4):
+                for dim in range(dim_3):
+                    tr.fit(data_train[:, :, dim, dim_imagine].reshape(-1, 1))
+                    data_train[:, :, dim, dim_imagine] = tr.transform(
+                        data_train[:, :, dim, dim_imagine].reshape(-1, 1)).reshape(data_train.shape[0], data_train.shape[1])
+                    data_test[:, :, dim, dim_imagine] = tr.transform(
+                        data_test[:, :, dim, dim_imagine].reshape(-1, 1)).reshape(data_test.shape[0], data_test.shape[1])
+                    data_val[:, :, dim, dim_imagine] = tr.transform(
+                        data_val[:, :, dim, dim_imagine].reshape(-1, 1)).reshape(data_val.shape[0], data_val.shape[1])
 
         set_data_mtx(self, data_train)
         set_data_mtx(test_set, data_test)
