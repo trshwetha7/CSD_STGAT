@@ -11,11 +11,13 @@ import os
 import shutil
 
 from modules.info_flow import info_flow, M0_simplex, M1_simplex
-from get_dataset import CSD_dataset
+from get_dataset import DatasetCSD
 
 from render_CSD import CSD_visualizer
 
 parser = argparse.ArgumentParser()
+os.nice(20)
+
 """
 Parameters for the problem.
 """
@@ -65,10 +67,10 @@ if args.dataset_size == -1:
 else:
     episodes = list(range(args.dataset_size))
 
-dataset = CSD_dataset(episode_lst=episodes,
-                      alpha=args.alpha, invalid_tail=invalid_tail,
-                      transform=args.transform, max_episodes=1)
-DGL_g = dataset.get_DGL_graph(args.batch_size)
+dataset = DatasetCSD(episode_lst=episodes,
+                     alpha=args.alpha, invalid_tail=invalid_tail,
+                     transform=args.transform, max_episodes=1)
+DGL_g = dataset.get_dgl_graph(args.batch_size)
 g = dataset.get_adj()
 # If don't want to unload all 150 episodes, specify 'max_episodes = 50'
 # for dataset init call
