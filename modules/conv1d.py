@@ -1,6 +1,10 @@
+# 1D convolution
+# author: Chris Liu
+
 import torch
 import torch.nn as nn 
 import torch.nn.functional as F
+
 
 class conv1d_class(nn.Module):
     def __init__(self,kernel_num1, kernel_num2, window_size,num_classes, dropout):
@@ -13,6 +17,7 @@ class conv1d_class(nn.Module):
 
     def reset_parameters(self):
         self.conv.reset_parameters()
+
 
 class conv1d_nn(nn.Module):
     def __init__(self,kernel_num1,kernel_num2,out_features,dropout=0.5):

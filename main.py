@@ -27,6 +27,7 @@ Parameters for the problem.
 """
 parser.add_argument('--seed', type=int, default=555)
 parser.add_argument('--log_path', type=str, default='runs/default')
+parser.add_argument('--viz_path', type=str, default='visualizations/default')
 parser.add_argument('--shuffle_steps', type=bool, default=True)
 parser.add_argument('--dft', type=bool, default=False)
 parser.add_argument('--window_len', type=int, default=100)
@@ -189,7 +190,8 @@ params = {'dataset': dataset,
           'path': args.log_path,
           'weight_balancing': weight_balancing,
           'dft': args.dft,
-          'label_smoothing': args.label_smoothing}
+          'label_smoothing': args.label_smoothing,
+          'viz_path': args.viz_path}
 
 cross_validation_with_val_set(model, params)
 # Save the trained model

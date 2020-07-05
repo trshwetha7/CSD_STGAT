@@ -1,7 +1,11 @@
+""" training-evaluation pipeline
+author: Chris Liu, Lavender Jiang
+"""
 import torch
 import torch.nn as nn
 from torch import tensor
 import numpy as np
+import pandas as pd
 import torch.nn.functional as F
 import time
 from torch.optim import Adam
@@ -19,7 +23,7 @@ import shutil
 class paddings(enum.Enum):
     right = 0
     left = 1
-    #mid = 2
+    # mid = 2
     valid_left = 3
     valid_right = 4
     valid_mid = 5
@@ -57,10 +61,12 @@ def cross_validation_with_val_set(model, params):
     val_losses, test_scores, durations, train_scores, epoch_fin = [], [], [], [], []
 
     # keep log
-    path = params['path']
+    path = params['path']  # tensorboard log
+    viz_path = params['viz_path']  # visualization log
     if os.path.exists(path):
         shutil.rmtree(path)  # Delete existing logs in the same directory
     os.mkdir(path)
+    os.mkdir(viz_path)
     writer = SummaryWriter(path)  # Writer for logging tensorboard
 
     for fold, (train_idx, test_idx,
@@ -97,7 +103,7 @@ def cross_validation_with_val_set(model, params):
         best_res = (np.inf, 0)  # Lowest loss, epochs since lowest loss
         for epoch in range(1, params['epochs'] + 1):
             train_F1, test_F1, val_loss = train_test_eval(model, optimizer, loaders,
-                                                          epoch_index=epoch-1, params=params, writer=writer)
+                                                          epoch_index=epoch - 1, params=params, writer=writer)
 
             val_losses.append(val_loss)
             train_scores.append(train_F1)
@@ -249,7 +255,7 @@ def train(model, loader, opt, params):
     return run_windowed_model(model, loader, opt, params)
 
 
-def run_windowed_model(model, loader, opt, params):
+def run_windowed_model(model, loader, opt, params, visualize=False):
     """ This function does a single run through the loader.
 
     Args:
@@ -285,6 +291,9 @@ def run_windowed_model(model, loader, opt, params):
     else:
         res_len = params['sequence_len']
 
+    if visualize:
+        d = {}
+
     batch_num = 0
     total_loss = 0
     total_elems = 0
@@ -303,7 +312,7 @@ def run_windowed_model(model, loader, opt, params):
                 dim=1)
         elif params['padding'] is paddings.right:
             x = torch.cat(
-                [torch.zeros(x.shape[0], params['window_len'] - 1, feats, imgs,  device=device), x],
+                [torch.zeros(x.shape[0], params['window_len'] - 1, feats, imgs, device=device), x],
                 dim=1)
 
         y = torch.flatten(data['y'], 0, 1).to(device)
@@ -329,14 +338,20 @@ def run_windowed_model(model, loader, opt, params):
             if params['dft']:
                 x_curr = x_curr.transpose(1, 2)
                 if x_curr.shape[3] == 2:
-                    x_curr = torch.fft(x_curr, 1) 
+                    x_curr = torch.fft(x_curr, 1)
                 else:
-                    x_curr = torch.rfft(x_curr, 1, onesided=True) 
+                    x_curr = torch.rfft(x_curr, 1, onesided=True)
                 x_curr = x_curr.transpose(1, 2)
-                x_curr = torch.reshape(x_curr, 
-                    (x_curr.shape[0], x_curr.shape[1], x_curr.shape[2] * 2))
+                x_curr = torch.reshape(x_curr,
+                                       (x_curr.shape[0], x_curr.shape[1], x_curr.shape[2] * 2))
 
             out = model(x_curr)
+            y_true = y_temp.cpu().numpy()
+            y_pred = out.max(1)[1].cpu().numpy()
+
+            if visualize:
+                d[str(time_step)+'true'] = y_true
+                d[str(time_step)+'pred'] = y_pred
 
             # Calculate and add loss
             if model.training:
@@ -349,10 +364,7 @@ def run_windowed_model(model, loader, opt, params):
                     loss += loss_fun(out, y_temp).detach()
 
             # Find the accuracy of the model
-            F1 = f1_score(
-                y_temp.cpu().numpy(),
-                out.max(1)[1].cpu().numpy(),
-                average=None)
+            F1 = f1_score(y_true, y_pred, average=None)
             # out will have switched its 1 and 2 axis here
             for i in range(len(total_F1)):
                 total_F1[i] += F1[i]
@@ -361,5 +373,9 @@ def run_windowed_model(model, loader, opt, params):
         total_loss += loss.detach()
         batch_num += 1
     total_F1 = [item / total_elems for item in total_F1]
+
+    if visualize:
+        df = pd.DataFrame(d)
+        df.to_pickle(viz_path)
 
     return total_F1, torch.true_divide(total_loss, batch_num)
