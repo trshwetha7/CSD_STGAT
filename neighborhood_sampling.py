@@ -30,7 +30,7 @@ class GraphSampler(object):
         self.eig_vals = []
         self.graphs = []
         self.adj = dataset.get_adj()
-        self.adj_dgl = dataset.get_DGL_graph()
+        self.adj_dgl = dataset.get_dgl_graph()
         self.nodes = 340
 
         self.sample_graph()
@@ -96,21 +96,25 @@ class GraphSampler(object):
                 with the last dimension for real and imaginary part of the
                 GFTx signal
         """
-        # Slice the input
-        ind = self.neighbs[id][-1 * self.top_eig:]
-        x_slice = x[ind, :, :, :]
         if self.use_gft:
+            ind = self.neighbs[id]
+            x_slice = x[ind, :, :, :]
+            x_slice = torch.from_numpy(x_slice).to(device)
+
             # Separate the real and complex part of GFT and find GFTx
-            GFT = self.gfts[i]
-            GFT_real = torch.tensor(GFT.real.clone(), device=device)
-            GFT_imag = torch.tensor(GFT.imag.clone(), device=device)
+            GFT = self.gfts[id]
+            GFT_real = torch.tensor(GFT.real.copy(), device=device)
+            GFT_imag = torch.tensor(GFT.imag.copy(), device=device)
             x_real, x_imag = [], []
             for feat in range(x.shape[2]):
                 x_real_temp = torch.matmul(GFT_real, x_slice[:, :, feat, 0])
                 x_imag_temp = torch.matmul(GFT_imag, x_slice[:, :, feat, 0])
 
-                x_real_temp = torch.flatten(x_real_temp).unsqeeze(1).cpu()
-                x_imag_temp = torch.flatten(x_imag_temp).unsqeeze(1).cpu()
+                x_real_temp = x_real_temp[-1 * self.top_eig:, :]
+                x_imag_temp = x_imag_temp[-1 * self.top_eig:, :]
+
+                x_real_temp = torch.flatten(x_real_temp).unsqueeze(1).cpu()
+                x_imag_temp = torch.flatten(x_imag_temp).unsqueeze(1).cpu()
 
                 if x.shape[2] != 1:
                     x_real.append(x_real_temp)
@@ -120,30 +124,41 @@ class GraphSampler(object):
                     x_imag = x_imag_temp
 
             if x.shape[2] != 1:
-                x_real = torch.cat(x_real, dim=1).unsqeeze(2)
-                x_imag = torch.cat(x_imag, dim=1).unsqeeze(2)
+                x_real = torch.cat(x_real, dim=1).unsqueeze(2)
+                x_imag = torch.cat(x_imag, dim=1).unsqueeze(2)
             return torch.cat([x_real, x_imag], dim=2)
 
         else:
+            # Slice the input
+            ind = self.neighbs[id][-1 * self.top_eig:]
+            x_slice = x[ind, :, :, :]
             x_slice = x_slice.transpose(0, 1)
             return x_slice.reshape(-1, self.top_eig * x.shape[2], x.shape[3])
 
     def batch_neighb_feat_top_eig(self, x, device):
         """ Takes the data matrix of a dataset and converts to the top
             eigen-value feature version based on the graph structure.
-            
+            Args:
+                x: The batched data matrix.
+                    Shape [B x 340, time steps, features, 1]
+                device: The device on which calculation is done
+            Returns:
+                res: The new feature calculated based on graph strucrure.
+                    Shape [B x 340, time steps, feat x top_eig, 2] if use GFT or
+                    [B x 340, time steps, feat x top_eig, 1] if not.
         """
         res = []
         for batch_id in range(x.shape[0] // self.nodes):
+            print(batch_id)
             res_bat = []
             for node_id in range(self.nodes):
                 batch_start_ind = batch_id * self.nodes
                 batch_end_ind = batch_start_ind + self.nodes
-                sli_bat = slice((batch_start_ind, batch_end_ind))
-                res_bat += self.get_neighb_feat_top_eig(node_id, x[sli_bat])
+                sli_bat = range(batch_start_ind, batch_end_ind)
+                res_bat += self.get_neighb_feat_top_eig(node_id, x[sli_bat], device)
+                print(res_bat.requires_grad)
             res += torch.cat(res_bat, dim=0)
         return torch.cat(res, dim=0)
-
 
 if __name__ == '__main__':
     # Simple test
@@ -151,7 +166,6 @@ if __name__ == '__main__':
     from torch.utils.data import DataLoader
 
     dataset = CSD_dataset(episode_lst=[0])
-    loader = DataLoader(dataset)
-    sampler = GraphSampler(loader)
+    sampler = GraphSampler(dataset)
 
     sampler.stats_graphs()

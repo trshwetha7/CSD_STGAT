@@ -63,6 +63,10 @@ def cross_validation_with_val_set(model, params):
     os.makedirs(path)
     writer = SummaryWriter(path)  # Writer for logging tensorboard
 
+    # GFT features conversion
+    if params['use_neighb_sampling']:
+        dataset.transform_neighb_sample(params, device)
+
     for fold, (train_idx, test_idx,
                val_idx) in enumerate(zip(*k_fold(dataset, params['folds']))):
         params['fold'] = fold

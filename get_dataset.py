@@ -16,6 +16,7 @@ import sklearn
 from dtw import dtw
 from numpy.linalg import norm
 from modules.utils import stack_batch_graph
+from neighborhood_sampling import GraphSampler
 
 N = 340  # number of sensors
 T = 749  # number of time steps
@@ -187,6 +188,14 @@ class DatasetCSD(Dataset):
             self.episode_lst = list(file_dict.keys())
             self.file_dict = file_dict
 
+    def transform_neighb_sample(self, params, device):
+        """
+        """
+        g_s = GraphSampler(self, params['top_eig'], params['neighb_size'], params['neighb_GFT'])
+        data = get_data_mtx(self)
+        new_data = g_s.batch_neighb_feat_top_eig(data, device)
+        set_data_mtx(self, new_data)
+
     def transform_dataset(self, test_set, val_set):
         """ Transform the datasets using
             statistics of training set
@@ -263,7 +272,7 @@ class DatasetCSD(Dataset):
         else:
             return self.graph_denoiser.denoise(x)
 
-    def get_dgl_graph(self, batch_size):
+    def get_dgl_graph(self):
         """ Returns the DGL graph
         Returns:
             adj: the DGL graph of the dataset.

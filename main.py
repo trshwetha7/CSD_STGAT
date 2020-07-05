@@ -29,6 +29,7 @@ parser.add_argument('--seed', type=int, default=555)
 parser.add_argument('--log_path', type=str, default='runs/default')
 parser.add_argument('--no_shuffle_steps', action='store_false')
 parser.add_argument('--dft', action='store_true')
+
 parser.add_argument('--window_len', type=int, default=100)
 parser.add_argument('--folds', type=int, default=4)  # note: folds >= 3
 parser.add_argument('--epochs', type=int, default=100)  # Cap
@@ -38,7 +39,6 @@ parser.add_argument('--lr_decay_factor', type=float, default=0.5)
 parser.add_argument('--lr_decay_step_size', type=int, default=35)
 parser.add_argument('--weight_decay', type=float, default=0.0005)
 parser.add_argument('--no_denoise', action='store_false')
-                    
 # Skipping every n samples every time step
 parser.add_argument('--downsample', type=int, default=0)
 # Tuning parameter for graph denoising
@@ -48,11 +48,10 @@ parser.add_argument('--padding', type=str, default='valid_mid')
 parser.add_argument('--label_smoothing', type=float, default=0.1)
 parser.add_argument('--dataset_size', type=int, default=3)
 parser.add_argument('--no_weight_balancing', action='store_false')
-                    
 parser.add_argument('--no_v_shuffle', action='store_false')
-                    
 # Remember to restore shuffle before whenever you need graph structure
 parser.add_argument('--classes', type=int, default=2)  # 2,3,4
+
 parser.add_argument('--transform', type=str, default='standard,normal')
 parser.add_argument('--append_diff_feat', action='store_true')
 parser.add_argument('--save_model', type=str, default='trained_model/model.pt')
@@ -72,6 +71,11 @@ parser.add_argument('--kernel_num_1', type=int, default=100)
 parser.add_argument('--kernel_num_2', type=int, default=160)
 parser.add_argument('--residual', action='store_true')
 parser.add_argument('--lstm_bidirectional', action='store_true')
+
+parser.add_argument('--use_neighb_sampling', action='store_true')
+parser.add_argument('--top_eig', type=int, default=4)
+parser.add_argument('--neighb_size', type=int, default=2)
+parser.add_argument('--no_neighb_GFT', action='store_false')
 args = parser.parse_args()
 
 
@@ -130,20 +134,26 @@ if args.append_diff_feat:
     in_feat = 3
 if not args.no_v_shuffle:
     dataset.vertical_shuffle()
+if args.use_neighb_sampling:
+    assert args.no_v_shuffle
 
 # dataset.summarize()
 
 if args.classes != 4:
     classes = args.classes
     dataset.shrink_class(args.classes)
-if args.dft or 'GFT' in args.transform:
+if args.dft:
     mult = 2
+if args.use_neighb_sampling:
+    if not args.no_neighb_GFT:
+        mult = 2
+    mult = mult * top_eig
 if not args.no_weight_balancing:
     weight_balancing = dataset.weight_balance()
 else:
     weight_balancing = torch.tensor([1.0] * classes)
 
-DGL_g = dataset.get_dgl_graph(args.batch_size)
+DGL_g = dataset.get_dgl_graph()
 g = dataset.get_adj()
 V = VisualizerCSD()
 
@@ -191,7 +201,11 @@ params = {'dataset': dataset,
           'path': args.log_path,
           'weight_balancing': weight_balancing,
           'dft': args.dft,
-          'label_smoothing': args.label_smoothing}
+          'label_smoothing': args.label_smoothing,
+          'use_neighb_sampling': args.use_neighb_sampling,
+          'top_eig': args.top_eig,
+          'neighb_size': args.neighb_size,
+          'neighb_GFT': args.no_neighb_GFT}
 
 cross_validation_with_val_set(model, params)
 
