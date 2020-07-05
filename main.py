@@ -27,17 +27,18 @@ Parameters for the problem.
 """
 parser.add_argument('--seed', type=int, default=555)
 parser.add_argument('--log_path', type=str, default='runs/default')
-parser.add_argument('--shuffle_steps', type=bool, default=True)
-parser.add_argument('--dft', type=bool, default=False)
+parser.add_argument('--no_shuffle_steps', action='store_false')
+parser.add_argument('--dft', action='store_true')
 parser.add_argument('--window_len', type=int, default=100)
 parser.add_argument('--folds', type=int, default=4)  # note: folds >= 3
-parser.add_argument('--epochs', type=int, default=1)  # Cap
+parser.add_argument('--epochs', type=int, default=100)  # Cap
 parser.add_argument('--batch_size', type=int, default=128)
 parser.add_argument('--lr', type=float, default=0.00025)
 parser.add_argument('--lr_decay_factor', type=float, default=0.5)
 parser.add_argument('--lr_decay_step_size', type=int, default=35)
 parser.add_argument('--weight_decay', type=float, default=0.0005)
-parser.add_argument('--denoise', type=bool, default=True)
+parser.add_argument('--no_denoise', action='store_false')
+                    
 # Skipping every n samples every time step
 parser.add_argument('--downsample', type=int, default=0)
 # Tuning parameter for graph denoising
@@ -46,20 +47,22 @@ parser.add_argument('--alpha', type=float, default=1.0)
 parser.add_argument('--padding', type=str, default='valid_mid')
 parser.add_argument('--label_smoothing', type=float, default=0.1)
 parser.add_argument('--dataset_size', type=int, default=3)
-parser.add_argument('--weight_balancing', type=bool, default=True)
-parser.add_argument('--v_shuffle', type=bool, default=True)
+parser.add_argument('--no_weight_balancing', action='store_false')
+                    
+parser.add_argument('--no_v_shuffle', action='store_false')
+                    
 # Remember to restore shuffle before whenever you need graph structure
 parser.add_argument('--classes', type=int, default=2)  # 2,3,4
 parser.add_argument('--transform', type=str, default='standard,normal')
-parser.add_argument('--append_diff_feat', type=bool, default=True)
+parser.add_argument('--append_diff_feat', action='store_true')
 parser.add_argument('--save_model', type=str, default='trained_model/model.pt')
 parser.add_argument('--net', type=str, default='RES')
 parser.add_argument('--resnet_block', type=str, default='basic')  # Or bottleneck
 # Comma delimited list, 4>length>0
 parser.add_argument('--resnet_structure', type=str, default='1,1,1')
-parser.add_argument('--resnet_filter_len',type=int, default=3)  # has to be odd
+parser.add_argument('--resnet_filter_len', type=int, default=3)  # has to be odd
 parser.add_argument('--resnet_inplanes', type=int, default=16)
-parser.add_argument('--inception_kernel_size',type=str,default='5,9,13')   # Comma delimited list, length=3
+parser.add_argument('--inception_kernel_size', type=str, default='5,9,13')   # Comma delimited list, length=3
 parser.add_argument('--layers', type=int, default=4)
 parser.add_argument('--hiddens', type=int, default=512)
 parser.add_argument('--heads', type=int, default=4)
@@ -67,9 +70,10 @@ parser.add_argument('--negative_slope', type=float, default=0.01)
 parser.add_argument('--dropout', type=float, default=0.5)
 parser.add_argument('--kernel_num_1', type=int, default=100)
 parser.add_argument('--kernel_num_2', type=int, default=160)
-parser.add_argument('--residual', type=bool, default=False)
-parser.add_argument('--lstm_bidirectional', type=bool, default=False)
+parser.add_argument('--residual', action='store_true')
+parser.add_argument('--lstm_bidirectional', action='store_true')
 args = parser.parse_args()
+
 
 struc_lst = [int(item) for item in args.resnet_structure.split(',')]
 ker_lst = [int(item) for item in args.inception_kernel_size.split(',')]
@@ -119,12 +123,12 @@ classes = 4
 mult = 1
 # If complex features are involved, the real and imaginary parts are treated
 # as separate features
-if args.denoise:
+if not args.no_denoise:
     dataset.denoise()
 if args.append_diff_feat:
     dataset.append_diff_feat()
     in_feat = 3
-if args.v_shuffle:
+if not args.no_v_shuffle:
     dataset.vertical_shuffle()
 
 # dataset.summarize()
@@ -134,7 +138,7 @@ if args.classes != 4:
     dataset.shrink_class(args.classes)
 if args.dft or 'GFT' in args.transform:
     mult = 2
-if args.weight_balancing:
+if not args.no_weight_balancing:
     weight_balancing = dataset.weight_balance()
 else:
     weight_balancing = torch.tensor([1.0] * classes)
@@ -183,12 +187,15 @@ params = {'dataset': dataset,
           'window_len': args.window_len,
           'padding': padding,
           'weight_decay': args.weight_decay,
-          'shuffle_steps': args.shuffle_steps,
+          'shuffle_steps': not args.no_shuffle_steps,
           'path': args.log_path,
           'weight_balancing': weight_balancing,
           'dft': args.dft,
           'label_smoothing': args.label_smoothing}
 
 cross_validation_with_val_set(model, params)
+
 # Save the trained model
+if not os.path.isdir('trained_model'):
+    os.mkdir('trained_model')
 torch.save(model, args.save_model)

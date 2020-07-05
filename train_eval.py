@@ -60,11 +60,12 @@ def cross_validation_with_val_set(model, params):
     path = params['path']
     if os.path.exists(path):
         shutil.rmtree(path)  # Delete existing logs in the same directory
-    os.mkdir(path)
+    os.makedirs(path)
     writer = SummaryWriter(path)  # Writer for logging tensorboard
 
     for fold, (train_idx, test_idx,
                val_idx) in enumerate(zip(*k_fold(dataset, params['folds']))):
+        params['fold'] = fold
 
         print_progress_bar(0, params['epochs'] * 3,
                            prefix='Fold ' + str(fold) + ':\t\t',
@@ -96,12 +97,12 @@ def cross_validation_with_val_set(model, params):
         state_dict_best = None
         best_res = (np.inf, 0)  # Lowest loss, epochs since lowest loss
         for epoch in range(1, params['epochs'] + 1):
-            train_F1, test_F1, val_loss = train_test_eval(model, optimizer, loaders,
+            train_metric, test_metric, val_loss = train_test_eval(model, optimizer, loaders,
                                                           epoch_index=epoch-1, params=params, writer=writer)
 
             val_losses.append(val_loss)
-            train_scores.append(train_F1)
-            test_scores.append(test_F1)
+            train_scores.append(train_metric)
+            test_scores.append(test_metric)
             if val_losses[-1] < best_res[0]:
                 # If perform better than before, log the best loss and keep the state dict.
                 state_dict_best = model.state_dict()
@@ -160,7 +161,7 @@ def cross_validation_with_val_set(model, params):
     test_acc_mean = np.nanmean(test_acc)
     test_acc_std = np.nanstd(test_acc)
     duration_mean = np.nanmean(duration)
-    print('Val Loss: {:.4f}, Test F1 score: {:.3f} ± {:.3f}, Duration: {:.3f}, Finished at epoch {}'.
+    print('Val Loss: {:.4f}, Test metric score: {:.3f} ± {:.3f}, Duration: {:.3f}, Finished at epoch {}'.
           format(loss_mean, test_acc_mean, test_acc_std, duration_mean, np.mean(np.asarray(epoch_fin))))
 
     return loss_mean, test_acc_mean
@@ -190,51 +191,42 @@ def train_test_eval(model, opt, loaders, epoch_index, params, writer):
     """
 
     print_progress_bar(
-        epoch_index * 3,
+        epoch_index * 3 + 1,
         params['epochs'] * 3,
-        prefix='Fold ' + str(params['folds']) + ':\t\t',
+        prefix='Fold ' + str(params['fold']) + ':\t\t',
         suffix='Training epoch {};'.format(epoch_index),
         length=50)
 
     train_acc, train_loss = train(model, loaders['train'], opt, params)
-    train_acc_mean = np.asarray(train_acc).mean()
-
-    print_progress_bar(
-        epoch_index * 3 + 1,
-        params['epochs'] * 3,
-        prefix='Fold ' + str(params['folds']) + ':\t\t',
-        suffix='Testing epoch {}; Train acc: {:.3%}'.format(
-            epoch_index,
-            train_acc_mean),
-        length=50)  # train epoch done
-
-    test_acc, test_loss = eval_model(model, loaders['test'], opt, params)
-    test_acc_mean = np.asarray(test_acc).mean()
 
     print_progress_bar(
         epoch_index * 3 + 2,
         params['epochs'] * 3,
-        prefix='Fold ' + str(params['folds']) + ':\t\t',
-        suffix='Validating epoch {}; Test acc: {:.3%}'.format(epoch_index, test_acc_mean),
+        prefix='Fold ' + str(params['fold']) + ':\t\t',
+        suffix='Testing epoch {}; Train acc: {:.3%}'.format(
+            epoch_index,
+            train_acc),
+        length=50)  # train epoch done
+
+    test_acc, test_loss = eval_model(model, loaders['test'], opt, params)
+
+    print_progress_bar(
+        epoch_index * 3 + 3,
+        params['epochs'] * 3,
+        prefix='Fold ' + str(params['fold']) + ':\t\t',
+        suffix='Validating epoch {}; Test acc: {:.3%}'.format(epoch_index, test_acc),
         length=50)  # test epoch done
 
     val_acc, val_loss = eval_model(model, loaders['val'], opt, params)  # val epoch done
 
     # log progress
-    writer.add_scalar('train/fold_' + str(params['folds']) + '/loss', train_loss, epoch_index)
-    writer.add_scalar('test/fold_' + str(params['folds']) + '/loss', test_loss, epoch_index)
-    writer.add_scalar('validation/fold_' + str(params['folds']) + '/loss', val_loss, epoch_index)
+    writer.add_scalar('train/fold_' + str(params['fold']) + '/loss', train_loss, epoch_index)
+    writer.add_scalar('test/fold_' + str(params['fold']) + '/loss', test_loss, epoch_index)
+    writer.add_scalar('validation/fold_' + str(params['fold']) + '/loss', val_loss, epoch_index)
 
-    for i in range(loaders['train'].dataset.classes):
-        writer.add_scalar('train/fold_' + str(params['folds']) + '/acc/class' + str(i), train_acc[i], epoch_index)
-        writer.add_scalar('test/fold_' + str(params['folds']) + '/acc/class' + str(i), test_acc[i], epoch_index)
-        writer.add_scalar('validation/fold_' + str(params['folds']) + '/acc/class' + str(i), val_acc[i], epoch_index)
-
-    val_acc_mean = np.asarray(val_acc).mean()
-
-    writer.add_scalar('train/fold_' + str(params['folds']) + '/acc/average', train_acc_mean, epoch_index)
-    writer.add_scalar('test/fold_' + str(params['folds']) + '/acc/average', test_acc_mean, epoch_index)
-    writer.add_scalar('validation/fold_' + str(params['folds']) + '/acc/average', val_acc_mean, epoch_index)
+    writer.add_scalar('train/fold_' + str(params['fold']) + '/acc', train_acc, epoch_index)
+    writer.add_scalar('test/fold_' + str(params['fold']) + '/acc', test_acc, epoch_index)
+    writer.add_scalar('validation/fold_' + str(params['fold']) + '/acc', val_acc, epoch_index)
 
     return train_acc, test_acc, val_loss
 
@@ -353,6 +345,7 @@ def run_windowed_model(model, loader, opt, params):
             y_hat.append(y_temp.cpu().numpy())
 
             total_loss += loss
+            batch_num += 1
 
     # Find the accuracy of the model
     y_res = np.concatenate(y_res, axis=0)
@@ -360,4 +353,3 @@ def run_windowed_model(model, loader, opt, params):
     metric = cohen_kappa_score(y_res, y_hat)
 
     return metric, torch.true_divide(total_loss, batch_num)
-

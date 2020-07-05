@@ -8,7 +8,7 @@ class GraphSampler(object):
         batch of episodes. It will store the graphs and their GFT's if
         requested.
     """
-    def __init__(self, loader, top_eig=4, k=2, use_gft=True):
+    def __init__(self, dataset, top_eig=4, k=2, use_gft=True):
         """ The initialize call for graph sampler object.
             Args:
                 loader: The dataloader being used.
@@ -29,8 +29,8 @@ class GraphSampler(object):
         self.gfts = []
         self.eig_vals = []
         self.graphs = []
-        self.adj = loader.dataset.get_adj()
-        self.adj_dgl = loader.dataset.get_DGL_graph()
+        self.adj = dataset.get_adj()
+        self.adj_dgl = dataset.get_DGL_graph()
         self.nodes = 340
 
         self.sample_graph()
@@ -82,36 +82,68 @@ class GraphSampler(object):
         print('Max is: ', Ma)
         print('Min is: ', Mi)
 
-    def get_neighborhood_feat_top_eig(self, batch_id, id, x):
+    def get_neighb_feat_top_eig(self, id, x, device):
         """ Method to get the computed new features from neighborhood
-            sampling. If use_gft was specified to be True, then the output
-            will be the graph spectra of the neighborhood. Input is an episode.
+            sampling. If use_gft was True, then the output
+            will be the graph spectra of the neighborhood.
             Args:
-                batch_id: e.g. if an episode is 5th in the batch, this should
-                    be 4.
                 id: The feature of which node to be retrieved.
                 x: The data for the episode, used to calculate the
-                    neighborhood feature. Shape: [u * 340, T, Feats, 2], where
+                    neighborhood feature. Shape: [u * 340, T, Feats, 1], where
                      u is arbitrary integer
             Returns:
-                feat_new: The new feature. Shape: [T, Feats x top_eig, 2]
+                feat_new: The new feature. Shape: [T, Feats x top_eig, 2],
+                with the last dimension for real and imaginary part of the
+                GFTx signal
         """
+        # Slice the input
+        ind = self.neighbs[id][-1 * self.top_eig:]
+        x_slice = x[ind, :, :, :]
         if self.use_gft:
-            # Slice the input
-            ind = batch_id * self.nodes + self.neighbs[id]
-            x_slice = x[ind, :, :, :]
             # Separate the real and complex part of GFT and find GFTx
             GFT = self.gfts[i]
-            x_real = torch.matmul(torch.tensor(GFT.real.clone()), x_slice)
-            x_imag = torch.matmul(torch.tensor(GFT.imag.clone()), x_slice)
-            x = 
-            return
+            GFT_real = torch.tensor(GFT.real.clone(), device=device)
+            GFT_imag = torch.tensor(GFT.imag.clone(), device=device)
+            x_real, x_imag = [], []
+            for feat in range(x.shape[2]):
+                x_real_temp = torch.matmul(GFT_real, x_slice[:, :, feat, 0])
+                x_imag_temp = torch.matmul(GFT_imag, x_slice[:, :, feat, 0])
+
+                x_real_temp = torch.flatten(x_real_temp).unsqeeze(1).cpu()
+                x_imag_temp = torch.flatten(x_imag_temp).unsqeeze(1).cpu()
+
+                if x.shape[2] != 1:
+                    x_real.append(x_real_temp)
+                    x_imag.append(x_imag_temp)
+                else:
+                    x_real = x_real_temp
+                    x_imag = x_imag_temp
+
+            if x.shape[2] != 1:
+                x_real = torch.cat(x_real, dim=1).unsqeeze(2)
+                x_imag = torch.cat(x_imag, dim=1).unsqeeze(2)
+            return torch.cat([x_real, x_imag], dim=2)
+
         else:
-            # Slice the input
-            ind = batch_id * self.nodes + self.neighbs[id][-1 * self.top_eig:]
-            x_slice = x[ind, :, :, :]
             x_slice = x_slice.transpose(0, 1)
             return x_slice.reshape(-1, self.top_eig * x.shape[2], x.shape[3])
+
+    def batch_neighb_feat_top_eig(self, x, device):
+        """ Takes the data matrix of a dataset and converts to the top
+            eigen-value feature version based on the graph structure.
+            
+        """
+        res = []
+        for batch_id in range(x.shape[0] // self.nodes):
+            res_bat = []
+            for node_id in range(self.nodes):
+                batch_start_ind = batch_id * self.nodes
+                batch_end_ind = batch_start_ind + self.nodes
+                sli_bat = slice((batch_start_ind, batch_end_ind))
+                res_bat += self.get_neighb_feat_top_eig(node_id, x[sli_bat])
+            res += torch.cat(res_bat, dim=0)
+        return torch.cat(res, dim=0)
+
 
 if __name__ == '__main__':
     # Simple test
