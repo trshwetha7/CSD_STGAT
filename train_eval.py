@@ -9,7 +9,7 @@ from sklearn.model_selection import KFold
 from sklearn.metrics import cohen_kappa_score
 from torch.utils.data import DataLoader
 from tensorboardX import SummaryWriter
-from get_dataset import print_progress_bar
+from modules.utils import print_progress_bar
 import enum
 import random
 import os
@@ -63,22 +63,27 @@ def cross_validation_with_val_set(model, params):
     os.makedirs(path)
     writer = SummaryWriter(path)  # Writer for logging tensorboard
 
-    # GFT features conversion
     if params['use_neighb_sampling']:
-        dataset.transform_neighb_sample(params, device)
+        graph_sampler = dataset.fit_neighb_sample(params)
 
     for fold, (train_idx, test_idx,
                val_idx) in enumerate(zip(*k_fold(dataset, params['folds']))):
         params['fold'] = fold
 
-        print_progress_bar(0, params['epochs'] * 3,
-                           prefix='Fold ' + str(fold) + ':\t\t',
-                           suffix='Init', length=50)
-
         train_dataset = dataset.split(train_idx)
         test_dataset = dataset.split(test_idx)
         val_dataset = dataset.split(val_idx)
         train_dataset.transform_dataset(val_dataset, test_dataset)
+
+        # GFT features conversion
+        if params['use_neighb_sampling']:
+            train_dataset.transform_neighb_sample(graph_sampler, params, device)
+            test_dataset.transform_neighb_sample(graph_sampler, params, device)
+            val_dataset.transform_neighb_sample(graph_sampler, params, device)
+        
+        print_progress_bar(0, params['epochs'] * 3,
+                           prefix='\nFold ' + str(fold) + ':\t\t',
+                           suffix='Init', length=50)
 
         model.reset_parameters()
         model = model.to(device).float()
@@ -96,7 +101,7 @@ def cross_validation_with_val_set(model, params):
 
         total_epochs = params['epochs']
         epoch_fin = []
-        patience = 20
+        patience = 100
         epoch_fin.append(-1)
         state_dict_best = None
         best_res = (np.inf, 0)  # Lowest loss, epochs since lowest loss

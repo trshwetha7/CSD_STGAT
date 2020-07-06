@@ -17,43 +17,12 @@ from dtw import dtw
 from numpy.linalg import norm
 from modules.utils import stack_batch_graph
 from neighborhood_sampling import GraphSampler
+from modules.utils import print_progress_bar
 
 N = 340  # number of sensors
 T = 749  # number of time steps
 num_episodes = 150
 url = 'https://cmu.box.com/shared/static/oex5uhozay7wq9hngt7fy851hmfs9f96.tar'  # dataset url
-
-
-def print_progress_bar(
-        iteration,
-        total,
-        prefix='',
-        suffix='',
-        decimals=1,
-        length=100,
-        fill='█',
-        print_end="\r"):
-    """
-    Call in a loop to create terminal progress bar
-    Got from https://stackoverflow.com/questions/3173320/text-progress-bar-in-the-console
-    @params:
-        iteration   - Required  : current iteration (Int)
-        total       - Required  : total iterations (Int)
-        prefix      - Optional  : prefix string (Str)
-        suffix      - Optional  : suffix string (Str)
-        decimals    - Optional  : positive number of decimals in percent complete (Int)
-        length      - Optional  : character length of bar (Int)
-        fill        - Optional  : bar fill character (Str)
-        printEnd    - Optional  : end character (e.g. "\r", "\r\n") (Str)
-    """
-    percent = ("{0:." + str(decimals) + "f}").format(100 *
-                                                     (iteration / float(total)))
-    filled_length = int(length * iteration // total)
-    bar = fill * filled_length + '-' * (length - filled_length)
-    print('\r%s |%s| %s%% %s' % (prefix, bar, percent, suffix), end=print_end)
-    # Print New Line on Complete
-    if iteration == total:
-        print()
 
 
 def get_data_mtx(dataset):
@@ -82,11 +51,11 @@ def set_data_mtx(dataset, data):
     if len(data.shape) == 3:
         for i in range(len(dataset.episode_lst)):
             dataset.file_dict[dataset.episode_lst[i]] = (torch.from_numpy(
-                data[i * N:(i + 1) * N, :, :]), dataset.file_dict[dataset.episode_lst[i]][1])
+                data[i * N:(i + 1) * N, :, :]).float(), dataset.file_dict[dataset.episode_lst[i]][1])
     else:
         for i in range(len(dataset.episode_lst)):
             dataset.file_dict[dataset.episode_lst[i]] = (torch.from_numpy(
-                data[i * N:(i + 1) * N, :, :, :]), dataset.file_dict[dataset.episode_lst[i]][1])
+                data[i * N:(i + 1) * N, :, :, :]).float(), dataset.file_dict[dataset.episode_lst[i]][1])
 
 
 class DatasetCSD(Dataset):
@@ -188,13 +157,16 @@ class DatasetCSD(Dataset):
             self.episode_lst = list(file_dict.keys())
             self.file_dict = file_dict
 
-    def transform_neighb_sample(self, params, device):
+    def transform_neighb_sample(self,  g_s, params, device):
         """
         """
-        g_s = GraphSampler(self, params['top_eig'], params['neighb_size'], params['neighb_GFT'])
         data = get_data_mtx(self)
-        new_data = g_s.batch_neighb_feat_top_eig(data, device)
+        new_data = g_s.batch_neighb_feat(data, params['aggre'], device)
         set_data_mtx(self, new_data)
+    
+    def fit_neighb_sample(self, params):
+        g_s = GraphSampler(self, params['top_eig'], params['neighb_size'], params['neighb_GFT'])
+        return g_s
 
     def transform_dataset(self, test_set, val_set):
         """ Transform the datasets using

@@ -48,7 +48,7 @@ parser.add_argument('--padding', type=str, default='valid_mid')
 parser.add_argument('--label_smoothing', type=float, default=0.1)
 parser.add_argument('--dataset_size', type=int, default=3)
 parser.add_argument('--no_weight_balancing', action='store_false')
-parser.add_argument('--no_v_shuffle', action='store_false')
+parser.add_argument('--no_v_shuffle', action='store_true')
 # Remember to restore shuffle before whenever you need graph structure
 parser.add_argument('--classes', type=int, default=2)  # 2,3,4
 
@@ -73,9 +73,10 @@ parser.add_argument('--residual', action='store_true')
 parser.add_argument('--lstm_bidirectional', action='store_true')
 
 parser.add_argument('--use_neighb_sampling', action='store_true')
-parser.add_argument('--top_eig', type=int, default=4)
+parser.add_argument('--top_eig', type=int, default=0)
 parser.add_argument('--neighb_size', type=int, default=2)
-parser.add_argument('--no_neighb_GFT', action='store_false')
+parser.add_argument('--no_neighb_GFT', action='store_true')
+parser.add_argument('--neighb_aggre', type=str, default='mean')
 args = parser.parse_args()
 
 
@@ -125,6 +126,7 @@ dataset = DatasetCSD(episode_lst=episodes,
 in_feat = 1
 classes = 4
 mult = 1
+
 # If complex features are involved, the real and imaginary parts are treated
 # as separate features
 if not args.no_denoise:
@@ -147,7 +149,9 @@ if args.dft:
 if args.use_neighb_sampling:
     if not args.no_neighb_GFT:
         mult = 2
-    mult = mult * top_eig
+    if args.top_eig:
+        mult = mult * args.top_eig
+
 if not args.no_weight_balancing:
     weight_balancing = dataset.weight_balance()
 else:
@@ -170,15 +174,15 @@ elif args.net == 'RES':
         B = BasicBlock
     else:
         B = Bottleneck
-    model = ResNet(B, struc_lst, classes, in_feat,
+    model = ResNet(B, struc_lst, classes, mult * in_feat,
                    args.dropout, args.resnet_filter_len, args.resnet_inplanes)
 elif args.net == 'LSTM':
-    model = LSTM_class(in_feat, args.hiddens, args.layers, args.dropout,
+    model = LSTM_class(mult * in_feat, args.hiddens, args.layers, args.dropout,
                        args.lstm_bidirectional, classes)
 elif args.net == 'Inception':
     assert args.window_len == 160
     assert len(ker_lst) == 3
-    model = Inception_class(in_feat, classes, ker_lst)
+    model = Inception_class(mult * in_feat, classes, ker_lst)
 else:
     raise NotImplementedError('Network not implemented!')
 
@@ -204,8 +208,9 @@ params = {'dataset': dataset,
           'label_smoothing': args.label_smoothing,
           'use_neighb_sampling': args.use_neighb_sampling,
           'top_eig': args.top_eig,
+          'aggre': args.neighb_aggre,
           'neighb_size': args.neighb_size,
-          'neighb_GFT': args.no_neighb_GFT}
+          'neighb_GFT': not args.no_neighb_GFT}
 
 cross_validation_with_val_set(model, params)
 

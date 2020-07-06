@@ -1,6 +1,7 @@
 import numpy as np
 import torch
 import copy
+from modules.utils import print_progress_bar
 
 
 class GraphSampler(object):
@@ -45,6 +46,7 @@ class GraphSampler(object):
             graph = graph[:, g]
             eig_val, GFTinv = np.linalg.eigh(graph)
             GFT = np.linalg.inv(GFTinv)
+            # TODO: Order eigen-values by total variation
             self.gfts.append(GFT)
             self.eig_vals.append(eig_val)
 
@@ -82,7 +84,7 @@ class GraphSampler(object):
         print('Max is: ', Ma)
         print('Min is: ', Mi)
 
-    def get_neighb_feat_top_eig(self, id, x, device):
+    def get_neighb_feat(self, id, x, aggre, device):
         """ Method to get the computed new features from neighborhood
             sampling. If use_gft was True, then the output
             will be the graph spectra of the neighborhood.
@@ -91,10 +93,22 @@ class GraphSampler(object):
                 x: The data for the episode, used to calculate the
                     neighborhood feature. Shape: [u * 340, T, Feats, 1], where
                      u is arbitrary integer
+                aggre: The method to aggregate. One of 'top_eig',
+                     'mean', 'stepwise_min', 'stepwise_max', 'sum_max', 'sum_min'.
             Returns:
-                feat_new: The new feature. Shape: [T, Feats x top_eig, 2],
-                with the last dimension for real and imaginary part of the
-                GFTx signal
+                feat_new:
+                A. if aggre is 'top_eig',
+                    1. if use_gft is True: The new feature.
+                    Shape: [T, Feats x top_eig, 2], with the last dimension for
+                    real and imaginary part of the GFTx signal
+                    2. if use_gft is False: The new feature.
+                    Shape: [T, Feats x top_eig, 1]
+                B. if aggre anything else,
+                    1. if use_gft is True: The new feature.
+                    Shape: [T, Feats, 2], with the last dimension for
+                    real and imaginary part of the GFTx signal
+                    2. if use_gft is False: The new feature.
+                    Shape: [T, Feats, 1]
         """
         if self.use_gft:
             ind = self.neighbs[id]
@@ -103,29 +117,53 @@ class GraphSampler(object):
 
             # Separate the real and complex part of GFT and find GFTx
             GFT = self.gfts[id]
-            GFT_real = torch.tensor(GFT.real.copy(), device=device)
-            GFT_imag = torch.tensor(GFT.imag.copy(), device=device)
+            GFT_real = torch.tensor(GFT.real.copy(), device=device).float()
+            GFT_imag = torch.tensor(GFT.imag.copy(), device=device).float()
             x_real, x_imag = [], []
             for feat in range(x.shape[2]):
                 x_real_temp = torch.matmul(GFT_real, x_slice[:, :, feat, 0])
                 x_imag_temp = torch.matmul(GFT_imag, x_slice[:, :, feat, 0])
 
-                x_real_temp = x_real_temp[-1 * self.top_eig:, :]
-                x_imag_temp = x_imag_temp[-1 * self.top_eig:, :]
+                if aggre == 'top_eig':
+                    x_real_temp = x_real_temp[-1 * self.top_eig:, :]
+                    x_imag_temp = x_imag_temp[-1 * self.top_eig:, :]
+                elif aggre == 'mean':
+                    x_real_temp = torch.mean(x_real_temp, dim=0, keepdim=True)
+                    x_imag_temp = torch.mean(x_imag_temp, dim=0, keepdim=True)
+                else:
+                    combined = x_real_temp.cpu().numpy() + 1j * x_imag_temp.cpu().numpy()
+                    # Find the complex matrix and look for max/min graph frequency
+                    if aggre == 'stepwise_max':
+                        ind = np.argmax(combined, axis=0)
+                        x_real_temp = x_real_temp[ind, np.arange(x_real_temp.shape[1])].unsqueeze(0)
+                        x_imag_temp = x_imag_temp[ind, np.arange(x_imag_temp.shape[1])].unsqueeze(0)
+                    elif aggre == 'stepwise_min':
+                        ind = np.argmin(combined, axis=0)
+                        x_real_temp = x_real_temp[ind, np.arange(x_real_temp.shape[1])].unsqueeze(0)
+                        x_imag_temp = x_imag_temp[ind, np.arange(x_imag_temp.shape[1])].unsqueeze(0)
+                    elif aggre == 'sum_max':
+                        ind = np.sum(combined, axis=1).argmax()
+                        x_real_temp = x_real_temp[ind, :].unsqueeze(0)
+                        x_imag_temp = x_imag_temp[ind, :].unsqueeze(0)
+                    elif aggre == 'sum_min':
+                        ind = np.sum(combined, axis=1).argmax()
+                        x_real_temp = x_real_temp[ind, :].unsqueeze(0)
+                        x_imag_temp = x_imag_temp[ind, :].unsqueeze(0)
 
-                x_real_temp = torch.flatten(x_real_temp).unsqueeze(1).cpu()
-                x_imag_temp = torch.flatten(x_imag_temp).unsqueeze(1).cpu()
+                x_real_temp = torch.transpose(x_real_temp, 0, 1)
+                x_imag_temp = torch.transpose(x_imag_temp, 0, 1)
 
                 if x.shape[2] != 1:
                     x_real.append(x_real_temp)
                     x_imag.append(x_imag_temp)
                 else:
-                    x_real = x_real_temp
-                    x_imag = x_imag_temp
+                    x_real = x_real_temp.unsqueeze(2)
+                    x_imag = x_imag_temp.unsqueeze(2)
 
             if x.shape[2] != 1:
                 x_real = torch.cat(x_real, dim=1).unsqueeze(2)
                 x_imag = torch.cat(x_imag, dim=1).unsqueeze(2)
+            
             return torch.cat([x_real, x_imag], dim=2)
 
         else:
@@ -135,7 +173,7 @@ class GraphSampler(object):
             x_slice = x_slice.transpose(0, 1)
             return x_slice.reshape(-1, self.top_eig * x.shape[2], x.shape[3])
 
-    def batch_neighb_feat_top_eig(self, x, device):
+    def batch_neighb_feat(self, x, aggre, device):
         """ Takes the data matrix of a dataset and converts to the top
             eigen-value feature version based on the graph structure.
             Args:
@@ -148,17 +186,21 @@ class GraphSampler(object):
                     [B x 340, time steps, feat x top_eig, 1] if not.
         """
         res = []
-        for batch_id in range(x.shape[0] // self.nodes):
-            print(batch_id)
+        for ep_id in range(x.shape[0] // self.nodes):
             res_bat = []
             for node_id in range(self.nodes):
-                batch_start_ind = batch_id * self.nodes
+                print_progress_bar(ep_id*self.nodes+node_id,
+                    x.shape[0],
+                    prefix='Sampling neighbor features:\t',
+                    suffix='ep'+str(ep_id),
+                    length=50)
+                batch_start_ind = ep_id * self.nodes
                 batch_end_ind = batch_start_ind + self.nodes
                 sli_bat = range(batch_start_ind, batch_end_ind)
-                res_bat += self.get_neighb_feat_top_eig(node_id, x[sli_bat], device)
-                print(res_bat.requires_grad)
-            res += torch.cat(res_bat, dim=0)
-        return torch.cat(res, dim=0)
+                r = self.get_neighb_feat(node_id, x[sli_bat], aggre, device)
+                res_bat.append(r.unsqueeze(0))
+            res.append(torch.cat(res_bat, dim=0).cpu().numpy())
+        return np.concatenate(res, axis=0)
 
 if __name__ == '__main__':
     # Simple test
