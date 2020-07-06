@@ -337,6 +337,11 @@ def run_windowed_model(model, loader, opt, params):
                 x_curr = torch.reshape(x_curr,
                     (x_curr.shape[0], x_curr.shape[1], x_curr.shape[2] * 2))
 
+            if x_curr.shape[3] == 1:
+                x_curr = x_curr.squeeze(3)
+            else:
+                x_curr = torch.flatten(x_curr, start_dim=2)
+            
             out = model(x_curr)
 
             # Calculate and add loss

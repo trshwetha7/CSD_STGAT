@@ -56,12 +56,18 @@ parser.add_argument('--transform', type=str, default='standard,normal')
 parser.add_argument('--append_diff_feat', action='store_true')
 parser.add_argument('--save_model', type=str, default='trained_model/model.pt')
 parser.add_argument('--net', type=str, default='RES')
+
+# ResNet hyperparameters
 parser.add_argument('--resnet_block', type=str, default='basic')  # Or bottleneck
-# Comma delimited list, 4>length>0
 parser.add_argument('--resnet_structure', type=str, default='1,1,1')
+# Comma delimited list, 4>length>0
 parser.add_argument('--resnet_filter_len', type=int, default=3)  # has to be odd
 parser.add_argument('--resnet_inplanes', type=int, default=16)
+
+# InceptionTime hyperparameters
 parser.add_argument('--inception_kernel_size', type=str, default='5,9,13')   # Comma delimited list, length=3
+
+# Shared hyperparameters
 parser.add_argument('--layers', type=int, default=4)
 parser.add_argument('--hiddens', type=int, default=512)
 parser.add_argument('--heads', type=int, default=4)
@@ -72,6 +78,7 @@ parser.add_argument('--kernel_num_2', type=int, default=160)
 parser.add_argument('--residual', action='store_true')
 parser.add_argument('--lstm_bidirectional', action='store_true')
 
+# Neighborhood sampling hyperparameters
 parser.add_argument('--use_neighb_sampling', action='store_true')
 parser.add_argument('--top_eig', type=int, default=0)
 parser.add_argument('--neighb_size', type=int, default=2)
