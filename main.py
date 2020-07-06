@@ -27,6 +27,7 @@ Parameters for the problem.
 """
 parser.add_argument('--seed', type=int, default=555)
 parser.add_argument('--log_path', type=str, default='runs/default')
+parser.add_argument('--visualize', action='store_true')  # true with flag; false without flag
 parser.add_argument('--viz_path', type=str, default='visualizations/default')
 parser.add_argument('--shuffle_steps', type=bool, default=True)
 parser.add_argument('--dft', type=bool, default=False)
@@ -191,7 +192,8 @@ params = {'dataset': dataset,
           'weight_balancing': weight_balancing,
           'dft': args.dft,
           'label_smoothing': args.label_smoothing,
-          'viz_path': args.viz_path}
+          'viz_path': args.viz_path,
+          'visualize': args.visualize}
 
 cross_validation_with_val_set(model, params)
 # Save the trained model

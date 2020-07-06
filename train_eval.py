@@ -56,17 +56,24 @@ def k_fold(dataset, folds):
     return train_indices, test_indices, val_indices
 
 
+def create_dir(path):
+    if os.path.exists(path):
+        shutil.rmtree(path)  # Delete existing logs in the same directory
+    os.mkdir(path)
+
+
 def cross_validation_with_val_set(model, params):
     dataset = params['dataset']
     val_losses, test_scores, durations, train_scores, epoch_fin = [], [], [], [], []
 
-    # keep log
     path = params['path']  # tensorboard log
-    viz_path = params['viz_path']  # visualization log
-    if os.path.exists(path):
-        shutil.rmtree(path)  # Delete existing logs in the same directory
-    os.mkdir(path)
-    os.mkdir(viz_path)
+    create_dir(path)
+
+    visualize = params['visualize']
+    if visualize:
+        viz_path = params['viz_path']  # visualization log
+        create_dir(viz_path)
+
     writer = SummaryWriter(path)  # Writer for logging tensorboard
 
     for fold, (train_idx, test_idx,
@@ -169,6 +176,9 @@ def cross_validation_with_val_set(model, params):
     print('Val Loss: {:.4f}, Test F1 score: {:.3f} ± {:.3f}, Duration: {:.3f}, Finished at epoch {}'.
           format(loss_mean, test_acc_mean, test_acc_std, duration_mean, np.mean(np.asarray(epoch_fin))))
 
+    if visualize:
+        run_windowed_model(model, loaders['test'], optimizer, params, visualize=True)
+
     return loss_mean, test_acc_mean
 
 
@@ -245,14 +255,14 @@ def train_test_eval(model, opt, loaders, epoch_index, params, writer):
     return train_acc_mean, test_acc_mean, val_loss
 
 
-def eval_model(model, loader, opt, params):
+def eval_model(model, loader, opt, params, visualize=False):
     model.eval()
-    return run_windowed_model(model, loader, opt, params)
+    return run_windowed_model(model, loader, opt, params, visualize)
 
 
-def train(model, loader, opt, params):
+def train(model, loader, opt, params, visualize=False):
     model.train()
-    return run_windowed_model(model, loader, opt, params)
+    return run_windowed_model(model, loader, opt, params, visualize)
 
 
 def run_windowed_model(model, loader, opt, params, visualize=False):
@@ -376,6 +386,6 @@ def run_windowed_model(model, loader, opt, params, visualize=False):
 
     if visualize:
         df = pd.DataFrame(d)
-        df.to_pickle(viz_path)
+        df.to_pickle(params['viz_path'])
 
     return total_F1, torch.true_divide(total_loss, batch_num)
