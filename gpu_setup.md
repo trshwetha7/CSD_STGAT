@@ -1,9 +1,9 @@
 # Guide to GPU Setup
 
-##1. Connect to Server
+## 1. Connect to Server
 ```ssh username@73.154.130.114```
 
-##2. Install Anaconda
+## 2. Install Anaconda
 Download installer with
 ```wget https://repo.anaconda.com/archive/Anaconda3-2020.02-Linux-x86_64.sh```
 
@@ -15,7 +15,7 @@ type ```yes``` to initialize
 
 ```source ~/.bashrc```  to activate Anaconda
 
-##3. Create Virtual Environment
+## 3. Create Virtual Environment
 For the CSD project, first clone the repo with 
 ```git clone https://github.com/Aceticia/CSD_graph_detection.git```
 
@@ -29,11 +29,11 @@ Wait until the installation is finished, and
 activate the new environment with
 ```conda activate CSD```
 
-##4. Running the code
+## 4. Running the code
 ```python main.py```
 
 
-##5. Other Tips
+## 5. Other Tips
 * Check GPU usage with ```nvidia-smi```
 * Check CPU usage (and who's running what) with ```htop```
 * Make sure to schedule on [CSD_GPU Google Calendar](https://calendar.google.com/calendar?cid=cHRobHFjY2ZjMTE1N2liM243dXRpZXF1bDBAZ3JvdXAuY2FsZW5kYXIuZ29vZ2xlLmNvbQ)
