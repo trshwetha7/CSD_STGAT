@@ -386,6 +386,6 @@ def run_windowed_model(model, loader, opt, params, visualize=False):
 
     if visualize:
         df = pd.DataFrame(d)
-        df.to_pickle(params['viz_path'])
+        df.to_pickle(params['viz_path']+'/viz.pkl')
 
     return total_F1, torch.true_divide(total_loss, batch_num)
