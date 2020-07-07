@@ -28,32 +28,23 @@ Parameters for the problem.
 parser.add_argument('--seed', type=int, default=555)
 parser.add_argument('--log_path', type=str, default='runs/default')
 parser.add_argument('--no_shuffle_steps', action='store_false')
-parser.add_argument('--dft', action='store_true')
-
 parser.add_argument('--window_len', type=int, default=100)
 parser.add_argument('--folds', type=int, default=4)  # note: folds >= 3
-parser.add_argument('--epochs', type=int, default=100)  # Cap
+parser.add_argument('--epochs', type=int, default=300)  # Cap
 parser.add_argument('--batch_size', type=int, default=128)
 parser.add_argument('--lr', type=float, default=0.00025)
 parser.add_argument('--lr_decay_factor', type=float, default=0.5)
 parser.add_argument('--lr_decay_step_size', type=int, default=35)
 parser.add_argument('--weight_decay', type=float, default=0.0005)
-parser.add_argument('--no_denoise', action='store_false')
 # Skipping every n samples every time step
 parser.add_argument('--downsample', type=int, default=0)
-# Tuning parameter for graph denoising
-parser.add_argument('--alpha', type=float, default=1.0)
 # Can be right, left, valid_right, valid_left, valid_mid
 parser.add_argument('--padding', type=str, default='valid_mid')
 parser.add_argument('--label_smoothing', type=float, default=0.1)
 parser.add_argument('--dataset_size', type=int, default=3)
 parser.add_argument('--no_weight_balancing', action='store_false')
 parser.add_argument('--no_v_shuffle', action='store_true')
-# Remember to restore shuffle before whenever you need graph structure
 parser.add_argument('--classes', type=int, default=2)  # 2,3,4
-
-parser.add_argument('--transform', type=str, default='standard,normal')
-parser.add_argument('--append_diff_feat', action='store_true')
 parser.add_argument('--save_model', type=str, default='trained_model/model.pt')
 parser.add_argument('--net', type=str, default='RES')
 
@@ -65,18 +56,24 @@ parser.add_argument('--resnet_filter_len', type=int, default=3)  # has to be odd
 parser.add_argument('--resnet_inplanes', type=int, default=16)
 
 # InceptionTime hyperparameters
-parser.add_argument('--inception_kernel_size', type=str, default='5,9,13')   # Comma delimited list, length=3
+parser.add_argument('--inception_kernel_size', type=str, default='3,7,11')   # Comma delimited list, length=3
+parser.add_argument('--residual', action='store_true')
+
+# LSTM hyperparameters
+parser.add_argument('--lstm_bidirectional', action='store_true')
 
 # Shared hyperparameters
 parser.add_argument('--layers', type=int, default=4)
 parser.add_argument('--hiddens', type=int, default=512)
-parser.add_argument('--heads', type=int, default=4)
-parser.add_argument('--negative_slope', type=float, default=0.01)
 parser.add_argument('--dropout', type=float, default=0.5)
-parser.add_argument('--kernel_num_1', type=int, default=100)
-parser.add_argument('--kernel_num_2', type=int, default=160)
-parser.add_argument('--residual', action='store_true')
-parser.add_argument('--lstm_bidirectional', action='store_true')
+
+# Pre-processing options
+parser.add_argument('--dft', action='store_true')
+parser.add_argument('--no_denoise', action='store_false')
+# Tuning parameter for graph denoising
+parser.add_argument('--alpha', type=float, default=1.0)
+parser.add_argument('--transform', type=str, default='standard,normal')
+parser.add_argument('--append_diff_feat', action='store_true')
 
 # Neighborhood sampling hyperparameters
 parser.add_argument('--use_neighb_sampling', action='store_true')

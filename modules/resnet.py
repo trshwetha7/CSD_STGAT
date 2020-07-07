@@ -88,7 +88,7 @@ class Bottleneck(nn.Module):
 
 class ResNet(nn.Module):
 
-    def __init__(self, block, layers, num_classes,in_feat,dropout, kernel_size, inplanes):
+    def __init__(self, block, layers, num_classes, in_feat, dropout, kernel_size, inplanes):
         super(ResNet, self).__init__()
 
         self.inplanes = inplanes
@@ -101,12 +101,14 @@ class ResNet(nn.Module):
         self.maxpool = nn.MaxPool1d(kernel_size=3, stride=2, padding=1)
 
         self.layers_lst = nn.ModuleList()
-
+        
         for i in range(len(layers)):
             self.layers_lst.append(self._make_layer(block,(i+1) * self.inplanes, layers[i], kernel_size))    
 
         self.avgpool = nn.AvgPool1d(7, stride=1)
-        self.fc = nn.Linear( 264*inplanes, num_classes) 
+        if len(layers) == 3:
+            mult = 264
+        self.fc = nn.Linear(mult * inplanes, num_classes)
 
         for m in self.modules():
             if isinstance(m, nn.Conv1d):
