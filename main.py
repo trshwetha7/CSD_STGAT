@@ -10,12 +10,12 @@ import argparse
 
 from train_eval import cross_validation_with_val_set, paddings
 from get_dataset import DatasetCSD
-from modules.resnet import make_resnet
-from modules.linear import MLP_class
-from modules.lstm import LSTM_class
-from modules.inception import Inception_class
+from modules.nets.resnet import make_resnet
+from modules.nets.inear import MLP_class
+from modules.nets.lstm import LSTM_class
+from modules.nets.inception import Inception_class
 
-from render_CSD import VisualizerCSD
+from modules.render_CSD import VisualizerCSD
 import os
 os.nice(20)
 

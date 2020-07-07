@@ -10,10 +10,10 @@ from tensorboardX import SummaryWriter
 import os
 import shutil
 
-from modules.info_flow import info_flow, M0_simplex, M1_simplex
+from modules.nets.info_flow import info_flow, M0_simplex, M1_simplex
 from get_dataset import DatasetCSD
 
-from render_CSD import CSD_visualizer
+from modules.render_CSD import CSD_visualizer
 
 parser = argparse.ArgumentParser()
 os.nice(20)

@@ -16,7 +16,7 @@ import sklearn
 from dtw import dtw
 from numpy.linalg import norm
 from modules.utils import stack_batch_graph
-from neighborhood_sampling import GraphSampler
+from modules.neighborhood_sampling import GraphSampler
 from modules.utils import print_progress_bar
 
 N = 340  # number of sensors
