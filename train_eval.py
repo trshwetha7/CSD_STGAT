@@ -10,10 +10,10 @@ import torch.nn.functional as F
 import time
 from torch.optim import Adam
 from sklearn.model_selection import KFold
-from sklearn.metrics import f1_score
+from sklearn.metrics import cohen_kappa_score
 from torch.utils.data import DataLoader
 from tensorboardX import SummaryWriter
-from get_dataset import print_progress_bar
+from modules.utils import print_progress_bar
 import enum
 import random
 import os
@@ -76,17 +76,27 @@ def cross_validation_with_val_set(model, params):
 
     writer = SummaryWriter(path)  # Writer for logging tensorboard
 
+    if params['use_neighb_sampling']:
+        graph_sampler = dataset.fit_neighb_sample(params)
+
     for fold, (train_idx, test_idx,
                val_idx) in enumerate(zip(*k_fold(dataset, params['folds']))):
-
-        print_progress_bar(0, params['epochs'] * 3,
-                           prefix='Fold ' + str(fold) + ':\t\t',
-                           suffix='Init', length=50)
+        params['fold'] = fold
 
         train_dataset = dataset.split(train_idx)
         test_dataset = dataset.split(test_idx)
         val_dataset = dataset.split(val_idx)
         train_dataset.transform_dataset(val_dataset, test_dataset)
+
+        # GFT features conversion
+        if params['use_neighb_sampling']:
+            train_dataset.transform_neighb_sample(graph_sampler, params, device)
+            test_dataset.transform_neighb_sample(graph_sampler, params, device)
+            val_dataset.transform_neighb_sample(graph_sampler, params, device)
+        
+        print_progress_bar(0, params['epochs'] * 3,
+                           prefix='\nFold ' + str(fold) + ':\t\t',
+                           suffix='Init', length=50)
 
         model.reset_parameters()
         model = model.to(device).float()
@@ -104,17 +114,18 @@ def cross_validation_with_val_set(model, params):
 
         total_epochs = params['epochs']
         epoch_fin = []
-        patience = 20
+        patience = 100
         epoch_fin.append(-1)
         state_dict_best = None
         best_res = (np.inf, 0)  # Lowest loss, epochs since lowest loss
         for epoch in range(1, params['epochs'] + 1):
-            train_F1, test_F1, val_loss = train_test_eval(model, optimizer, loaders,
-                                                          epoch_index=epoch - 1, params=params, writer=writer)
+
+            train_metric, test_metric, val_loss = train_test_eval(model, optimizer, loaders,
+                                                          epoch_index=epoch-1, params=params, writer=writer)
 
             val_losses.append(val_loss)
-            train_scores.append(train_F1)
-            test_scores.append(test_F1)
+            train_scores.append(train_metric)
+            test_scores.append(test_metric)
             if val_losses[-1] < best_res[0]:
                 # If perform better than before, log the best loss and keep the state dict.
                 state_dict_best = model.state_dict()
@@ -173,7 +184,7 @@ def cross_validation_with_val_set(model, params):
     test_acc_mean = np.nanmean(test_acc)
     test_acc_std = np.nanstd(test_acc)
     duration_mean = np.nanmean(duration)
-    print('Val Loss: {:.4f}, Test F1 score: {:.3f} ± {:.3f}, Duration: {:.3f}, Finished at epoch {}'.
+    print('Val Loss: {:.4f}, Test metric score: {:.3f} ± {:.3f}, Duration: {:.3f}, Finished at epoch {}'.
           format(loss_mean, test_acc_mean, test_acc_std, duration_mean, np.mean(np.asarray(epoch_fin))))
 
     if visualize:
@@ -206,53 +217,44 @@ def train_test_eval(model, opt, loaders, epoch_index, params, writer):
     """
 
     print_progress_bar(
-        epoch_index * 3,
+        epoch_index * 3 + 1,
         params['epochs'] * 3,
-        prefix='Fold ' + str(params['folds']) + ':\t\t',
+        prefix='Fold ' + str(params['fold']) + ':\t\t',
         suffix='Training epoch {};'.format(epoch_index),
         length=50)
 
     train_acc, train_loss = train(model, loaders['train'], opt, params)
-    train_acc_mean = np.asarray(train_acc).mean()
-
-    print_progress_bar(
-        epoch_index * 3 + 1,
-        params['epochs'] * 3,
-        prefix='Fold ' + str(params['folds']) + ':\t\t',
-        suffix='Testing epoch {}; Train acc: {:.3%}'.format(
-            epoch_index,
-            train_acc_mean),
-        length=50)  # train epoch done
-
-    test_acc, test_loss = eval_model(model, loaders['test'], opt, params)
-    test_acc_mean = np.asarray(test_acc).mean()
 
     print_progress_bar(
         epoch_index * 3 + 2,
         params['epochs'] * 3,
-        prefix='Fold ' + str(params['folds']) + ':\t\t',
-        suffix='Validating epoch {}; Test acc: {:.3%}'.format(epoch_index, test_acc_mean),
+        prefix='Fold ' + str(params['fold']) + ':\t\t',
+        suffix='Testing epoch {}; Train acc: {:.3%}'.format(
+            epoch_index,
+            train_acc),
+        length=50)  # train epoch done
+
+    test_acc, test_loss = eval_model(model, loaders['test'], opt, params)
+
+    print_progress_bar(
+        epoch_index * 3 + 3,
+        params['epochs'] * 3,
+        prefix='Fold ' + str(params['fold']) + ':\t\t',
+        suffix='Validating epoch {}; Test acc: {:.3%}'.format(epoch_index, test_acc),
         length=50)  # test epoch done
 
     val_acc, val_loss = eval_model(model, loaders['val'], opt, params)  # val epoch done
 
     # log progress
-    writer.add_scalar('train/fold_' + str(params['folds']) + '/loss', train_loss, epoch_index)
-    writer.add_scalar('test/fold_' + str(params['folds']) + '/loss', test_loss, epoch_index)
-    writer.add_scalar('validation/fold_' + str(params['folds']) + '/loss', val_loss, epoch_index)
+    writer.add_scalar('train/fold_' + str(params['fold']) + '/loss', train_loss, epoch_index)
+    writer.add_scalar('test/fold_' + str(params['fold']) + '/loss', test_loss, epoch_index)
+    writer.add_scalar('validation/fold_' + str(params['fold']) + '/loss', val_loss, epoch_index)
 
-    for i in range(loaders['train'].dataset.classes):
-        writer.add_scalar('train/fold_' + str(params['folds']) + '/acc/class' + str(i), train_acc[i], epoch_index)
-        writer.add_scalar('test/fold_' + str(params['folds']) + '/acc/class' + str(i), test_acc[i], epoch_index)
-        writer.add_scalar('validation/fold_' + str(params['folds']) + '/acc/class' + str(i), val_acc[i], epoch_index)
+    writer.add_scalar('train/fold_' + str(params['fold']) + '/acc', train_acc, epoch_index)
+    writer.add_scalar('test/fold_' + str(params['fold']) + '/acc', test_acc, epoch_index)
+    writer.add_scalar('validation/fold_' + str(params['fold']) + '/acc', val_acc, epoch_index)
 
-    val_acc_mean = np.asarray(val_acc).mean()
-
-    writer.add_scalar('train/fold_' + str(params['folds']) + '/acc/average', train_acc_mean, epoch_index)
-    writer.add_scalar('test/fold_' + str(params['folds']) + '/acc/average', test_acc_mean, epoch_index)
-    writer.add_scalar('validation/fold_' + str(params['folds']) + '/acc/average', val_acc_mean, epoch_index)
-
-    return train_acc_mean, test_acc_mean, val_loss
+    return train_acc, test_acc, val_loss
 
 
 def eval_model(model, loader, opt, params, visualize=False):
@@ -306,8 +308,8 @@ def run_windowed_model(model, loader, opt, params, visualize=False):
 
     batch_num = 0
     total_loss = 0
-    total_elems = 0
-    total_F1 = [0] * loader.dataset.classes
+    y_hat, y_res = [], []
+
     for data in loader:
         x = data['x']
         x = torch.flatten(x, 0, 1)
@@ -355,6 +357,11 @@ def run_windowed_model(model, loader, opt, params, visualize=False):
                 x_curr = torch.reshape(x_curr,
                                        (x_curr.shape[0], x_curr.shape[1], x_curr.shape[2] * 2))
 
+            if x_curr.shape[3] == 1:
+                x_curr = x_curr.squeeze(3)
+            else:
+                x_curr = torch.flatten(x_curr, start_dim=2)
+            
             out = model(x_curr)
             y_true = y_temp.cpu().numpy()
             y_pred = out.max(1)[1].cpu().numpy()
@@ -373,19 +380,16 @@ def run_windowed_model(model, loader, opt, params, visualize=False):
                 with torch.no_grad():
                     loss += loss_fun(out, y_temp).detach()
 
-            # Find the accuracy of the model
-            F1 = f1_score(y_true, y_pred, average=None)
-            # out will have switched its 1 and 2 axis here
-            for i in range(len(total_F1)):
-                total_F1[i] += F1[i]
-            total_elems += 1
+            # Concatenate the results and real labels
+            y_res.append(out.max(1)[1].cpu().numpy())
+            y_hat.append(y_temp.cpu().numpy())
 
-        total_loss += loss.detach()
-        batch_num += 1
-    total_F1 = [item / total_elems for item in total_F1]
+            total_loss += loss
+            batch_num += 1
 
-    if visualize:
-        df = pd.DataFrame(d)
-        df.to_pickle(params['viz_path']+'/viz.pkl')
+    # Find the accuracy of the model
+    y_res = np.concatenate(y_res, axis=0)
+    y_hat = np.concatenate(y_hat, axis=0)
+    metric = cohen_kappa_score(y_res, y_hat)
 
-    return total_F1, torch.true_divide(total_loss, batch_num)
+    return metric, torch.true_divide(total_loss, batch_num)
