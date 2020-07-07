@@ -1,11 +1,7 @@
-""" training-evaluation pipeline
-author: Chris Liu, Lavender Jiang
-"""
 import torch
 import torch.nn as nn
 from torch import tensor
 import numpy as np
-import pandas as pd
 import torch.nn.functional as F
 import time
 from torch.optim import Adam
@@ -56,24 +52,15 @@ def k_fold(dataset, folds):
     return train_indices, test_indices, val_indices
 
 
-def create_dir(path):
-    if os.path.exists(path):
-        shutil.rmtree(path)  # Delete existing logs in the same directory
-    os.mkdir(path)
-
-
 def cross_validation_with_val_set(model, params):
     dataset = params['dataset']
     val_losses, test_scores, durations, train_scores, epoch_fin = [], [], [], [], []
 
-    path = params['path']  # tensorboard log
-    create_dir(path)
-
-    visualize = params['visualize']
-    if visualize:
-        viz_path = params['viz_path']  # visualization log
-        create_dir(viz_path)
-
+    # keep log
+    path = params['path']
+    if os.path.exists(path):
+        shutil.rmtree(path)  # Delete existing logs in the same directory
+    os.makedirs(path)
     writer = SummaryWriter(path)  # Writer for logging tensorboard
 
     if params['use_neighb_sampling']:
@@ -119,7 +106,6 @@ def cross_validation_with_val_set(model, params):
         state_dict_best = None
         best_res = (np.inf, 0)  # Lowest loss, epochs since lowest loss
         for epoch in range(1, params['epochs'] + 1):
-
             train_metric, test_metric, val_loss = train_test_eval(model, optimizer, loaders,
                                                           epoch_index=epoch-1, params=params, writer=writer)
 
@@ -186,9 +172,6 @@ def cross_validation_with_val_set(model, params):
     duration_mean = np.nanmean(duration)
     print('Val Loss: {:.4f}, Test metric score: {:.3f} ± {:.3f}, Duration: {:.3f}, Finished at epoch {}'.
           format(loss_mean, test_acc_mean, test_acc_std, duration_mean, np.mean(np.asarray(epoch_fin))))
-
-    if visualize:
-        run_windowed_model(model, loaders['test'], optimizer, params, visualize=True)
 
     return loss_mean, test_acc_mean
 
@@ -257,17 +240,17 @@ def train_test_eval(model, opt, loaders, epoch_index, params, writer):
     return train_acc, test_acc, val_loss
 
 
-def eval_model(model, loader, opt, params, visualize=False):
+def eval_model(model, loader, opt, params):
     model.eval()
-    return run_windowed_model(model, loader, opt, params, visualize)
+    return run_windowed_model(model, loader, opt, params)
 
 
-def train(model, loader, opt, params, visualize=False):
+def train(model, loader, opt, params):
     model.train()
-    return run_windowed_model(model, loader, opt, params, visualize)
+    return run_windowed_model(model, loader, opt, params)
 
 
-def run_windowed_model(model, loader, opt, params, visualize=False):
+def run_windowed_model(model, loader, opt, params):
     """ This function does a single run through the loader.
 
     Args:
@@ -302,9 +285,6 @@ def run_windowed_model(model, loader, opt, params, visualize=False):
             res_len = params['sequence_len'] - params['window_len']
     else:
         res_len = params['sequence_len']
-
-    if visualize:
-        d = {}
 
     batch_num = 0
     total_loss = 0
@@ -354,8 +334,6 @@ def run_windowed_model(model, loader, opt, params, visualize=False):
                 else:
                     x_curr = torch.rfft(x_curr, 1, onesided=True)
                 x_curr = x_curr.transpose(1, 2)
-                x_curr = torch.reshape(x_curr,
-                                       (x_curr.shape[0], x_curr.shape[1], x_curr.shape[2] * 2))
 
             if x_curr.shape[3] == 1:
                 x_curr = x_curr.squeeze(3)
@@ -363,12 +341,6 @@ def run_windowed_model(model, loader, opt, params, visualize=False):
                 x_curr = torch.flatten(x_curr, start_dim=2)
             
             out = model(x_curr)
-            y_true = y_temp.cpu().numpy()
-            y_pred = out.max(1)[1].cpu().numpy()
-
-            if visualize:
-                d[str(time_step)+'true'] = y_true
-                d[str(time_step)+'pred'] = y_pred
 
             # Calculate and add loss
             if model.training:
