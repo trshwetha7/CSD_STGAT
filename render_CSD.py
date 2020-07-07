@@ -97,5 +97,6 @@ if __name__ == '__main__':
     A = VisualizerCSD()
     data = np.arange(50) / 50
     data = mlb.repmat(np.expand_dims(data, 0), 340, 1)
+    print(len(data))
     A.render_sensor_data(data)  # single input
     A.render_sensor_data(data, data[:, ::-1])  # two inputs (e.g. prediction VS ground truth)

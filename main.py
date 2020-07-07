@@ -27,6 +27,8 @@ Parameters for the problem.
 """
 parser.add_argument('--seed', type=int, default=555)
 parser.add_argument('--log_path', type=str, default='runs/default')
+parser.add_argument('--visualize', action='store_true')  # true with flag; false without flag
+parser.add_argument('--viz_path', type=str, default='visualizations/default')
 parser.add_argument('--no_shuffle_steps', action='store_false')
 parser.add_argument('--window_len', type=int, default=100)
 parser.add_argument('--folds', type=int, default=4)  # note: folds >= 3
@@ -210,6 +212,8 @@ params = {'dataset': dataset,
           'weight_balancing': weight_balancing,
           'dft': args.dft,
           'label_smoothing': args.label_smoothing,
+          'viz_path': args.viz_path,
+          'visualize': args.visualize,
           'use_neighb_sampling': args.use_neighb_sampling,
           'top_eig': args.top_eig,
           'aggre': args.neighb_aggre,
