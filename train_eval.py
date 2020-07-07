@@ -356,6 +356,10 @@ def run_windowed_model(model, loader, opt, params):
             y_res.append(out.max(1)[1].cpu().numpy())
             y_hat.append(y_temp.cpu().numpy())
 
+            if visualize:
+                d[str(time_step)+'true'] = y_hat[-1]
+                d[str(time_step)+'pred'] = y_res[-1]
+
             total_loss += loss
             batch_num += 1
 

@@ -152,8 +152,8 @@ class ResNet(nn.Module):
 
         x = self.fc(x)
 
-        return F.log_softmax(x,dim=-1)
-    
+        return F.log_softmax(x, dim=-1)
+
     def reset_parameters(self):
         self.conv1.reset_parameters()
         self.bn1.reset_parameters()
@@ -161,3 +161,12 @@ class ResNet(nn.Module):
             for ll in l:
                 ll.reset_parameters()
         self.fc.reset_parameters()
+
+
+def make_resnet(block, layers, num_classes, in_feat, dropout, kernel_size, inplanes):
+    if block == 'basic':
+        B = BasicBlock
+    else:
+        B = Bottleneck
+    return ResNet(B, struc_lst, classes, mult * in_feat,
+                   args.dropout, args.resnet_filter_len, args.resnet_inplanes)

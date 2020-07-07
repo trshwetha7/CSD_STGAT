@@ -10,7 +10,7 @@ import argparse
 
 from train_eval import cross_validation_with_val_set, paddings
 from get_dataset import DatasetCSD
-from modules.resnet import ResNet, BasicBlock, Bottleneck
+from modules.resnet import make_resnet
 from modules.linear import MLP_class
 from modules.lstm import LSTM_class
 from modules.inception import Inception_class
@@ -127,45 +127,9 @@ else:
 dataset = DatasetCSD(episode_lst=episodes,
                      alpha=args.alpha, downsample=args.downsample,
                      invalid_tail=invalid_tail, transform=args.transform)
-
 # If don't want to unload all 150 episodes, specify 'max_episodes = 50' for dataset init call
-in_feat = 1
-classes = 4
-mult = 1
 
-# If complex features are involved, the real and imaginary parts are treated
-# as separate features
-if not args.no_denoise:
-    dataset.denoise()
-if args.append_diff_feat:
-    dataset.append_diff_feat()
-    in_feat = 3
-if not args.no_v_shuffle:
-    dataset.vertical_shuffle()
-if args.use_neighb_sampling:
-    assert args.no_v_shuffle
-
-# dataset.summarize()
-
-if args.classes != 4:
-    classes = args.classes
-    dataset.shrink_class(args.classes)
-if args.dft:
-    mult = 2
-if args.use_neighb_sampling:
-    if not args.no_neighb_GFT:
-        mult = 2
-    if args.top_eig:
-        mult = mult * args.top_eig
-
-if not args.no_weight_balancing:
-    weight_balancing = dataset.weight_balance()
-else:
-    weight_balancing = torch.tensor([1.0] * classes)
-
-DGL_g = dataset.get_dgl_graph()
-g = dataset.get_adj()
-V = VisualizerCSD()
+in_feat, classes, mult, weight_balancing, DGL_g, g, V = dataset.process_arguments(args)
 
 """
 Model definitions
@@ -173,18 +137,17 @@ Model definitions
 if args.net == 'MLP':
     model = MLP_class(mult * in_feat * args.window_len,
                       args.hiddens, args.layers, classes, dropout=0.5)
+
 elif args.net == 'RES':
     assert args.window_len == 200
     assert args.resnet_filter_len % 2 == 1
-    if args.resnet_block == 'basic':
-        B = BasicBlock
-    else:
-        B = Bottleneck
-    model = ResNet(B, struc_lst, classes, mult * in_feat,
+    model = make_resnet(B, struc_lst, classes, mult * in_feat,
                    args.dropout, args.resnet_filter_len, args.resnet_inplanes)
+
 elif args.net == 'LSTM':
     model = LSTM_class(mult * in_feat, args.hiddens, args.layers, args.dropout,
                        args.lstm_bidirectional, classes)
+
 elif args.net == 'Inception':
     assert args.window_len == 160
     assert len(ker_lst) == 3

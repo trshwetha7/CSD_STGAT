@@ -304,6 +304,47 @@ class DatasetCSD(Dataset):
             len: the length of the dataset
         """
         return len(self.file_dict)
+    
+    def process_arguments(self, args):
+        in_feat = 1
+        classes = 4
+        mult = 1
+
+        # If complex features are involved, the real and imaginary parts are treated
+        # as separate features
+        if not args.no_denoise:
+            dataset.denoise()
+        if args.append_diff_feat:
+            dataset.append_diff_feat()
+            in_feat = 3
+        if not args.no_v_shuffle:
+            dataset.vertical_shuffle()
+        if args.use_neighb_sampling:
+            assert args.no_v_shuffle
+
+        # dataset.summarize()
+
+        if args.classes != 4:
+            classes = args.classes
+            dataset.shrink_class(args.classes)
+        if args.dft:
+            mult = 2
+        if args.use_neighb_sampling:
+            if not args.no_neighb_GFT:
+                mult = 2
+            if args.top_eig:
+                mult = mult * args.top_eig
+
+        if not args.no_weight_balancing:
+            weight_balancing = dataset.weight_balance()
+        else:
+            weight_balancing = torch.tensor([1.0] * classes)
+
+        DGL_g = dataset.get_dgl_graph()
+        g = dataset.get_adj()
+        V = VisualizerCSD()
+
+        return in_feat, classes, mult, weight_balancing, DGL_g, g, V
 
     def read(self):
         # TODO: IMPROVE SPEED
