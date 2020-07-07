@@ -364,4 +364,8 @@ def run_windowed_model(model, loader, opt, params):
     y_hat = np.concatenate(y_hat, axis=0)
     metric = cohen_kappa_score(y_res, y_hat)
 
+    if visualize:
+        df = pd.DataFrame(d)
+        df.to_pickle(params['viz_path']+'/viz.pkl')
+
     return metric, torch.true_divide(total_loss, batch_num)
