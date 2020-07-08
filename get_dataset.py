@@ -6,7 +6,7 @@ import numpy as np
 import torch
 from torch.utils.data.dataset import Dataset
 from os import walk
-from denoise import GraphDenoiser
+from modules.denoise import GraphDenoiser
 import os
 import urllib.request
 import tarfile
@@ -18,6 +18,7 @@ from numpy.linalg import norm
 from modules.utils import stack_batch_graph
 from modules.neighborhood_sampling import GraphSampler
 from modules.utils import print_progress_bar
+from modules.render_CSD import VisualizerCSD
 
 N = 340  # number of sensors
 T = 749  # number of time steps
@@ -304,11 +305,13 @@ class DatasetCSD(Dataset):
             len: the length of the dataset
         """
         return len(self.file_dict)
-    
+
     def process_arguments(self, args):
         in_feat = 1
         classes = 4
         mult = 1
+
+        dataset = self
 
         # If complex features are involved, the real and imaginary parts are treated
         # as separate features

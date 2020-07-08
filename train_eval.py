@@ -80,7 +80,7 @@ def cross_validation_with_val_set(model, params):
             train_dataset.transform_neighb_sample(graph_sampler, params, device)
             test_dataset.transform_neighb_sample(graph_sampler, params, device)
             val_dataset.transform_neighb_sample(graph_sampler, params, device)
-        
+
         print_progress_bar(0, params['epochs'] * 3,
                            prefix='\nFold ' + str(fold) + ':\t\t',
                            suffix='Init', length=50)
@@ -339,7 +339,7 @@ def run_windowed_model(model, loader, opt, params):
                 x_curr = x_curr.squeeze(3)
             else:
                 x_curr = torch.flatten(x_curr, start_dim=2)
-            
+
             out = model(x_curr)
 
             # Calculate and add loss
