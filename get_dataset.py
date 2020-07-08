@@ -13,6 +13,7 @@ import tarfile
 import dgl
 import scipy
 import sklearn
+import networkx as nx
 from dtw import dtw
 from numpy.linalg import norm
 from modules.utils import stack_batch_graph
@@ -23,7 +24,7 @@ from modules.render_CSD import VisualizerCSD
 N = 340  # number of sensors
 T = 749  # number of time steps
 num_episodes = 150
-url = 'https://cmu.box.com/shared/static/oex5uhozay7wq9hngt7fy851hmfs9f96.tar'  # dataset url
+url = 'https://cmu.box.com/shared/static/ld6pegdox483zkjkl40eo45hndzw4w2g.tar'  # dataset url
 
 
 def get_data_mtx(dataset):
@@ -68,7 +69,8 @@ class DatasetCSD(Dataset):
             downsample=0,
             transform='',
             max_episodes=-1,
-            invalid_tail=0):
+            invalid_tail=0,
+            g_params={}):
         """ Creates and initializes a dataset
         Args:
             file_dict: Used to create split datasets. Please leave it
@@ -115,8 +117,9 @@ class DatasetCSD(Dataset):
             # First will get a dict of all the files in the specified directory
             for (root, _, filenames) in walk(root_path):
                 for filename in filenames:
-                    if 'adj' in filename:
-                        self.adj = get_adj(os.path.join(root, filename))
+                    if 'dist' in filename:
+                        dist_mtx = get_dist_mtx(os.path.join(root, filename))
+                        self.adj = self.create_adj(dist_mtx, g_params)
                         self.graph_denoiser = GraphDenoiser(self.adj, alpha)
                     elif 'ep' in filename:
                         ep_id = int(filename[2:5])
@@ -149,7 +152,8 @@ class DatasetCSD(Dataset):
                     downsample=downsample,
                     transform=transform,
                     max_episodes=max_episodes,
-                    invalid_tail=invalid_tail)
+                    invalid_tail=invalid_tail,
+                    g_params=g_params)
                 return
 
             self.read()
@@ -164,7 +168,7 @@ class DatasetCSD(Dataset):
         data = get_data_mtx(self)
         new_data = g_s.batch_neighb_feat(data, params['aggre'], device)
         set_data_mtx(self, new_data)
-    
+
     def fit_neighb_sample(self, params):
         g_s = GraphSampler(self, params['top_eig'], params['neighb_size'], params['neighb_GFT'])
         return g_s
@@ -225,12 +229,44 @@ class DatasetCSD(Dataset):
         set_data_mtx(val_set, data_val)
 
     def get_adj(self):
+        return self.adj
+
+    def create_adj(self, dist_mtx, params):
         """ Returns the adjacency matrix
         Returns:
             adj: the adjacency matrix of the dataset.
         """
-        g = self.adj
-        return g
+        if params == {}:  # Default graph option
+            params['type'] = 'thresholded_gaussian'
+            params['threshold'] = 30
+            params['normalize'] = 'norm_lap'
+            params['self_loop'] = False
+
+        if params['type'] == 'thresholded_gaussian':
+            threshold = params['threshold']
+            sigma = np.std(dist_mtx)
+            new = np.exp(-1 * np.square(dist_mtx) / sigma)
+            new[dist_mtx > threshold] = 0
+            # Remove the diagonal 1's
+            new[np.arange(340), np.arange(340)] = 0
+
+        elif params['type'] == 'inverse_exponent':
+            pass
+
+        if params['normalize'] is not None:
+            G = nx.from_numpy_matrix(new)
+            if params['normalize'] == 'lap':
+                new = nx.linalg.laplacianmatrix.laplacian_matrix(G).toarray()
+            elif params['normalize'] == 'norm_lap':
+                new = nx.linalg.laplacianmatrix.normalized_laplacian_matrix(G).toarray()
+            elif params['normalize'] == 'bethe_hessian':
+                r = params['hessian_param']
+                new = nx.linalg.bethehessianmatrix.bethe_hessian_matrix(G, r).toarray()
+
+        if params['self_loop']:
+            new[np.arange(340), np.arange(340)] = 1
+
+        return new
 
     def denoise(self, x=None):
         """ Denoises the dataset's observations
@@ -616,9 +652,9 @@ def get_series(path_series):
     return series
 
 
-def get_adj(path_adj):
-    adj = np.genfromtxt(path_adj, delimiter=',')
-    return adj
+def get_dist_mtx(path_dist):
+    mtx = np.genfromtxt(path_dist, delimiter=',')
+    return mtx
 
 
 def get_datalist(path_series):

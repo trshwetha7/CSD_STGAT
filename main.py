@@ -49,6 +49,13 @@ parser.add_argument('--classes', type=int, default=2)  # 2,3,4
 parser.add_argument('--save_model', type=str, default='trained_model/model.pt')
 parser.add_argument('--net', type=str, default='RES')
 
+# Graph formation parameters
+parser.add_argument('--graph_type', type=str, default='thresholded_gaussian')
+parser.add_argument('--g_threshold', type=float, default=30)
+parser.add_argument('--normalize', type=str, default='norm_lap')
+parser.add_argument('--hessian_param', type=float, default=None)
+parser.add_argument('--self_loop', action='store_true')
+
 # ResNet hyperparameters
 parser.add_argument('--resnet_block', type=str, default='basic')  # Or bottleneck
 parser.add_argument('--resnet_structure', type=str, default='1,1,1')
@@ -123,9 +130,18 @@ if args.dataset_size == -1:
 else:
     episodes = list(range(args.dataset_size))
 
+g_params = {
+    'type': args.graph_type,
+    'normalize': args.normalize,
+    'threshold': args.g_threshold,
+    'self_loop': args.self_loop,
+    'hessian_param': args.hessian_param
+}
+
 dataset = DatasetCSD(episode_lst=episodes,
                      alpha=args.alpha, downsample=args.downsample,
-                     invalid_tail=invalid_tail, transform=args.transform)
+                     invalid_tail=invalid_tail, transform=args.transform,
+                     g_params=g_params)
 # If don't want to unload all 150 episodes, specify 'max_episodes = 50' for dataset init call
 
 in_feat, classes, mult, weight_balancing, DGL_g, g, V = dataset.process_arguments(args)

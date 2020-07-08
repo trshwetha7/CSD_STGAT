@@ -356,7 +356,7 @@ def run_windowed_model(model, loader, opt, params):
             y_res.append(out.max(1)[1].cpu().numpy())
             y_hat.append(y_temp.cpu().numpy())
 
-            if visualize:
+            if params['visualize']:
                 d[str(time_step)+'true'] = y_hat[-1]
                 d[str(time_step)+'pred'] = y_res[-1]
 
@@ -368,7 +368,7 @@ def run_windowed_model(model, loader, opt, params):
     y_hat = np.concatenate(y_hat, axis=0)
     metric = cohen_kappa_score(y_res, y_hat)
 
-    if visualize:
+    if params['visualize']:
         df = pd.DataFrame(d)
         df.to_pickle(params['viz_path']+'/viz.pkl')
 
