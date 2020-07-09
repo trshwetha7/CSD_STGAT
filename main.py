@@ -156,7 +156,7 @@ if args.net == 'MLP':
 elif args.net == 'RES':
     assert args.window_len == 200
     assert args.resnet_filter_len % 2 == 1
-    model = make_resnet(B, struc_lst, classes, mult * in_feat,
+    model = make_resnet(args.resnet_block, struc_lst, classes, mult * in_feat,
                    args.dropout, args.resnet_filter_len, args.resnet_inplanes)
 
 elif args.net == 'LSTM':
@@ -167,6 +167,7 @@ elif args.net == 'Inception':
     assert args.window_len == 160
     assert len(ker_lst) == 3
     model = Inception_class(mult * in_feat, classes, ker_lst)
+
 else:
     raise NotImplementedError('Network not implemented!')
 

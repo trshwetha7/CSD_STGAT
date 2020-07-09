@@ -29,7 +29,6 @@ parser.add_argument('--lr', type=float, default=0.001)
 parser.add_argument('--lr_decay_factor', type=float, default=0.5)
 parser.add_argument('--lr_decay_step_size', type=int, default=35)
 parser.add_argument('--weight_decay', type=float, default=0.0005)
-parser.add_argument('--denoise', type=bool, default=True)
 # Tuning parameter for graph denoising
 parser.add_argument('--alpha', type=float, default=1.0)
 parser.add_argument('--dataset_size', type=int, default=-1)
@@ -39,7 +38,14 @@ parser.add_argument('--transform', type=str, default='standard,normal')
 parser.add_argument('--pred_len', type=int, default=100)
 parser.add_argument('--net', type=str, default='info_flow')
 parser.add_argument('--fit_steps', type=int, default=400)
-parser.add_argument('--conditional', type=bool, default=False)
+parser.add_argument('--conditional', action='store_true')
+
+# Graph formation parameters
+parser.add_argument('--graph_type', type=str, default='thresholded_gaussian')
+parser.add_argument('--g_threshold', type=float, default=30)
+parser.add_argument('--normalize', type=str, default='norm_lap')
+parser.add_argument('--hessian_param', type=float, default=None)
+parser.add_argument('--self_loop', action='store_true')
 args = parser.parse_args()
 
 """
@@ -59,6 +65,14 @@ N = 340
 invalid_tail = 80
 sequence_len = 749 - invalid_tail
 
+g_params = {
+    'type': args.graph_type,
+    'normalize': args.normalize,
+    'threshold': args.g_threshold,
+    'self_loop': args.self_loop,
+    'hessian_param': args.hessian_param
+}
+
 """
 Dataset processing.
 """
@@ -69,7 +83,8 @@ else:
 
 dataset = DatasetCSD(episode_lst=episodes,
                      alpha=args.alpha, invalid_tail=invalid_tail,
-                     transform=args.transform, max_episodes=1)
+                     transform=args.transform, max_episodes=1,
+                     g_params=g_params)
 DGL_g = dataset.get_dgl_graph(args.batch_size)
 g = dataset.get_adj()
 # If don't want to unload all 150 episodes, specify 'max_episodes = 50'

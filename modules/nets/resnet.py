@@ -163,10 +163,10 @@ class ResNet(nn.Module):
         self.fc.reset_parameters()
 
 
-def make_resnet(block, layers, num_classes, in_feat, dropout, kernel_size, inplanes):
+def make_resnet(block, layers, classes, in_feat, dropout, kernel_size, inplanes):
     if block == 'basic':
         B = BasicBlock
     else:
         B = Bottleneck
-    return ResNet(B, struc_lst, classes, mult * in_feat,
-                   args.dropout, args.resnet_filter_len, args.resnet_inplanes)
+    return ResNet(B, layers, classes, in_feat,
+                  dropout, kernel_size, inplanes)
