@@ -8,6 +8,7 @@
 runs/
 preds/
 .idea/*
+visualizations/
 .ipynb_checkpoints/
 **/__pycache__/
 nohup.out

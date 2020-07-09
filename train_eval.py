@@ -14,6 +14,7 @@ import enum
 import random
 import os
 import shutil
+import pandas as pd
 
 
 class paddings(enum.Enum):
@@ -199,6 +200,9 @@ def train_test_eval(model, opt, loaders, epoch_index, params, writer):
         test_acc: Test accuracy
     """
 
+    if params['visualize'] and not os.path.isdir(params['viz_path']):
+        os.makedirs(params['viz_path'])
+
     print_progress_bar(
         epoch_index * 3 + 1,
         params['epochs'] * 3,
@@ -206,7 +210,11 @@ def train_test_eval(model, opt, loaders, epoch_index, params, writer):
         suffix='Training epoch {};'.format(epoch_index),
         length=50)
 
-    train_acc, train_loss = train(model, loaders['train'], opt, params)
+    train_acc, train_loss, d = train(model, loaders['train'], opt, params)
+
+    if params['visualize']:
+        df = pd.DataFrame(d)
+        df.to_pickle(params['viz_path']+'/'+str(epoch_index)+'_train_viz.pkl')
 
     print_progress_bar(
         epoch_index * 3 + 2,
@@ -217,7 +225,11 @@ def train_test_eval(model, opt, loaders, epoch_index, params, writer):
             train_acc),
         length=50)  # train epoch done
 
-    test_acc, test_loss = eval_model(model, loaders['test'], opt, params)
+    test_acc, test_loss, d = eval_model(model, loaders['test'], opt, params)
+
+    if params['visualize']:
+        df = pd.DataFrame(d)
+        df.to_pickle(params['viz_path']+'/'+str(epoch_index)+'_test_viz.pkl')
 
     print_progress_bar(
         epoch_index * 3 + 3,
@@ -226,7 +238,11 @@ def train_test_eval(model, opt, loaders, epoch_index, params, writer):
         suffix='Validating epoch {}; Test acc: {:.3%}'.format(epoch_index, test_acc),
         length=50)  # test epoch done
 
-    val_acc, val_loss = eval_model(model, loaders['val'], opt, params)  # val epoch done
+    val_acc, val_loss, d = eval_model(model, loaders['val'], opt, params)
+
+    if params['visualize']:
+        df = pd.DataFrame(d)
+        df.to_pickle(params['viz_path']+'/'+str(epoch_index)+'_val_viz.pkl')
 
     # log progress
     writer.add_scalar('train/fold_' + str(params['fold']) + '/loss', train_loss, epoch_index)
@@ -318,6 +334,9 @@ def run_windowed_model(model, loader, opt, params):
             erase = params['window_len'] // 2
             y = y[:, erase:-1 * erase]
 
+        if params['visualize']:
+            d = {}
+
         loss = 0
         all_steps = list(range(res_len))
         if params['shuffle_steps']:
@@ -368,8 +387,4 @@ def run_windowed_model(model, loader, opt, params):
     y_hat = np.concatenate(y_hat, axis=0)
     metric = cohen_kappa_score(y_res, y_hat)
 
-    if params['visualize']:
-        df = pd.DataFrame(d)
-        df.to_pickle(params['viz_path']+'/viz.pkl')
-
-    return metric, torch.true_divide(total_loss, batch_num)
+    return metric, torch.true_divide(total_loss, batch_num), d
