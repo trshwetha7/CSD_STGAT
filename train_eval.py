@@ -336,6 +336,8 @@ def run_windowed_model(model, loader, opt, params):
 
         if params['visualize']:
             d = {}
+        else:
+            d = None
 
         loss = 0
         all_steps = list(range(res_len))
