@@ -247,8 +247,13 @@ class DatasetCSD(Dataset):
             sigma = np.std(dist_mtx)
             new = np.exp(-1 * np.square(dist_mtx) / sigma)
             new[dist_mtx > threshold] = 0
+
             # Remove the diagonal 1's
             new[np.arange(340), np.arange(340)] = 0
+
+            # Normalize largest eigenvalue to 1
+            eig, _ = np.linalg.eigh(new)
+            new = new / eig.max()
 
         elif params['type'] == 'inverse_exponent':
             pass
