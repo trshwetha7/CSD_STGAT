@@ -1,0 +1,45 @@
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+from dgl.nn import SAGEConv
+
+
+class GraphSAGE(nn.Module):
+    def __init__(self,
+                 g,
+                 in_feats,
+                 n_hidden,
+                 n_classes,
+                 n_layers,
+                 activation,
+                 dropout,
+                 aggregator_type):
+        super(GraphSAGE, self).__init__()
+        self.layers = nn.ModuleList()
+        self.g = g
+
+        gcn_default_aggre = 'pool'
+
+        # input layer
+        if aggregator_type == 'gcn' and n_hidden != in_feats:
+            self.layers.append(SAGEConv(in_feats, n_hidden, gcn_default_aggre, feat_drop=dropout, activation=activation))
+        else:
+            self.layers.append(SAGEConv(in_feats, n_hidden, aggregator_type, feat_drop=dropout, activation=activation))
+        # hidden layers
+        for i in range(n_layers - 1):
+            self.layers.append(SAGEConv(n_hidden, n_hidden, aggregator_type, feat_drop=dropout, activation=activation))
+        # output layer
+        if aggregator_type == 'gcn' and n_classes != in_feats:
+            self.layers.append(SAGEConv(n_hidden, n_classes, gcn_default_aggre, feat_drop=dropout, activation=None)) # activation None
+        else:
+            self.layers.append(SAGEConv(n_hidden, n_classes, aggregator_type, feat_drop=dropout, activation=None)) # activation None
+
+    def forward(self, features):
+        h = features
+        for layer in self.layers:
+            h = layer(self.g, h)
+        return h
+
+    def reset_parameters(self):
+        for layer in self.layers:
+            layer.reset_parameters()

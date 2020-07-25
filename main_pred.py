@@ -5,15 +5,14 @@ import argparse
 from torch.utils.data import DataLoader
 from torch.optim import Adam
 import torch.nn.functional as F
-from sklearn.metrics import f1_score
+from sklearn.metrics import cohen_kappa_score
 from tensorboardX import SummaryWriter
 import os
 import shutil
 
 from modules.nets.info_flow import info_flow, M0_simplex, M1_simplex
+from modules.nets.graph_network import graphsage_network
 from get_dataset import DatasetCSD
-
-from modules.render_CSD import CSD_visualizer
 
 parser = argparse.ArgumentParser()
 os.nice(20)
@@ -23,27 +22,43 @@ Parameters for the problem.
 """
 parser.add_argument('--seed', type=int, default=555)
 parser.add_argument('--log_path', type=str, default='preds/default')
-parser.add_argument('--epochs', type=int, default=100)  # Cap
+parser.add_argument('--epochs', type=int, default=500)  # Cap
 parser.add_argument('--batch_size', type=int, default=128)
 parser.add_argument('--lr', type=float, default=0.001)
 parser.add_argument('--lr_decay_factor', type=float, default=0.5)
 parser.add_argument('--lr_decay_step_size', type=int, default=35)
 parser.add_argument('--weight_decay', type=float, default=0.0005)
-# Tuning parameter for graph denoising
-parser.add_argument('--alpha', type=float, default=1.0)
-parser.add_argument('--dataset_size', type=int, default=-1)
-# Remember to restore shuffle before whenever you need graph structure
-parser.add_argument('--classes', type=int, default=2)  # 2,3,4
-parser.add_argument('--transform', type=str, default='standard,normal')
-parser.add_argument('--pred_len', type=int, default=100)
+parser.add_argument('--dataset_size', type=int, default=1)
+parser.add_argument('--classes', type=int, default=4)  # 2,3,4
+parser.add_argument('--pred_len', type=int, default=200)
 parser.add_argument('--net', type=str, default='info_flow')
 parser.add_argument('--fit_steps', type=int, default=400)
 parser.add_argument('--conditional', action='store_true')
+parser.add_argument('--weight_balancing', action='store_true')
+
+# Shared hyperparameters
+parser.add_argument('--embedding_size', type=int, default=10)
+parser.add_argument('--hidden_size', type=int, default=512)
+parser.add_argument('--layers', type=int, default=3)
+parser.add_argument('--dropout', type=float, default=0.5)
+parser.add_argument('--step_feat', type=int, default=100)
+parser.add_argument('--activation', type=str, default='relu')
+parser.add_argument('--k', type=int, default=2)
+
+# Hyperparameters for graph sage
+parser.add_argument('--aggregation', type=str, default='mean')
+# One of gcn, mean, pool or lstm.
+
+# Hyperparameters for graph attention network
+parser.add_argument('--heads', type=int, default=6)
+parser.add_argument('--negative_slope', type=float, default=0.005)
+parser.add_argument('--use_residual', action='store_true')
+parser.add_argument('--attn_dropout', type=float, default=0.3)
 
 # Graph formation parameters
 parser.add_argument('--graph_type', type=str, default='thresholded_gaussian')
 parser.add_argument('--g_threshold', type=float, default=30)
-parser.add_argument('--normalize', type=str, default='norm_lap')
+parser.add_argument('--normalize', type=str, default='None')
 parser.add_argument('--hessian_param', type=float, default=None)
 parser.add_argument('--self_loop', action='store_true')
 args = parser.parse_args()
@@ -82,24 +97,18 @@ else:
     episodes = list(range(args.dataset_size))
 
 dataset = DatasetCSD(episode_lst=episodes,
-                     alpha=args.alpha, invalid_tail=invalid_tail,
-                     transform=args.transform, max_episodes=1,
+                     invalid_tail=invalid_tail,
+                     max_episodes=10,
                      g_params=g_params)
-DGL_g = dataset.get_dgl_graph(args.batch_size)
+DGL_g = dataset.get_dgl_graph()
 g = dataset.get_adj()
 # If don't want to unload all 150 episodes, specify 'max_episodes = 50'
 # for dataset init call
 
-classes = 4
-if args.classes != 4:
-    classes = args.classes
-    dataset.shrink_class(args.classes)
-
-# dataset.summarize()
 if args.net == 'info_flow':
     assert classes == 2
 
-    #device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    # device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     device = 'cpu'
     model = info_flow(g, M0_simplex, M1_simplex, N)
     optim = Adam(
@@ -128,29 +137,120 @@ if args.net == 'info_flow':
         model.reset_parameters()
 
         # Fitting
-        loss, F1 = model.fit(y_total[:, 0:sequence_len - args.pred_len],
-                             optim,
-                             device,
-                             args.epochs,
-                             writer,
-                             'episode' + str(episode_id),
-                             args.fit_steps)
-        F1 = np.asarray(F1).mean()
+        loss, metrics = model.fit(y_total[:, 0:sequence_len - args.pred_len],
+                                  optim,
+                                  device,
+                                  args.epochs,
+                                  writer,
+                                  'episode' + str(episode_id),
+                                  args.fit_steps)
+        metrics = np.asarray(metrics).mean()
         print(
-            'Fitting finished; Fitting last epoch loss: {:.5f}; avg F1: {:.3%}.'.format(
+            'Fitting finished; Fitting last epoch loss: {:.5f}; avg metric: {:.3%}.'.format(
                 loss,
-                F1))
+                metric))
 
         # Testing
         y = y_total[:, sequence_len - args.pred_len:]
         labels = model.forward(args.pred_len, device)
         loss = F.nll_loss(torch.log(labels), y)
-        F1 = f1_score(
+        metric = cohen_kappa_score(
             y.flatten().cpu().numpy(),
             torch.argmax(
                 labels,
                 dim=1).flatten().cpu().detach().numpy())
         print(
-            'Testing finished; Test loss: {:.5f}; avg F1: {:.5%}.'.format(
+            'Testing finished; Test loss: {:.5f}; avg metric: {:.5%}.'.format(
                 loss,
-                F1))
+                metric))
+
+
+elif args.net == 'graph_sage':
+    step_feat = args.step_feat
+    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    sensor_locs = np.genfromtxt('./Data/plotting/sensor_locs.csvl', delimiter=',')
+    writer = SummaryWriter(args.log_path)
+
+    net_struct = {'hiddens': args.hidden_size,
+                  'embed_size': args.embedding_size,
+                  'layers': args.layers,
+                  'heads': args.heads,
+                  'residual': args.use_residual,
+                  'attn_dropout': args.attn_dropout,
+                  'negative_slope': args.negative_slope,
+                  'activation': args.activation,
+                  'k': args.k
+                  }
+
+    model = graphsage_network(args.classes,
+                              DGL_g,
+                              args.aggregation,
+                              sensor_locs,
+                              net_struct,
+                              args.step_feat,
+                              args.dropout,
+                              args.conditional)
+
+    optim = Adam(
+        model.parameters(),
+        lr=args.lr,
+        weight_decay=args.weight_decay)
+
+    writer = SummaryWriter(args.log_path)  # Writer for logging tensorboard
+    model.to(device)
+    model.float()
+
+    for ep in range(len(dataset)):
+        print('-------\nEpisode ' + str(ep))
+        y_true = dataset[ep]['y']
+        y_true = y_true.to(device)
+
+        for epoch in range(args.epochs):
+            optim.zero_grad()
+            print('Epoch ', epoch)
+
+            model.train()
+            # Use the first sequence_len - pred_len steps to train
+            y_pred = model(y_true[:, :sequence_len - args.pred_len])
+            # Output shape: [340, T - step_feat, classes]
+
+            y_pred = torch.transpose(y_pred, 1, 2)
+            y_curr = y_true[:, step_feat:sequence_len - args.pred_len]
+
+            loss = F.nll_loss(
+                            y_pred,
+                            y_curr,
+                            )
+            y_pred = torch.argmax(y_pred, dim=1)
+            metric = cohen_kappa_score(
+                                torch.flatten(y_pred).cpu().numpy(),
+                                torch.flatten(y_curr).cpu().numpy()
+                                )
+            print('train loss:', loss.item())
+            print('train metric:', metric)
+            loss.backward()
+            optim.step()
+
+            writer.add_scalar('train_loss', loss, epoch)
+            writer.add_scalar('train_metric', metric, epoch)
+
+            model.test()
+            with torch.no_grad:
+                y_pred = model(y_true[:, sequence_len - args.pred_len:])
+            y_curr = y_true[:, sequence_len - args.pred_len + step_feat:]
+
+            loss = F.nll_loss(
+                            torch.transpose(y_pred, 1, 2),
+                            y_curr
+                            )
+            y_pred = torch.argmax(y_pred, dim=2)
+
+            metric = cohen_kappa_score(
+                                torch.flatten(y_pred).cpu().numpy(),
+                                torch.flatten(y_curr).cpu().numpy()
+                                )
+            print('test loss:', loss.item())
+            print('test metric:', metric)
+
+            writer.add_scalar('test_loss', loss, epoch)
+            writer.add_scalar('test_metric', metric, epoch)

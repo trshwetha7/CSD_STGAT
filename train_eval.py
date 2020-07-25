@@ -87,7 +87,10 @@ def cross_validation_with_val_set(model, params):
                            suffix='Init', length=50)
 
         model.reset_parameters()
+        if params['parallel'] and torch.cuda.device_count() > 1:
+            model = nn.DataParallel(model)
         model = model.to(device).float()
+        
         optimizer = Adam(model.parameters(), lr=params['lr'], weight_decay=params['weight_decay'])
 
         train_loader = DataLoader(train_dataset, batch_size=params['batch_size'], shuffle=True)
