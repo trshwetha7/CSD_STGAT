@@ -1,10 +1,10 @@
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from graphsage import GraphSAGE
-from gat import GAT
-from gcn import GCN
-from tagcn import TAGCN
+from .graphsage import GraphSAGE
+from .gat import GAT
+from .gcn import GCN
+from .tagcn import TAGCN
 
 
 class graph_network(nn.Module):
