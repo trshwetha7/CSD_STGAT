@@ -23,7 +23,7 @@ Go to the directory with
 ```cd CSD_graph_detection```
 
 Recreate the environment with 
-```conda create -f env_gpu.yml```
+```conda env create -f env_gpu.yml```
 
 Wait until the installation is finished, and 
 activate the new environment with
