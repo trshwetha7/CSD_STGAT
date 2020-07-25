@@ -9,9 +9,10 @@ from sklearn.metrics import cohen_kappa_score
 from tensorboardX import SummaryWriter
 import os
 import shutil
+from modules.utils import print_progress_bar
 
 from modules.nets.info_flow import info_flow, M0_simplex, M1_simplex
-from modules.nets.graph_network import graphsage_network
+from modules.nets.graph_network import graph_network
 from get_dataset import DatasetCSD
 
 parser = argparse.ArgumentParser()
@@ -34,7 +35,8 @@ parser.add_argument('--pred_len', type=int, default=200)
 parser.add_argument('--net', type=str, default='info_flow')
 parser.add_argument('--fit_steps', type=int, default=400)
 parser.add_argument('--conditional', action='store_true')
-parser.add_argument('--weight_balancing', action='store_true')
+parser.add_argument('--no_weight_balancing', action='store_true')
+parser.add_argument('--train_for_single_ep', action='store_true')
 
 # Shared hyperparameters
 parser.add_argument('--embedding_size', type=int, default=10)
@@ -43,17 +45,19 @@ parser.add_argument('--layers', type=int, default=3)
 parser.add_argument('--dropout', type=float, default=0.5)
 parser.add_argument('--step_feat', type=int, default=100)
 parser.add_argument('--activation', type=str, default='relu')
-parser.add_argument('--k', type=int, default=2)
 
 # Hyperparameters for graph sage
 parser.add_argument('--aggregation', type=str, default='mean')
 # One of gcn, mean, pool or lstm.
 
-# Hyperparameters for graph attention network
+# Hyperparameters for GAT
 parser.add_argument('--heads', type=int, default=6)
 parser.add_argument('--negative_slope', type=float, default=0.005)
 parser.add_argument('--use_residual', action='store_true')
 parser.add_argument('--attn_dropout', type=float, default=0.3)
+
+# Hyperparameters for TAGCN
+parser.add_argument('--k', type=int, default=2)
 
 # Graph formation parameters
 parser.add_argument('--graph_type', type=str, default='thresholded_gaussian')
@@ -62,6 +66,8 @@ parser.add_argument('--normalize', type=str, default='None')
 parser.add_argument('--hessian_param', type=float, default=None)
 parser.add_argument('--self_loop', action='store_true')
 args = parser.parse_args()
+
+device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
 """
 Reproducibility
@@ -105,10 +111,21 @@ g = dataset.get_adj()
 # If don't want to unload all 150 episodes, specify 'max_episodes = 50'
 # for dataset init call
 
+if os.path.exists(args.log_path):
+    # Delete existing logs in the same directory
+    shutil.rmtree(args.log_path)
+os.makedirs(args.log_path)
+writer = SummaryWriter(args.log_path)  # Writer for logging tensorboard
+
+if not args.no_weight_balancing:
+    weight_balancing = dataset.weight_balance()
+else:
+    weight_balancing = torch.tensor([1.0] * classes)
+weight_balancing = weight_balancing.to(device)
+
 if args.net == 'info_flow':
     assert classes == 2
 
-    # device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     device = 'cpu'
     model = info_flow(g, M0_simplex, M1_simplex, N)
     optim = Adam(
@@ -116,12 +133,6 @@ if args.net == 'info_flow':
         lr=args.lr,
         weight_decay=args.weight_decay)
 
-    if os.path.exists(args.log_path):
-        # Delete existing logs in the same directory
-        shutil.rmtree(args.log_path)
-    os.makedirs(args.log_path)
-    # os.mkdir(args.log_path)
-    writer = SummaryWriter(args.log_path)  # Writer for logging tensorboard
     model.to(device)
     model.float()
 
@@ -153,7 +164,7 @@ if args.net == 'info_flow':
         # Testing
         y = y_total[:, sequence_len - args.pred_len:]
         labels = model.forward(args.pred_len, device)
-        loss = F.nll_loss(torch.log(labels), y)
+        loss = F.nll_loss(torch.log(labels), y, weight=weight_balancing)
         metric = cohen_kappa_score(
             y.flatten().cpu().numpy(),
             torch.argmax(
@@ -165,11 +176,9 @@ if args.net == 'info_flow':
                 metric))
 
 
-elif args.net == 'graph_sage':
+elif args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
     step_feat = args.step_feat
-    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     sensor_locs = np.genfromtxt('./Data/plotting/sensor_locs.csvl', delimiter=',')
-    writer = SummaryWriter(args.log_path)
 
     net_struct = {'hiddens': args.hidden_size,
                   'embed_size': args.embedding_size,
@@ -182,7 +191,7 @@ elif args.net == 'graph_sage':
                   'k': args.k
                   }
 
-    model = graphsage_network(args.classes,
+    model = graph_network(args.classes,
                               DGL_g,
                               args.aggregation,
                               sensor_locs,
@@ -196,61 +205,63 @@ elif args.net == 'graph_sage':
         lr=args.lr,
         weight_decay=args.weight_decay)
 
-    writer = SummaryWriter(args.log_path)  # Writer for logging tensorboard
     model.to(device)
     model.float()
 
-    for ep in range(len(dataset)):
-        print('-------\nEpisode ' + str(ep))
-        y_true = dataset[ep]['y']
-        y_true = y_true.to(device)
+    if args.train_for_single_ep:
+        # If train and test the net only on a single episode
+        for ep in range(len(dataset)):
+            print('-------\nEpisode ' + str(ep))
+            y_true = dataset[ep]['y']
+            y_true = y_true.to(device)
 
-        for epoch in range(args.epochs):
-            optim.zero_grad()
-            print('Epoch ', epoch)
+            for epoch in range(args.epochs):
+                optim.zero_grad()
 
-            model.train()
-            # Use the first sequence_len - pred_len steps to train
-            y_pred = model(y_true[:, :sequence_len - args.pred_len])
-            # Output shape: [340, T - step_feat, classes]
+                model.train()
+                # Use the first sequence_len - pred_len steps to train
+                y_pred = model(y_true[:, :sequence_len - args.pred_len])
+                # Output shape: [340, T - step_feat, classes]
 
-            y_pred = torch.transpose(y_pred, 1, 2)
-            y_curr = y_true[:, step_feat:sequence_len - args.pred_len]
+                y_pred = torch.transpose(y_pred, 1, 2)
+                y_curr = y_true[:, step_feat:sequence_len - args.pred_len]
 
-            loss = F.nll_loss(
-                            y_pred,
-                            y_curr,
-                            )
-            y_pred = torch.argmax(y_pred, dim=1)
-            metric = cohen_kappa_score(
-                                torch.flatten(y_pred).cpu().numpy(),
-                                torch.flatten(y_curr).cpu().numpy()
+                loss = F.nll_loss(
+                                y_pred,
+                                y_curr,
+                                weight=weight_balancing
                                 )
-            print('train loss:', loss.item())
-            print('train metric:', metric)
-            loss.backward()
-            optim.step()
+                y_pred = torch.argmax(y_pred, dim=1)
+                metric = cohen_kappa_score(
+                                    torch.flatten(y_pred).cpu().numpy(),
+                                    torch.flatten(y_curr).cpu().numpy()
+                                    )
+                loss.backward()
+                optim.step()
 
-            writer.add_scalar('train_loss', loss, epoch)
-            writer.add_scalar('train_metric', metric, epoch)
+                writer.add_scalar('train/loss_ep'+str(ep), loss, epoch)
+                writer.add_scalar('train/metric_ep'+str(ep), metric, epoch)
 
-            model.test()
-            with torch.no_grad:
-                y_pred = model(y_true[:, sequence_len - args.pred_len:])
-            y_curr = y_true[:, sequence_len - args.pred_len + step_feat:]
+                model.eval()
+                with torch.no_grad():
+                    y_pred = model(y_true[:, sequence_len - args.pred_len:])
+                y_curr = y_true[:, sequence_len - args.pred_len + step_feat:]
 
-            loss = F.nll_loss(
-                            torch.transpose(y_pred, 1, 2),
-                            y_curr
-                            )
-            y_pred = torch.argmax(y_pred, dim=2)
-
-            metric = cohen_kappa_score(
-                                torch.flatten(y_pred).cpu().numpy(),
-                                torch.flatten(y_curr).cpu().numpy()
+                loss = F.nll_loss(
+                                torch.transpose(y_pred, 1, 2),
+                                y_curr,
+                                weight=weight_balancing
                                 )
-            print('test loss:', loss.item())
-            print('test metric:', metric)
+                y_pred = torch.argmax(y_pred, dim=2)
 
-            writer.add_scalar('test_loss', loss, epoch)
-            writer.add_scalar('test_metric', metric, epoch)
+                metric = cohen_kappa_score(
+                                    torch.flatten(y_pred).cpu().numpy(),
+                                    torch.flatten(y_curr).cpu().numpy()
+                                    )
+
+                writer.add_scalar('test/loss_ep'+str(ep), loss, epoch)
+                writer.add_scalar('test/metric_ep'+str(ep), metric, epoch)
+
+    else:
+        # If train and test the net on all available episodes
+        raise NotImplementedError
