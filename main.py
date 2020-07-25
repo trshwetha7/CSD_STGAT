@@ -48,6 +48,7 @@ parser.add_argument('--no_v_shuffle', action='store_true')
 parser.add_argument('--classes', type=int, default=2)  # 2,3,4
 parser.add_argument('--save_model', type=str, default='trained_model/model.pt')
 parser.add_argument('--net', type=str, default='RES')
+parser.add_argument('--parallel', action='store_true')
 
 # Graph formation parameters
 parser.add_argument('--graph_type', type=str, default='thresholded_gaussian')
@@ -197,7 +198,8 @@ params = {'dataset': dataset,
           'top_eig': args.top_eig,
           'aggre': args.neighb_aggre,
           'neighb_size': args.neighb_size,
-          'neighb_GFT': not args.no_neighb_GFT}
+          'neighb_GFT': not args.no_neighb_GFT,
+          'parallel': args.parallel}
 
 cross_validation_with_val_set(model, params)
 
