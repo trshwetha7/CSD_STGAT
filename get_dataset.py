@@ -14,7 +14,6 @@ import dgl
 import scipy
 import sklearn
 import networkx as nx
-from dtw import dtw
 from numpy.linalg import norm
 from modules.neighborhood_sampling import GraphSampler
 from modules.utils import print_progress_bar, stack_batch_graph, generate_CSD_dataset
@@ -22,41 +21,6 @@ from modules.render_CSD import VisualizerCSD
 
 num_episodes = 50
 url = 'https://cmu.box.com/shared/static/ld6pegdox483zkjkl40eo45hndzw4w2g.tar'  # dataset url
-
-
-def get_data_mtx(dataset):
-    data = []
-    for (_, v) in dataset.file_dict.items():
-        data.append(v[0])
-    data = torch.cat(data, dim=0).numpy()
-    return data
-
-
-def get_label_mtx(dataset):
-    label = []
-    for (_, v) in dataset.file_dict.items():
-        label.append(v[1])
-    label = torch.cat(label, dim=0).numpy()
-    return label
-
-
-def set_label_mtx(dataset, label):
-    N = dataset.electrode_num
-    for i in range(len(dataset.episode_lst)):
-        dataset.file_dict[dataset.episode_lst[i]] = (
-            dataset.file_dict[dataset.episode_lst[i]][0], torch.from_numpy(label[i * N:(i + 1) * N, :]))
-
-
-def set_data_mtx(dataset, data):
-    N = dataset.electrode_num
-    if len(data.shape) == 3:
-        for i in range(len(dataset.episode_lst)):
-            dataset.file_dict[dataset.episode_lst[i]] = (torch.from_numpy(
-                data[i * N:(i + 1) * N, :, :]).float(), dataset.file_dict[dataset.episode_lst[i]][1])
-    else:
-        for i in range(len(dataset.episode_lst)):
-            dataset.file_dict[dataset.episode_lst[i]] = (torch.from_numpy(
-                data[i * N:(i + 1) * N, :, :, :]).float(), dataset.file_dict[dataset.episode_lst[i]][1])
 
 
 class DatasetCSD(Dataset):
@@ -71,20 +35,7 @@ class DatasetCSD(Dataset):
             invalid_tail=0,
             g_params={}):
         """ Creates and initializes a dataset
-        Args:
-            file_dict: Used to create split datasets. Please leave it
-            blank if you are creating a new file_dict.
-
-            episode_lst: A list to specify which episode to include in dataset.
-            If left blank, all episodes will be included.
-
-            alpha: The tuning parameter for denoising.
-
-            transform: The transform for dataset. Will be fitted on the training set
-            and transforms the val and test using the statistics of training set.
-
-            max_episodes: The maximum number of graphs unloaded from raw .txt file. Use
-            a small number if you have limited disk space.
+        
         """
         super(DatasetCSD, self).__init__()
         assert file_dict is None or (
@@ -182,13 +133,44 @@ class DatasetCSD(Dataset):
         else:
             self.episode_lst = list(file_dict.keys())
             self.file_dict = file_dict
+    
+    def get_feature_mtx(self):
+        data = []
+        for (_, v) in self.file_dict.items():
+            data.append(v[0])
+        data = torch.cat(data, dim=0).numpy()
+        return data
+
+    def get_label_mtx(self):
+        label = []
+        for (_, v) in self.file_dict.items():
+            label.append(v[1])
+        label = torch.cat(label, dim=0).numpy()
+        return label
+
+    def set_label_mtx(self, label):
+        N = self.electrode_num
+        for i in range(len(self.episode_lst)):
+            self.file_dict[self.episode_lst[i]] = (
+                self.file_dict[self.episode_lst[i]][0], torch.from_numpy(label[i * N:(i + 1) * N, :]))
+
+    def set_feature_mtx(self, feature):
+        N = self.electrode_num
+        if len(feature.shape) == 3:
+            for i in range(len(self.episode_lst)):
+                self.file_dict[self.episode_lst[i]] = (torch.from_numpy(
+                    feature[i * N:(i + 1) * N, :, :]).float(), self.file_dict[self.episode_lst[i]][1])
+        else:
+            for i in range(len(self.episode_lst)):
+                self.file_dict[self.episode_lst[i]] = (torch.from_numpy(
+                    feature[i * N:(i + 1) * N, :, :, :]).float(), self.file_dict[self.episode_lst[i]][1])
 
     def transform_neighb_sample(self,  g_s, params, device):
         """
         """
-        data = get_data_mtx(self)
+        data = self.get_feature_mtx()
         new_data = g_s.batch_neighb_feat(data, params['aggre'], device)
-        set_data_mtx(self, new_data)
+        self.set_feature_mtx(new_data)
 
     def fit_neighb_sample(self, params):
         g_s = GraphSampler(self, params['top_eig'], params['neighb_size'], params['neighb_GFT'])
@@ -199,9 +181,9 @@ class DatasetCSD(Dataset):
             statistics of training set
         """
         # First construct the data matrix
-        data_train = get_data_mtx(self)
-        data_val = get_data_mtx(val_set)
-        data_test = get_data_mtx(test_set)
+        data_train = self.get_feature_mtx()
+        data_val = val_set.get_feature_mtx()
+        data_test = test_set.get_feature_mtx()
 
         dim_3 = data_train.shape[2]
         dim_4 = data_train.shape[3]
@@ -245,9 +227,9 @@ class DatasetCSD(Dataset):
                     data_val[:, :, dim, dim_imagine] = tr.transform(
                         data_val[:, :, dim, dim_imagine].reshape(-1, 1)).reshape(data_val.shape[0], data_val.shape[1])
 
-        set_data_mtx(self, data_train)
-        set_data_mtx(test_set, data_test)
-        set_data_mtx(val_set, data_val)
+        self.set_feature_mtx(data_train)
+        test_set.set_feature_mtx(data_test)
+        val_set.set_feature_mtx(data_val)
 
     def get_adj(self):
         return self.adj
@@ -459,8 +441,8 @@ class DatasetCSD(Dataset):
            Used for approaches that do not use graph for shuffling samples
         """
         # Collect all the data in a tensor and shuffle all rows
-        total_x = get_data_mtx(self)
-        total_y = get_label_mtx(self)
+        total_x = self.get_feature_mtx()
+        total_y = self.get_label_mtx()
 
         perm = torch.randperm(total_x.shape[0])
         self.perm = perm
@@ -468,13 +450,13 @@ class DatasetCSD(Dataset):
         total_x = total_x[perm, :, :]
         total_y = total_y[perm, :]
 
-        set_data_mtx(self, total_x)
+        self.set_feature_mtx(total_x)
         set_label_mtx(self, total_y)
 
     def restore_v_shuffle(self):
         # Collect all the data in a tensor and reverse shuffle all rows
-        total_x = get_data_mtx(self)
-        total_y = get_label_mtx(self)
+        total_x = self.get_feature_mtx()
+        total_y = self.get_label_mtx()
 
         perm = self.perm
         new_x = torch.zeros(total_x.shape)
@@ -483,8 +465,8 @@ class DatasetCSD(Dataset):
             new_x[i, :, :] = total_x[perm[i], :, :, :]
             new_y[i, :] = total_y[perm[i], :]
 
-        set_data_mtx(self, new_x)
-        set_label_mtx(self, new_y)
+        self.set_feature_mtx(new_x)
+        self.set_label_mtx(new_y)
 
     def __getitem__(self, idx):
         ep_id = self.episode_lst[idx]
