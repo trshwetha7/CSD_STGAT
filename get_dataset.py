@@ -66,7 +66,6 @@ class DatasetCSD(Dataset):
             episode_lst=[],
             file_dict=None,
             alpha=10,
-            downsample=0,
             transform='',
             max_episodes=-1,
             invalid_tail=0,
@@ -80,9 +79,6 @@ class DatasetCSD(Dataset):
             If left blank, all episodes will be included.
 
             alpha: The tuning parameter for denoising.
-
-            downsample: The downsampling constant. If not zero, will
-            downsample with this rate for input during train & eval
 
             transform: The transform for dataset. Will be fitted on the training set
             and transforms the val and test using the statistics of training set.
@@ -104,7 +100,6 @@ class DatasetCSD(Dataset):
         self.perm = None
         self.root_path = root_path
         self.episode_lst = episode_lst
-        self.downsample = downsample
         self.classes = 4
         self.invalid_tail = invalid_tail
         if file_dict is None:
@@ -149,7 +144,6 @@ class DatasetCSD(Dataset):
                     episode_lst=episode_lst,
                     file_dict=None,
                     alpha=alpha,
-                    downsample=downsample,
                     transform=transform,
                     max_episodes=max_episodes,
                     invalid_tail=invalid_tail,
@@ -332,8 +326,7 @@ class DatasetCSD(Dataset):
         new = DatasetCSD(
             new_episode_lst,
             file_dict=new_file_dict,
-            transform=self.transform,
-            downsample=self.downsample)
+            transform=self.transform)
         new.adj = self.adj
         new.classes = self.classes
         if hasattr(self, 'graph_denoiser'):

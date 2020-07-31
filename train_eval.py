@@ -184,23 +184,14 @@ def train_test_eval(model, opt, loaders, epoch_index, params, writer):
     """ This function implements the training, testing, and eval of a model.
     Args:
         model: The model to be trained/tested/val-ed. (nn.Module)
-        train_loader: The dataloader of training set. (DataLoader)
-        test_loader: The dataloader of testing set. (DataLoader)
-        val_loader: The dataloader for valiadation set. (DataLoader)
         optimizer: The optimizer for the model. (torch.optim)
-        node_num_per_graph: The number of nodes in a graph. (integer)
-        sequence_len: The length of a graph. (integer)
-        window_len: The length of the sliding window. (integer)
-        padding: The type of padding to use. For more details, look up run_windowed_model. (enum)
-        pred: Wether using prediction task or not. (bool)
-        pred_len: Length of prediction. (integer)
+
         writer: The tensorboardX summary writer.
-        smoothing: Label smoothing parameter
 
     Returns:
-        train_loss: Train loss.
+        train_acc: Train accuracy.
+        test_acc: Test accuracy.
         val_loss: Validation loss.
-        test_acc: Test accuracy
     """
 
     if params['visualize'] and not os.path.isdir(params['viz_path']):
