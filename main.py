@@ -4,12 +4,9 @@ author: Chris Liu, Lavender Jiang
 """
 
 import torch
-import numpy as np
-import random
 from modules.parse_args import parse
 
-from train_eval import cross_validation_with_val_set, paddings
-from get_dataset import DatasetCSD
+from train_eval import cross_validation_with_val_set
 from modules.nets.resnet import make_resnet
 from modules.nets.linear import MLP_class
 from modules.nets.lstm import LSTM_class

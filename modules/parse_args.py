@@ -39,6 +39,7 @@ def parse():
     parser.add_argument('--EEG_elec', type=int, default=340)
     parser.add_argument('--delta_T', type=float, default=2.0)
     parser.add_argument('--W', type=float, default=20.0)
+    parser.add_argument('--eps', type=int, default=50)
 
     # Graph formation parameters
     parser.add_argument('--graph_type', type=str, default='thresholded_gaussian')
