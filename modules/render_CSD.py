@@ -8,10 +8,6 @@ import matplotlib.pyplot as plt
 import mpl_toolkits.mplot3d.axes3d as p3
 from matplotlib.animation import FuncAnimation
 
-N_EEG = 340  # number of EEG sensors
-N_Scalp = 33254  # number of nodes in scalp model
-
-
 class VisualizerCSD(object):
     def __init__(self, path='./Data/plotting/'):
         x_pial, y_pial, z_pial, sulci, faces, sensors = read_files(path)
@@ -33,7 +29,6 @@ class VisualizerCSD(object):
         """
         if y is not None:
             assert x.shape[1] == y.shape[1]
-        assert x.shape[0] == N_EEG
 
         if y is not None:
             fig = plt.figure()

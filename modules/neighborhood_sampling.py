@@ -32,7 +32,7 @@ class GraphSampler(object):
         self.graphs = []
         self.adj = dataset.get_adj()
         self.adj_dgl = dataset.get_dgl_graph()
-        self.nodes = 340
+        self.nodes = dataset.electrode_num
 
         self.sample_graph()
         if use_gft:
@@ -91,7 +91,7 @@ class GraphSampler(object):
             Args:
                 id: The feature of which node to be retrieved.
                 x: The data for the episode, used to calculate the
-                    neighborhood feature. Shape: [u * 340, T, Feats, 1], where
+                    neighborhood feature. Shape: [u * electrode_num, T, Feats, 1], where
                      u is arbitrary integer
                 aggre: The method to aggregate. One of 'top_eig',
                      'mean', 'stepwise_min', 'stepwise_max', 'sum_max', 'sum_min'.

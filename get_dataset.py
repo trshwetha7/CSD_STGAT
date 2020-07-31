@@ -16,14 +16,11 @@ import sklearn
 import networkx as nx
 from dtw import dtw
 from numpy.linalg import norm
-from modules.utils import stack_batch_graph
 from modules.neighborhood_sampling import GraphSampler
-from modules.utils import print_progress_bar
+from modules.utils import print_progress_bar, stack_batch_graph, generate_CSD_dataset
 from modules.render_CSD import VisualizerCSD
 
-N = 340  # number of sensors
-T = 749  # number of time steps
-num_episodes = 150
+num_episodes = 50
 url = 'https://cmu.box.com/shared/static/ld6pegdox483zkjkl40eo45hndzw4w2g.tar'  # dataset url
 
 
@@ -44,12 +41,14 @@ def get_label_mtx(dataset):
 
 
 def set_label_mtx(dataset, label):
+    N = dataset.electrode_num
     for i in range(len(dataset.episode_lst)):
         dataset.file_dict[dataset.episode_lst[i]] = (
             dataset.file_dict[dataset.episode_lst[i]][0], torch.from_numpy(label[i * N:(i + 1) * N, :]))
 
 
 def set_data_mtx(dataset, data):
+    N = dataset.electrode_num
     if len(data.shape) == 3:
         for i in range(len(dataset.episode_lst)):
             dataset.file_dict[dataset.episode_lst[i]] = (torch.from_numpy(
@@ -64,6 +63,7 @@ class DatasetCSD(Dataset):
     def __init__(
             self,
             episode_lst=[],
+            gen_params={},
             file_dict=None,
             alpha=10,
             transform='',
@@ -102,6 +102,7 @@ class DatasetCSD(Dataset):
         self.episode_lst = episode_lst
         self.classes = 4
         self.invalid_tail = invalid_tail
+        self.electrode_num = gen_params['EEG_elec']
         if file_dict is None:
             if len(episode_lst) == 0:
                 if max_episodes == -1:
@@ -109,37 +110,63 @@ class DatasetCSD(Dataset):
                 else:
                     self.episode_lst = list(range(max_episodes))
             self.file_dict = {}
-            # First will get a dict of all the files in the specified directory
-            for (root, _, filenames) in walk(root_path):
-                for filename in filenames:
-                    if 'dist' in filename:
-                        dist_mtx = get_dist_mtx(os.path.join(root, filename))
-                        self.adj = self.create_adj(dist_mtx, g_params)
-                        self.graph_denoiser = GraphDenoiser(self.adj, alpha)
-                    elif 'ep' in filename:
-                        ep_id = int(filename[2:5])
-                        if ep_id in self.episode_lst:
-                            self.file_dict[ep_id] = os.path.join(
-                                root, filename)
 
-            # If list is empty, will download the files from box and process
-            # again.
+            if gen_params['custom'] is None:
+                # Get the directory name of the specified dataset specs
+                subject = gen_params['subject']
+                EEG_elec = gen_params['EEG_elec']
+                speed = gen_params['speed']
+                width = gen_params['width']
+                dir_name = 'Subject_{}_elec_{}_speed_{:.2f}_width_{:.2f}/'.format(subject, EEG_elec, speed, width)
+            else:
+                dir_name = gen_params['custom']
+
+            if os.path.exists(os.path.join(root_path, dir_name)):
+                # First will get a dict of all the files in the specified directory
+                for (root, _, filenames) in walk(os.path.join(root_path, dir_name)):
+                    for filename in filenames:
+                        if 'dist' in filename:
+                            dist_mtx = get_dist_mtx(os.path.join(root, filename))
+                            self.adj = self.create_adj(dist_mtx, g_params)
+                            self.graph_denoiser = GraphDenoiser(self.adj, alpha)
+                        elif 'ep' in filename:
+                            ep_id = int(filename[2:5])
+                            if ep_id in self.episode_lst:
+                                if 'reading' in filename:
+                                    self.file_dict[str(ep_id)+'x'] = os.path.join(
+                                        root, filename)
+                                elif 'label' in filename:
+                                    self.file_dict[str(ep_id)+'y'] = os.path.join(
+                                        root, filename)
+
+            # If list is empty, will generate new data.
             if len(self.file_dict) == 0:
-                print('Data not found. Downloading...')
-                filename = os.path.join(root_path, 'temp.tar')
-                urllib.request.urlretrieve(url, filename)
-                print('Finished downloading to ' + filename)
-                # Downloaded file will be an archive file. Need to unpack it
-                # first.
-                print('Unpacking archive...')
-                tar_temp = tarfile.open(filename)
-                tar_temp.extractall(root_path)
-                tar_temp.close()
-                print('Finished unpacking.')
-                # After finishing with unpacking, will delete the archive file.
-                os.remove(filename)
+                if gen_params['custom'] is not None:
+                    print('Custom dataset directory is empty!')
+                    exit(1)
 
-                process_csv_to_pt(self.root_path, max_graphs=max_episodes)
+                if not os.path.exists(root_path + '/headmodel_leadfield/'):
+                    # If the required files are not present
+                    print('Leadfield and headmodel data not found. Downloading...')
+                    filename = os.path.join(root_path, 'temp.tar')
+                    urllib.request.urlretrieve(url, filename)
+                    print('Finished downloading to ' + filename)
+
+                    # Downloaded file will be an archive file. Need to unpack it
+                    # first.
+                    print('Unpacking archive...')
+                    tar_temp = tarfile.open(filename)
+                    tar_temp.extractall(root_path)
+                    tar_temp.close()
+                    print('Finished unpacking.')
+
+                    # After finishing with unpacking, will delete the archive file.
+                    os.remove(filename)
+
+                # Generate the dataset
+                generate_CSD_dataset(gen_params)
+
+                # Init call again
                 self.__init__(
                     episode_lst=episode_lst,
                     file_dict=None,
@@ -384,15 +411,15 @@ class DatasetCSD(Dataset):
         return in_feat, classes, mult, weight_balancing, DGL_g, g, V
 
     def read(self):
-        # TODO: IMPROVE SPEED
         print_progress_bar(0,
                            len(self.episode_lst),
                            prefix='\nReading files:\t',
                            suffix='Complete',
                            length=50)
         for ep in self.episode_lst:
-            filename = self.file_dict[ep]
-            tup = torch.load(filename)
+            x_filename = self.file_dict[str(ep)+'x']
+            y_filename = self.file_dict[str(ep)+'y']
+            tup = (np.load(x_filename), np.load(y_filename))
             print_progress_bar(ep + 1,
                                len(self.episode_lst),
                                prefix='Reading files:\t',
@@ -401,9 +428,10 @@ class DatasetCSD(Dataset):
             if self.invalid_tail == 0:
                 self.file_dict[ep] = tup
             else:
-                temp = tup[0][:, :-1 * self.invalid_tail, :].unsqueeze(2)
                 self.file_dict[ep] = (
-                    temp, tup[1][:, :-1 * self.invalid_tail])
+                    tup[0][:, :-1 * self.invalid_tail].unsqueeze(2), 
+                    tup[1][:, :-1 * self.invalid_tail]
+                    )
 
         return self
 
@@ -418,7 +446,7 @@ class DatasetCSD(Dataset):
             for deg in degs:
                 diff_new = np.diff(new_x, deg)
                 diffs.append(np.expand_dims(np.concatenate(
-                    [diff_new, np.zeros((N, deg))], axis=1), 2))
+                    [diff_new, np.zeros((self.electrode_num, deg))], axis=1), 2))
                 # Pad zeros at the end
             new_x = np.expand_dims(new_x, 2)
             new_x = np.concatenate([new_x, *diffs], axis=2)
@@ -551,124 +579,6 @@ class DatasetCSD(Dataset):
         return torch.tensor(l)
 
 
-def create_dtw_dist_mtx(
-        transform='standard,normal',
-        invalid_tail=80,
-        window_len=100):
-    """ This function takes the path of CSD data and creates the
-        DTW matrices between them for each period of CSD.
-        Args:
-        transform: The transformation to apply to the episodes' reading.
-        invalid_tail: The number of trailing elements to remove.
-        window_len: The length of the window.
-    """
-    dataset = DatasetCSD(invalid_tail=invalid_tail, transform=transform)
-
-    for episode_id in range(len(dataset)):
-        episode = dataset[episode_id]
-        x_total = episode['x'].numpy()
-        total_steps, feats = x_total.shape[1] - window_len, x_total.shape[2]
-        # Create a tensor of size 340 x 340 x steps x features for storing
-        # distance
-        ep_res = np.zeros((340, 340, total_steps, feats))
-        for feat in range(feats):
-            for time_step in range(total_steps):
-                for from_node in range(340):
-                    for to_node in range(340):
-                        if from_node >= to_node:
-                            continue
-                        # Since distance is symmetric, only create an upper
-                        # triangular with a diag
-
-                        # Populate the matrix using distance calculated from
-                        # time series
-                        ep_res[from_node, to_node, time_step, feat], _, _, _ = dtw(
-                            x_total[from_node, time_step: (time_step + 1) * window_len, feat, 0],
-                            x_total[to_node, time_step: (time_step + 1) * window_len, feat, 0],
-                            dist=lambda x, y: norm(x - y, ord=1))
-
-                # Convert the upper triangle + diagonal to a symmetric matrix
-                il = np.tril_indices(340)
-                temp = ep_res[:, :, time_step, feat]
-                temp[il] = temp.T[il]
-                ep_res[:, :, time_step, feat] = temp
-        if episode_id < 10:
-            num = '00' + str(episode_id)
-        elif episode_id < 100:
-            num = '0' + str(episode_id)
-        else:
-            num = str(episode_id)
-        filename = dataset.root_path + num + '_' + str(window_len)
-        np.save(ep_res, filename)
-
-
-def process_csv_to_pt(path, max_graphs=-1):
-    """
-    This function takes the time series specified by a csv file,
-    and convert every session of time series into a single .pt file.
-    """
-    path_source = path + 'series.txt'
-    series = get_datalist(path_source)
-    if max_graphs != -1:
-        series = series[:max_graphs]
-    L = len(series)
-    for i in range(L):
-        print_progress_bar(
-            i,
-            L,
-            prefix='Converting to .pt:\t',
-            suffix='Complete',
-            length=50)
-        series_single = series[i]
-        if i <= 9:
-            filename = 'ep00' + str(i) + '.pt'
-        elif i <= 99:
-            filename = 'ep0' + str(i) + '.pt'
-        else:
-            filename = 'ep' + str(i) + '.pt'
-        torch.save(series_single, os.path.join(path, filename))
-
-
-def get_series(path_series):
-    """
-    This function reads csv files and returns a multidimensional
-    numpy array of parsed data.
-    """
-    matrix = np.genfromtxt(path_series, delimiter=',')
-    matrix = torch.from_numpy(matrix)
-    series = torch.zeros([N, T, 2, num_episodes])  # 2 is for x, y
-
-    assert matrix.shape[0] == N * 2
-    assert matrix.shape[1] == T * num_episodes
-
-    for graph_id in range(num_episodes):
-        series[:, :, 0, graph_id] = matrix[:N,
-                                           graph_id * T: (graph_id + 1) * T]
-        series[:, :, 1, graph_id] = matrix[N:2 * N,
-                                           graph_id * T: (graph_id + 1) * T]
-
-    return series
-
-
 def get_dist_mtx(path_dist):
     mtx = np.genfromtxt(path_dist, delimiter=',')
     return mtx
-
-
-def get_datalist(path_series):
-    """ Parses the CSD reecording csv file at path_series.
-    Args:
-        path_series: The path to the file with recording. (string)
-    Returns:
-        data_list: A list of tuples of data. Each tuple contains
-        (x, y). (list)
-    """
-    data_list = []
-
-    series = get_series(path_series)
-
-    origins = range(num_episodes)
-    for origin in origins:
-        data_list.append((series[:, :, 0, origin].unsqueeze(
-            2), series[:, :, 1, origin].long()))
-    return data_list

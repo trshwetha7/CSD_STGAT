@@ -37,9 +37,10 @@ def parse():
     parser.add_argument('--data_gen_seed', type=int, default=555)
     parser.add_argument('--subject', type=int, default=1)
     parser.add_argument('--EEG_elec', type=int, default=340)
-    parser.add_argument('--delta_T', type=float, default=2.0)
-    parser.add_argument('--W', type=float, default=20.0)
+    parser.add_argument('--speed', type=float, default=2.0)
+    parser.add_argument('--width', type=float, default=20.0)
     parser.add_argument('--eps', type=int, default=50)
+    parser.add_argument('--custom_dataset_dir_name', type=str, default=None)
 
     # Graph formation parameters
     parser.add_argument('--graph_type', type=str, default='thresholded_gaussian')
@@ -130,7 +131,18 @@ def parse():
         'hessian_param': args.hessian_param
     }
 
+    dataset_gen_params = {
+        'data_gen_seed': args.data_gen_seed,
+        'subject': args.subject,
+        'EEG_elec': args.EEG_elec,
+        'speed': args.speed,
+        'width': args.width,
+        'eps': args.eps,
+        'custom': args.custom_dataset_dir_name
+    }
+
     dataset = DatasetCSD(episode_lst=episodes,
+                        gen_params=dataset_gen_params,
                         alpha=args.alpha,
                         invalid_tail=invalid_tail,
                         transform=args.transform,

@@ -10,6 +10,7 @@ from tensorboardX import SummaryWriter
 import os
 import shutil
 from modules.utils import print_progress_bar
+from parse_args import parse
 
 from modules.nets.info_flow import info_flow, M0_simplex, M1_simplex
 from modules.nets.graph_network import graph_network
@@ -19,97 +20,18 @@ parser = argparse.ArgumentParser()
 os.nice(20)
 
 """
-Parameters for the problem.
+Parse input and load the dataset
 """
-parser.add_argument('--seed', type=int, default=555)
-parser.add_argument('--log_path', type=str, default='preds/default')
-parser.add_argument('--epochs', type=int, default=500)  # Cap
-parser.add_argument('--batch_size', type=int, default=128)
-parser.add_argument('--lr', type=float, default=0.001)
-parser.add_argument('--lr_decay_factor', type=float, default=0.5)
-parser.add_argument('--lr_decay_step_size', type=int, default=35)
-parser.add_argument('--weight_decay', type=float, default=0.0005)
-parser.add_argument('--dataset_size', type=int, default=1)
-parser.add_argument('--classes', type=int, default=4)  # 2,3,4
-parser.add_argument('--pred_len', type=int, default=200)
-parser.add_argument('--net', type=str, default='info_flow')
-parser.add_argument('--fit_steps', type=int, default=400)
-parser.add_argument('--conditional', action='store_true')
-parser.add_argument('--no_weight_balancing', action='store_true')
-parser.add_argument('--train_for_single_ep', action='store_true')
-
-# Shared hyperparameters
-parser.add_argument('--embedding_size', type=int, default=10)
-parser.add_argument('--hidden_size', type=int, default=512)
-parser.add_argument('--layers', type=int, default=3)
-parser.add_argument('--dropout', type=float, default=0.5)
-parser.add_argument('--step_feat', type=int, default=100)
-parser.add_argument('--activation', type=str, default='relu')
-
-# Hyperparameters for graph sage
-parser.add_argument('--aggregation', type=str, default='mean')
-# One of gcn, mean, pool or lstm.
-
-# Hyperparameters for GAT
-parser.add_argument('--heads', type=int, default=6)
-parser.add_argument('--negative_slope', type=float, default=0.005)
-parser.add_argument('--use_residual', action='store_true')
-parser.add_argument('--attn_dropout', type=float, default=0.3)
-
-# Hyperparameters for TAGCN
-parser.add_argument('--k', type=int, default=2)
-
-# Graph formation parameters
-parser.add_argument('--graph_type', type=str, default='thresholded_gaussian')
-parser.add_argument('--g_threshold', type=float, default=30)
-parser.add_argument('--normalize', type=str, default='None')
-parser.add_argument('--hessian_param', type=float, default=None)
-parser.add_argument('--self_loop', action='store_true')
-args = parser.parse_args()
+dataset, arg_dict = parse()
+args = arg_dict['args']
+classes = arg_dict['classes']
+g = arg_dict['g']
+DGL_g = arg_dict['DGL_g']
+N = arg_dict['node_num_per_graph']
+sequence_len = arg_dict['sequence_len']
+weight_balancing = arg_dict['weight_balancing']
 
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-
-"""
-Reproducibility
-"""
-seed = 0
-torch.manual_seed(seed)
-torch.cuda.manual_seed(seed)
-torch.cuda.manual_seed_all(seed)
-np.random.seed(seed)
-random.seed(seed)
-torch.manual_seed(seed)
-torch.backends.cudnn.benchmark = False
-torch.backends.cudnn.deterministic = True
-
-N = 340
-invalid_tail = 80
-sequence_len = 749 - invalid_tail
-
-g_params = {
-    'type': args.graph_type,
-    'normalize': args.normalize,
-    'threshold': args.g_threshold,
-    'self_loop': args.self_loop,
-    'hessian_param': args.hessian_param
-}
-
-"""
-Dataset processing.
-"""
-if args.dataset_size == -1:
-    episodes = []
-else:
-    episodes = list(range(args.dataset_size))
-
-dataset = DatasetCSD(episode_lst=episodes,
-                     invalid_tail=invalid_tail,
-                     max_episodes=10,
-                     g_params=g_params)
-DGL_g = dataset.get_dgl_graph()
-g = dataset.get_adj()
-# If don't want to unload all 150 episodes, specify 'max_episodes = 50'
-# for dataset init call
 
 if os.path.exists(args.log_path):
     # Delete existing logs in the same directory
@@ -117,66 +39,8 @@ if os.path.exists(args.log_path):
 os.makedirs(args.log_path)
 writer = SummaryWriter(args.log_path)  # Writer for logging tensorboard
 
-if not args.no_weight_balancing:
-    weight_balancing = dataset.weight_balance()
-else:
-    weight_balancing = torch.tensor([1.0] * classes)
-weight_balancing = weight_balancing.to(device)
-
-if args.net == 'info_flow':
-    assert classes == 2
-
-    device = 'cpu'
-    model = info_flow(g, M0_simplex, M1_simplex, N)
-    optim = Adam(
-        model.parameters(),
-        lr=args.lr,
-        weight_decay=args.weight_decay)
-
-    model.to(device)
-    model.float()
-
-    for episode_id in range(len(dataset)):
-        episode = dataset[episode_id]
-        print('-------\nEpisode ' + str(episode_id))
-
-        if not args.conditional:
-            y_total = episode['y']
-        else:
-            raise NotImplementedError('Not implemented!')
-
-        model.reset_parameters()
-
-        # Fitting
-        loss, metrics = model.fit(y_total[:, 0:sequence_len - args.pred_len],
-                                  optim,
-                                  device,
-                                  args.epochs,
-                                  writer,
-                                  'episode' + str(episode_id),
-                                  args.fit_steps)
-        metrics = np.asarray(metrics).mean()
-        print(
-            'Fitting finished; Fitting last epoch loss: {:.5f}; avg metric: {:.3%}.'.format(
-                loss,
-                metric))
-
-        # Testing
-        y = y_total[:, sequence_len - args.pred_len:]
-        labels = model.forward(args.pred_len, device)
-        loss = F.nll_loss(torch.log(labels), y, weight=weight_balancing)
-        metric = cohen_kappa_score(
-            y.flatten().cpu().numpy(),
-            torch.argmax(
-                labels,
-                dim=1).flatten().cpu().detach().numpy())
-        print(
-            'Testing finished; Test loss: {:.5f}; avg metric: {:.5%}.'.format(
-                loss,
-                metric))
-
-
-elif args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
+# Info flow model has been removed, please refer back to previous commits
+if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
     step_feat = args.step_feat
     sensor_locs = np.genfromtxt('./Data/plotting/sensor_locs.csvl', delimiter=',')
 

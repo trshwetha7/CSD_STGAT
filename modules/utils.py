@@ -20,17 +20,23 @@ def stack_batch_graph(x,adj):
     return batched_adj
 
 
-def generate_CSD_dataset(seed, subject, EEG_elec, delta_T, W, eps):
+def generate_CSD_dataset(gen_params):
     from oct2py import octave
-    import pickle
-    octave.addpath('./')
+    octave.addpath('./modules/data_gen.m')
+    seed = gen_params['seed']
+    subject = gen_params['subject']
+    EEG_elec = gen_params['EEG_elec']
+    speed = gen_params['speed']
+    width = gen_params['width']
+    eps = gen_params['eps']
 
-    series, speed_CSD, width_CSD, x, y = octave.data_gen_lite(seed, subject, EEG_elec, delta_T, W, eps)
-    # Output of size [EEG_elec, 749, eps]
+    series_readings, series_labels = octave.data_gen(seed, subject, EEG_elec, speed, width, eps)
+    # series_readings, series_labels of size [EEG_elec, 749, eps]
+    # x, y of size [ep]
     for ep in range(eps):
-        file_name = '../Data/ready_data/Subject_%d_speed_%.2f_width_%.2f_Alphax_%.1f_Alphay_%.1f/ep_%d.pkl'.format(subject, speed_CSD, width_CSD, x[ep], y[ep], ep)
-        with open(file_name, 'wb') as f:
-            pickle.dump(series[:,:,ep], f)
+        file_name = 'Data/ready_data/Subject_{}_elec_{}_speed_{:.2f}_width_{:.2f}/ep_{0:0>3}'.format(subject, EEG_elec, speed, width, ep)
+        np.save(series_readings[:,:,ep], file_name+'_readings')
+        np.save(series_labels[:,:,ep], file_name+'_labels')
 
 
 def print_progress_bar(
