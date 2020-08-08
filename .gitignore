@@ -6,6 +6,7 @@
 **/*.tar
 **/.DS_Store
 runs/
+ready_data/
 preds/
 .idea/*
 visualizations/
