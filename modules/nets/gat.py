@@ -37,13 +37,19 @@ class GAT(nn.Module):
             num_hidden * heads[-2], num_classes, heads[-1],
             feat_drop, attn_drop, negative_slope, residual, None))
 
-    def forward(self, inputs):
+    def forward(self, inputs, keep=-1):
         h = inputs
         for l in range(self.num_layers):
             h = self.gat_layers[l](self.g, h).flatten(1)
+            if l == keep:
+                keep_layer_res = h
         # output projection
         logits = self.gat_layers[-1](self.g, h).mean(1)
-        return logits
+
+        if keep == -1:
+            return logits
+        else: 
+            return logits, keep_layer_res
 
     def reset_parameters(self):
         for layer in self.gat_layers:

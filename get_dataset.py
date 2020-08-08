@@ -16,18 +16,19 @@ import sklearn
 import networkx as nx
 from numpy.linalg import norm
 from modules.neighborhood_sampling import GraphSampler
-from modules.utils import print_progress_bar, stack_batch_graph, generate_CSD_dataset
+from modules.utils import print_progress_bar, stack_batch_graph
 from modules.render_CSD import VisualizerCSD
+from scipy.io import loadmat
 
-num_episodes = 50
-url = 'https://cmu.box.com/shared/static/ld6pegdox483zkjkl40eo45hndzw4w2g.tar'  # dataset url
+num_episodes = 3
+url = 'https://cmu.box.com/shared/static/d9u0qxveximf2k7r1ks6p55h6ho2rl4n.tar'  # dataset url
 
 
 class DatasetCSD(Dataset):
     def __init__(
             self,
             episode_lst=[],
-            gen_params={},
+            dataset_params={},
             file_dict=None,
             alpha=10,
             transform='',
@@ -53,7 +54,10 @@ class DatasetCSD(Dataset):
         self.episode_lst = episode_lst
         self.classes = 4
         self.invalid_tail = invalid_tail
-        self.electrode_num = gen_params['EEG_elec']
+
+        if 'EEG_elec' in dataset_params.keys():
+            self.electrode_num = dataset_params['EEG_elec']
+
         if file_dict is None:
             if len(episode_lst) == 0:
                 if max_episodes == -1:
@@ -62,15 +66,7 @@ class DatasetCSD(Dataset):
                     self.episode_lst = list(range(max_episodes))
             self.file_dict = {}
 
-            if gen_params['custom'] is None:
-                # Get the directory name of the specified dataset specs
-                subject = gen_params['subject']
-                EEG_elec = gen_params['EEG_elec']
-                speed = gen_params['speed']
-                width = gen_params['width']
-                dir_name = 'Subject_{}_elec_{}_speed_{:.2f}_width_{:.2f}/'.format(subject, EEG_elec, speed, width)
-            else:
-                dir_name = gen_params['custom']
+            dir_name = dataset_params['dataset_dir']
 
             if os.path.exists(os.path.join(root_path, dir_name)):
                 # First will get a dict of all the files in the specified directory
@@ -80,8 +76,14 @@ class DatasetCSD(Dataset):
                             dist_mtx = get_dist_mtx(os.path.join(root, filename))
                             self.adj = self.create_adj(dist_mtx, g_params)
                             self.graph_denoiser = GraphDenoiser(self.adj, alpha)
-                        elif 'ep' in filename:
-                            ep_id = int(filename[2:5])
+                        elif 'meta' in filename:
+                            self.file_dict['meta'] = os.path.join(
+                                        root, filename)
+                        else:
+                            try:
+                                ep_id = int(filename.split('_')[0])
+                            except:
+                                raise ValueError('Unrecogonized file '+filename)
                             if ep_id in self.episode_lst:
                                 if 'reading' in filename:
                                     self.file_dict[str(ep_id)+'x'] = os.path.join(
@@ -89,33 +91,26 @@ class DatasetCSD(Dataset):
                                 elif 'label' in filename:
                                     self.file_dict[str(ep_id)+'y'] = os.path.join(
                                         root, filename)
+                        
 
-            # If list is empty, will generate new data.
+            # If list is empty, will download dataset.
             if len(self.file_dict) == 0:
-                if gen_params['custom'] is not None:
-                    print('Custom dataset directory is empty!')
-                    exit(1)
+                # If the required files are not present
+                print('Data not found. Downloading...')
+                filename = os.path.join(root_path, 'temp.tar')
+                urllib.request.urlretrieve(url, filename)
+                print('Finished downloading to ' + filename)
 
-                if not os.path.exists(root_path + '/headmodel_leadfield/'):
-                    # If the required files are not present
-                    print('Leadfield and headmodel data not found. Downloading...')
-                    filename = os.path.join(root_path, 'temp.tar')
-                    urllib.request.urlretrieve(url, filename)
-                    print('Finished downloading to ' + filename)
+                # Downloaded file will be an archive file. Need to unpack it
+                # first.
+                print('Unpacking archive...')
+                tar_temp = tarfile.open(filename)
+                tar_temp.extractall(root_path)
+                tar_temp.close()
+                print('Finished unpacking.')
 
-                    # Downloaded file will be an archive file. Need to unpack it
-                    # first.
-                    print('Unpacking archive...')
-                    tar_temp = tarfile.open(filename)
-                    tar_temp.extractall(root_path)
-                    tar_temp.close()
-                    print('Finished unpacking.')
-
-                    # After finishing with unpacking, will delete the archive file.
-                    os.remove(filename)
-
-                # Generate the dataset
-                generate_CSD_dataset(gen_params)
+                # After finishing with unpacking, will delete the archive file.
+                os.remove(filename)
 
                 # Init call again
                 self.__init__(
@@ -136,34 +131,56 @@ class DatasetCSD(Dataset):
     
     def get_feature_mtx(self):
         data = []
-        for (_, v) in self.file_dict.items():
-            data.append(v[0])
+        for ep in self.episode_lst:
+            data.append(self.file_dict[ep][0])
         data = torch.cat(data, dim=0).numpy()
         return data
 
     def get_label_mtx(self):
         label = []
-        for (_, v) in self.file_dict.items():
-            label.append(v[1])
+        for ep in self.episode_lst:
+            label.append(self.file_dict[ep][1])
         label = torch.cat(label, dim=0).numpy()
         return label
 
     def set_label_mtx(self, label):
         N = self.electrode_num
         for i in range(len(self.episode_lst)):
+            temp = self.file_dict[self.episode_lst[i]]
             self.file_dict[self.episode_lst[i]] = (
-                self.file_dict[self.episode_lst[i]][0], torch.from_numpy(label[i * N:(i + 1) * N, :]))
+                self.file_dict[self.episode_lst[i]][0], torch.from_numpy(label[i * N:(i + 1) * N, :]),
+                temp[2],
+                temp[3],
+                temp[4],
+                temp[5],
+                temp[6],
+                temp[7]
+                )
 
     def set_feature_mtx(self, feature):
         N = self.electrode_num
         if len(feature.shape) == 3:
             for i in range(len(self.episode_lst)):
+                temp = self.file_dict[self.episode_lst[i]]
                 self.file_dict[self.episode_lst[i]] = (torch.from_numpy(
-                    feature[i * N:(i + 1) * N, :, :]).float(), self.file_dict[self.episode_lst[i]][1])
+                    feature[i * N:(i + 1) * N, :, :]).float(), self.file_dict[self.episode_lst[i]][1],
+                    temp[2],
+                    temp[3],
+                    temp[4],
+                    temp[5],
+                    temp[6],
+                    temp[7])
         else:
             for i in range(len(self.episode_lst)):
+                temp = self.file_dict[self.episode_lst[i]]
                 self.file_dict[self.episode_lst[i]] = (torch.from_numpy(
-                    feature[i * N:(i + 1) * N, :, :, :]).float(), self.file_dict[self.episode_lst[i]][1])
+                    feature[i * N:(i + 1) * N, :, :, :]).float(), self.file_dict[self.episode_lst[i]][1],
+                    temp[2],
+                    temp[3],
+                    temp[4],
+                    temp[5],
+                    temp[6],
+                    temp[7])
 
     def transform_neighb_sample(self,  g_s, params, device):
         """
@@ -252,7 +269,7 @@ class DatasetCSD(Dataset):
             new[dist_mtx > threshold] = 0
 
             # Remove the diagonal 1's
-            new[np.arange(340), np.arange(340)] = 0
+            new[np.arange(self.electrode_num), np.arange(self.electrode_num)] = 0
 
             # Normalize largest eigenvalue to 1
             eig, _ = np.linalg.eigh(new)
@@ -272,7 +289,7 @@ class DatasetCSD(Dataset):
                 new = nx.linalg.bethehessianmatrix.bethe_hessian_matrix(G, r).toarray()
 
         if params['self_loop']:
-            new[np.arange(340), np.arange(340)] = 1
+            new[np.arange(self.electrode_num), np.arange(self.electrode_num)] = 1
 
         return new
 
@@ -308,12 +325,11 @@ class DatasetCSD(Dataset):
                 into 1.
         """
         self.classes = classes
-        for (k, v) in self.file_dict.items():
-            temp = v[1]
-            temp[temp == 3] = 1
-            if classes == 2:
-                temp[temp == 2] = 1
-            self.file_dict[k] = (v[0], temp)
+        labels = self.get_label_mtx()
+        labels[labels == 3] = 1
+        if classes == 2:
+            labels[labels == 2] = 1
+        self.set_label_mtx(labels)
 
     def split(self, lst):
         """ Creates a subset of the dataset.
@@ -336,6 +352,7 @@ class DatasetCSD(Dataset):
             new_episode_lst,
             file_dict=new_file_dict,
             transform=self.transform)
+        new.electrode_num = self.electrode_num
         new.adj = self.adj
         new.classes = self.classes
         if hasattr(self, 'graph_denoiser'):
@@ -347,7 +364,7 @@ class DatasetCSD(Dataset):
         Returns:
             len: the length of the dataset
         """
-        return len(self.file_dict)
+        return len(self.episode_lst)
 
     def process_arguments(self, args):
         in_feat = 1
@@ -398,22 +415,26 @@ class DatasetCSD(Dataset):
                            prefix='\nReading files:\t',
                            suffix='Complete',
                            length=50)
+        meta = torch.tensor(loadmat(self.file_dict['meta'])['temp'])
         for ep in self.episode_lst:
-            x_filename = self.file_dict[str(ep)+'x']
-            y_filename = self.file_dict[str(ep)+'y']
-            tup = (np.load(x_filename), np.load(y_filename))
+            x = torch.tensor(loadmat(self.file_dict[str(ep)+'x'])['temp'])
+            y = torch.tensor(loadmat(self.file_dict[str(ep)+'y'])['temp'], dtype=torch.long)
             print_progress_bar(ep + 1,
                                len(self.episode_lst),
                                prefix='Reading files:\t',
                                suffix='Complete',
                                length=50)
-            if self.invalid_tail == 0:
-                self.file_dict[ep] = tup
-            else:
-                self.file_dict[ep] = (
-                    tup[0][:, :-1 * self.invalid_tail].unsqueeze(2), 
-                    tup[1][:, :-1 * self.invalid_tail]
-                    )
+
+            self.file_dict[ep] = (
+                x[:, :-1 * self.invalid_tail].unsqueeze(2).unsqueeze(2), 
+                y[:, :-1 * self.invalid_tail],
+                meta[ep, 0],
+                meta[ep, 1],
+                meta[ep, 2],
+                meta[ep, 3],
+                meta[ep, 4],
+                meta[ep, 5]
+                )
 
         return self
 
@@ -451,7 +472,7 @@ class DatasetCSD(Dataset):
         total_y = total_y[perm, :]
 
         self.set_feature_mtx(total_x)
-        set_label_mtx(self, total_y)
+        self.set_label_mtx(total_y)
 
     def restore_v_shuffle(self):
         # Collect all the data in a tensor and reverse shuffle all rows
@@ -471,7 +492,15 @@ class DatasetCSD(Dataset):
     def __getitem__(self, idx):
         ep_id = self.episode_lst[idx]
         tup = self.file_dict[ep_id]
-        return {'x': tup[0], 'y': tup[1]}
+        return {'x': tup[0],
+                'y': tup[1],
+                'alphax': tup[2],
+                'alphay': tup[3],
+                'speed': tup[4],
+                'width': tup[5],
+                'noise_perc': tup[6],
+                'subject': tup[7]
+                }
 
     def summarize(self):
         """
@@ -562,5 +591,5 @@ class DatasetCSD(Dataset):
 
 
 def get_dist_mtx(path_dist):
-    mtx = np.genfromtxt(path_dist, delimiter=',')
+    mtx = loadmat(path_dist)['dist_mtx']
     return mtx

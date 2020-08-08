@@ -5,6 +5,7 @@ from .graphsage import GraphSAGE
 from .gat import GAT
 from .gcn import GCN
 from .tagcn import TAGCN
+from .linear import MLP
 
 
 class graph_network(nn.Module):
@@ -81,27 +82,67 @@ class graph_network(nn.Module):
 
         device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
+        # If need to jointly estimate the params, need to have outpus for:
+        # 1. The origin x, y, z (3 reals)
+        # 2. The speed (1 real)
+        # 3. The width (1 real)
+        # 4. Disregard the subject ID for now
+        # Can decide which layer's hidden info to use to estimate params. Input size to MLP: num_hidden * num_heads
+        if net_struct['joint_est']:
+            assert net == 'GAT'
+            self.joint_in_layer = net_struct['joint_in_layer']
+            self.joint_est = True
+            if net_struct['joint_est_type'] == 'MLP':
+                self.MLP_est = MLP(net_struct['hiddens'] * net_struct['heads'] * net_struct['EEG_elec'],
+                                512,
+                                3,
+                                5,
+                                0.5)
+            else:
+                # TODO: Think of other ways to reduce the parameter numbers
+                raise NotImplementedError
+        else:
+            self.joint_est = False
+
         self.sensor_locs = torch.tensor(sensor_locs).to(device).float()
         self.conditional = conditional
         self.step_feat = step_feat
 
     def reset_parameters(self):
         self.graph_layers.reset_parameters()
+        self.MLP_est.reset_parameters()
 
     def forward(self, x):
         step_feat = self.step_feat
-        # Input size of [340, T], where T > step_feat
+        # Input size of [elec, T], where T > step_feat
         x = self.in_embedding(x)
-        # x size: [340, T, embedding_size]
+        # x size: [elec, T, embedding_size]
         res = []
+        res_est = []
         for i in range(x.shape[1] - step_feat):
             if not self.conditional:
                 x_temp = torch.flatten(x[:, i:i+step_feat, :], 1, 2)
                 feats = torch.cat([x_temp, self.sensor_locs], dim=1)
             else:
                 raise NotImplementedError
-            new_feat = self.graph_layers(feats).unsqueeze(1)
+
+            if not self.joint_est:
+                new_feat = self.graph_layers(feats).unsqueeze(1)
+            else:
+                new_feat, est_in = self.graph_layers(feats, self.joint_in_layer)
+                new_feat = new_feat.unsqueeze(1)
+
+                # TODO: Fix the size so estimation result stacks with time. The output of est_in will be some [elec x N, head x hiddens] or 
+                # something similar. Need to reshape to a [N, elec x head x hiddens]
+
+                est_out = self.MLP_est(est_in).unsqueeze(1)
+                res_est.append(est_out)
+
             res.append(F.log_softmax(new_feat, dim=-1))
 
-        # Output size of [340 * N, T - step_feat, classes]
-        return torch.cat(res, dim=1)
+        if not self.joint_est:
+            # Output size of [elec * N, T - step_feat, classes]
+            return torch.cat(res, dim=1)
+        else:
+            # Output size of [elec * N, T - step_feat, classes], [5, T-step_feat]
+            return torch.cat(res, dim=1), torch.cat(res_est, dim=1)

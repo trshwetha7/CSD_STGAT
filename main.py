@@ -4,7 +4,7 @@ author: Chris Liu, Lavender Jiang
 """
 
 import torch
-from modules.parse_args import parse
+from modules.parse_args import parse_main
 
 from train_eval import cross_validation_with_val_set
 from modules.nets.resnet import make_resnet
@@ -18,7 +18,7 @@ os.nice(20)
 """
 Parse input and load the dataset
 """
-dataset, arg_dict = parse()
+dataset, arg_dict = parse_main()
 
 """
 Model definitions

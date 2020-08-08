@@ -5,7 +5,7 @@ import random
 from get_dataset import DatasetCSD
 from train_eval import paddings
 
-def parse():
+def parse_main():
     parser = argparse.ArgumentParser()
     """
     Parameters for the problem.
@@ -17,9 +17,9 @@ def parse():
     parser.add_argument('--no_shuffle_steps', action='store_false')
     parser.add_argument('--window_len', type=int, default=100)
     parser.add_argument('--folds', type=int, default=4)  # note: folds >= 3
-    parser.add_argument('--epochs', type=int, default=300)  # Cap
+    parser.add_argument('--epochs', type=int, default=500)  # Cap
     parser.add_argument('--batch_size', type=int, default=128)
-    parser.add_argument('--lr', type=float, default=0.00025)
+    parser.add_argument('--lr', type=float, default=0.0005)
     parser.add_argument('--lr_decay_factor', type=float, default=0.5)
     parser.add_argument('--lr_decay_step_size', type=int, default=35)
     parser.add_argument('--weight_decay', type=float, default=0.0005)
@@ -31,16 +31,18 @@ def parse():
     parser.add_argument('--classes', type=int, default=2)  # 2,3,4
     parser.add_argument('--save_model', type=str, default='trained_model/model.pt')
     parser.add_argument('--net', type=str, default='RES')
-    parser.add_argument('--parallel', action='store_true')
+    parser.add_argument('--parallel', action='store_true')  
+    parser.add_argument('--step_feat', type=int, default=100)
+    parser.add_argument('--conditional', action='store_true')
+    parser.add_argument('--train_for_single_ep', action='store_true')
+    parser.add_argument('--pred_len', type=int, default=300)
+
+    # Parameter estimation part
+    parser.add_argument('--joint_estimate', action='store_true')
 
     # Dataset generation specifics
-    parser.add_argument('--data_gen_seed', type=int, default=555)
-    parser.add_argument('--subject', type=int, default=1)
-    parser.add_argument('--EEG_elec', type=int, default=340)
-    parser.add_argument('--speed', type=float, default=2.0)
-    parser.add_argument('--width', type=float, default=20.0)
-    parser.add_argument('--eps', type=int, default=50)
-    parser.add_argument('--custom_dataset_dir_name', type=str, default=None)
+    parser.add_argument('--dataset_dir_name', type=str, default='Subject_1_elec_256_speed_8.00_width_6.00_noise_perc_0.70')
+    parser.add_argument('--EEG_elec', type=int, default=256)
 
     # Graph formation parameters
     parser.add_argument('--graph_type', type=str, default='thresholded_gaussian')
@@ -67,6 +69,15 @@ def parse():
     parser.add_argument('--layers', type=int, default=4)
     parser.add_argument('--hiddens', type=int, default=512)
     parser.add_argument('--dropout', type=float, default=0.5)
+    parser.add_argument('--heads', type=int, default=6)
+    parser.add_argument('--activation', type=str, default='relu')
+    parser.add_argument('--embedding_size', type=int, default=10)
+    parser.add_argument('--use_embeddings', action='store_true')
+    parser.add_argument('--use_residual', action='store_true')
+    parser.add_argument('--attn_dropout', type=float, default=0.3)
+    parser.add_argument('--negative_slope', type=float, default=0.002)
+    parser.add_argument('--k', type=int, default=3)
+    parser.add_argument('--aggregation', type=str, default='pool')
 
     # Pre-processing options
     parser.add_argument('--dft', action='store_true')
@@ -131,23 +142,18 @@ def parse():
         'hessian_param': args.hessian_param
     }
 
-    dataset_gen_params = {
-        'data_gen_seed': args.data_gen_seed,
-        'subject': args.subject,
-        'EEG_elec': args.EEG_elec,
-        'speed': args.speed,
-        'width': args.width,
-        'eps': args.eps,
-        'custom': args.custom_dataset_dir_name
+    dataset_params = {
+        'dataset_dir':args.dataset_dir_name,
+        'EEG_elec':args.EEG_elec
     }
 
     dataset = DatasetCSD(episode_lst=episodes,
-                        gen_params=dataset_gen_params,
+                        dataset_params=dataset_params,
                         alpha=args.alpha,
                         invalid_tail=invalid_tail,
                         transform=args.transform,
                         g_params=g_params)
-    # If don't want to unload all 150 episodes, specify 'max_episodes = 50' for dataset init call
+    # If don't want to unload all 50 episodes, specify 'max_episodes = 20' for dataset init call, e.g.
 
     in_feat, classes, mult, weight_balancing, DGL_g, g, V = dataset.process_arguments(args)
 

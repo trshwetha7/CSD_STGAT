@@ -1,6 +1,8 @@
 import dgl
 import scipy
 import numpy as np
+from sklearn.model_selection import StratifiedKFold
+import torch
 
 def stack_batch_graph(x,adj):
     if isinstance(adj, np.ndarray):
@@ -11,7 +13,7 @@ def stack_batch_graph(x,adj):
 
     num_graphs = x.shape[0] // N
     graph_lst = [adj] * num_graphs
-    
+
     if isinstance(adj, np.ndarray):
         batched_adj = scipy.linalg.block_diag(*graph_lst)
     else:
@@ -20,23 +22,25 @@ def stack_batch_graph(x,adj):
     return batched_adj
 
 
-def generate_CSD_dataset(gen_params):
-    from oct2py import octave
-    octave.addpath('./modules/data_gen.m')
-    seed = gen_params['seed']
-    subject = gen_params['subject']
-    EEG_elec = gen_params['EEG_elec']
-    speed = gen_params['speed']
-    width = gen_params['width']
-    eps = gen_params['eps']
+def k_fold(dataset, folds):
+    """
+    Taken from pytorch geometric
+    """
+    skf = StratifiedKFold(folds, shuffle=True, random_state=12345)
 
-    series_readings, series_labels = octave.data_gen(seed, subject, EEG_elec, speed, width, eps)
-    # series_readings, series_labels of size [EEG_elec, 749, eps]
-    # x, y of size [ep]
-    for ep in range(eps):
-        file_name = 'Data/ready_data/Subject_{}_elec_{}_speed_{:.2f}_width_{:.2f}/ep_{0:0>3}'.format(subject, EEG_elec, speed, width, ep)
-        np.save(series_readings[:,:,ep], file_name+'_readings')
-        np.save(series_labels[:,:,ep], file_name+'_labels')
+    test_indices, train_indices = [], []
+    for _, idx in skf.split(torch.zeros(len(dataset)), dataset.data.y):
+        test_indices.append(torch.from_numpy(idx).to(torch.long))
+
+    val_indices = [test_indices[i - 1] for i in range(folds)]
+
+    for i in range(folds):
+        train_mask = torch.ones(len(dataset), dtype=torch.bool)
+        train_mask[test_indices[i]] = 0
+        train_mask[val_indices[i]] = 0
+        train_indices.append(train_mask.nonzero().view(-1))
+
+    return train_indices, test_indices, val_indices
 
 
 def print_progress_bar(
@@ -69,3 +73,46 @@ def print_progress_bar(
     # Print New Line on Complete
     if iteration == total:
         print()
+
+def train_model(loader, model, opt, loss_fun, device):
+    batches = 0
+    loss_batch = 0
+
+    model.train()
+    for data in loader:
+        data = data.to(device).float()
+        x = data['x']
+        y_true = data['y']
+
+        opt.zero_grad()
+        y_res = model(x)
+        loss = loss_fun(y_res, y_true)
+        loss.backward()
+        opt.step()
+
+        loss_batch += loss.detach().item()
+        batches += 1
+
+    loss_batch = loss_batch / batches
+    return loss_batch
+
+
+def eval_model(loader, model, loss_fun, device):
+    batches = 0
+    loss_batch = 0
+
+    model.eval()
+    for data in loader:
+        data = data.to(device).float()
+        x = data['x']
+        y_true = data['y']
+
+        with torch.no_grad():
+            y_res = model(x)
+        loss = loss_fun(y_res, y_true)
+
+        loss_batch += loss.item()
+        batches += 1
+
+    loss_batch = loss_batch / batches
+    return loss_batch
