@@ -19,7 +19,7 @@ def parse_main():
     parser.add_argument('--folds', type=int, default=4)  # note: folds >= 3
     parser.add_argument('--epochs', type=int, default=500)  # Cap
     parser.add_argument('--batch_size', type=int, default=128)
-    parser.add_argument('--lr', type=float, default=0.0005)
+    parser.add_argument('--lr', type=float, default=0.00025)
     parser.add_argument('--lr_decay_factor', type=float, default=0.5)
     parser.add_argument('--lr_decay_step_size', type=int, default=35)
     parser.add_argument('--weight_decay', type=float, default=0.0005)

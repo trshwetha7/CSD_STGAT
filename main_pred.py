@@ -136,6 +136,7 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
                 writer.add_scalar('train/false_neg_ep'+str(ep), false_negative/tot, epoch)
                 writer.add_scalar('train/false_pos_ep'+str(ep), false_positive/tot, epoch)
 
+                # Test time
                 model.eval()
                 with torch.no_grad():
                     y_pred = model(y_true[:, sequence_len - args.pred_len:])
@@ -152,9 +153,14 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
                                     torch.flatten(y_pred).cpu().numpy(),
                                     torch.flatten(y_curr).cpu().numpy()
                                     )
+                false_negative = torch.logical_and(y_pred==0, y_curr!=0).float().sum().detach()
+                false_positive = torch.logical_and(y_pred!=0, y_curr==0).float().sum().detach()
+                tot = y_pred.numel()
 
                 writer.add_scalar('test/pred_loss_ep'+str(ep), pred_loss, epoch)
                 writer.add_scalar('test/pred_metric_ep'+str(ep), pred_metric, epoch)
+                writer.add_scalar('test/false_neg_ep'+str(ep), false_negative/tot, epoch)
+                writer.add_scalar('test/false_pos_ep'+str(ep), false_positive/tot, epoch)
 
     else:
         # If train and test the net on all available episodes
