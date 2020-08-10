@@ -5,15 +5,13 @@ import argparse
 from torch.utils.data import DataLoader
 from torch.optim import Adam
 import torch.nn.functional as F
-from sklearn.metrics import cohen_kappa_score
 from tensorboardX import SummaryWriter
 from scipy.io import loadmat
 import os
 import shutil
-from modules.utils import print_progress_bar
+from modules.utils import print_progress_bar, train_model, test_model, k_fold
 from modules.parse_args import parse_main
 
-from modules.nets.info_flow import info_flow, M0_simplex, M1_simplex
 from modules.nets.graph_network import graph_network
 from get_dataset import DatasetCSD
 
@@ -81,8 +79,6 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
         # If train and test the net only on a single episode
         for ep in range(len(dataset)):
             print('-------\nEpisode ' + str(ep))
-            y_true = dataset[ep]['y']
-            y_true = y_true.to(device)
             print_progress_bar(0,
                            args.epochs,
                            prefix='Training:\t',
@@ -90,78 +86,25 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
                            length=50)
 
             for epoch in range(args.epochs):
-                print_progress_bar(epoch,
-                           args.epochs,
-                           prefix='Training:\t',
-                           suffix='Complete',
-                           length=50)
-                optim.zero_grad()
-
-                model.train()
-                # Use the first sequence_len - pred_len steps to train
-                if args.joint_estimate:
-                    y_pred, y_est = model(y_true[:, :sequence_len - args.pred_len])
-                else:
-                    y_pred = model(y_true[:, :sequence_len - args.pred_len])
-                    # Output shape: [340, T - step_feat, classes]
-
-                y_pred = torch.transpose(y_pred, 1, 2)
-                y_curr = y_true[:, step_feat:sequence_len - args.pred_len]
-
-                pred_loss = F.nll_loss(
-                                y_pred,
-                                y_curr,
-                                weight=weight_balancing
-                                )
-                y_pred = torch.argmax(y_pred, dim=1)
-                pred_metric = cohen_kappa_score(
-                                    torch.flatten(y_pred).cpu().numpy(),
-                                    torch.flatten(y_curr).cpu().numpy()
-                                    )
-                false_negative = torch.logical_and(y_pred==0, y_curr!=0).float().sum().detach()
-                false_positive = torch.logical_and(y_pred!=0, y_curr==0).float().sum().detach()
-                tot = y_pred.numel()
-
-                if args.joint_estimate:
-                    est_loss = 0
-                    loss = est_loss + pred_loss
-                else:
-                    loss = pred_loss
-
-                loss.backward()
-                optim.step()
-
-                writer.add_scalar('train/pred_loss_ep'+str(ep), pred_loss, epoch)
-                writer.add_scalar('train/pred_metric_ep'+str(ep), pred_metric, epoch)
-                writer.add_scalar('train/false_neg_ep'+str(ep), false_negative/tot, epoch)
-                writer.add_scalar('train/false_pos_ep'+str(ep), false_positive/tot, epoch)
-
-                # Test time
-                model.eval()
-                with torch.no_grad():
-                    y_pred = model(y_true[:, sequence_len - args.pred_len:])
-                y_curr = y_true[:, sequence_len - args.pred_len + step_feat:]
-
-                pred_loss = F.nll_loss(
-                                torch.transpose(y_pred, 1, 2),
-                                y_curr,
-                                weight=weight_balancing
-                                )
-                y_pred = torch.argmax(y_pred, dim=2)
-
-                pred_metric = cohen_kappa_score(
-                                    torch.flatten(y_pred).cpu().numpy(),
-                                    torch.flatten(y_curr).cpu().numpy()
-                                    )
-                false_negative = torch.logical_and(y_pred==0, y_curr!=0).float().sum().detach()
-                false_positive = torch.logical_and(y_pred!=0, y_curr==0).float().sum().detach()
-                tot = y_pred.numel()
-
-                writer.add_scalar('test/pred_loss_ep'+str(ep), pred_loss, epoch)
-                writer.add_scalar('test/pred_metric_ep'+str(ep), pred_metric, epoch)
-                writer.add_scalar('test/false_neg_ep'+str(ep), false_negative/tot, epoch)
-                writer.add_scalar('test/false_pos_ep'+str(ep), false_positive/tot, epoch)
+                # TODO: Write a method in dataset object to create the required dataset
+                train_loader = None
+                test_loader = None
+                train_model(train_loader, optim, epoch, args.epochs, SummaryWriter, model, args, weight_balancing, device, ep=ep)
+                test_model(test_loader, optim, epoch, args.epochs, SummaryWriter, model, args, weight_balancing, device, ep=ep)
 
     else:
-        # If train and test the net on all available episodes
-        raise NotImplementedError
+        # Split the dataset into train, test, validation
+        for fold, (train_idx, test_idx,
+               val_idx) in enumerate(zip(*k_fold(dataset, args.folds))):
+            # TODO: Report accuracy for each fold independently
+            train_dataset = dataset.split(train_idx)
+            test_dataset = dataset.split(test_idx)
+            val_dataset = dataset.split(val_idx)
+
+            train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True)
+            test_loader = DataLoader(test_dataset, batch_size=args.batch_size, shuffle=False)
+            val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False)
+
+            for epoch in range(args.epochs):
+                train_model(train_loader, optim, epoch, args.epochs, SummaryWriter, model, args, weight_balancing, device)
+                test_model(test_loader, optim, epoch, args.epochs, SummaryWriter, model, args, weight_balancing, device)

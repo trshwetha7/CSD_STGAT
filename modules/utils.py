@@ -1,8 +1,10 @@
 import dgl
 import scipy
 import numpy as np
-from sklearn.model_selection import StratifiedKFold
+from sklearn.model_selection import KFold
 import torch
+import torch.nn.functional as F
+from sklearn.metrics import cohen_kappa_score
 
 def stack_batch_graph(x,adj):
     if isinstance(adj, np.ndarray):
@@ -23,10 +25,7 @@ def stack_batch_graph(x,adj):
 
 
 def k_fold(dataset, folds):
-    """
-    Taken from pytorch geometric
-    """
-    skf = StratifiedKFold(folds, shuffle=True, random_state=12345)
+    skf = KFold(folds, shuffle=True, random_state=12345)
 
     test_indices, train_indices = [], []
     for _, idx in skf.split(torch.zeros(len(dataset)), dataset.data.y):
@@ -74,45 +73,152 @@ def print_progress_bar(
     if iteration == total:
         print()
 
-def train_model(loader, model, opt, loss_fun, device):
-    batches = 0
-    loss_batch = 0
 
+def train_model(train_loader, optim, epoch, epochs, writer, model, args, weight_balancing, device, ep=-1):
+    print_progress_bar(epoch,
+                epochs,
+                prefix='Training:\t',
+                suffix='Complete',
+                length=50)
     model.train()
-    for data in loader:
-        data = data.to(device).float()
-        x = data['x']
-        y_true = data['y']
 
-        opt.zero_grad()
-        y_res = model(x)
-        loss = loss_fun(y_res, y_true)
+    pred_loss_tot = 0
+    est_loss_tot = 0
+    pred_metric_tot = 0
+    false_negative_tot = 0
+    false_positive_tot = 0
+    tot_batches = 0
+
+    for data in train_loader['y']:
+        data = data.to(device)
+        y_true = data['y']
+        optim.zero_grad()
+
+        # Use the first sequence_len - pred_len steps to train
+        if args.joint_estimate:
+            y_pred, y_est = model(y_true)
+        else:
+            y_pred = model(data)
+            # Output shape: [340, T - step_feat, classes]
+
+        y_pred = torch.transpose(y_pred, 1, 2)
+
+        pred_loss = F.nll_loss(
+                        y_pred,
+                        y_true,
+                        weight=weight_balancing
+                        )
+        y_pred = torch.argmax(y_pred, dim=1)
+        pred_metric_tot += cohen_kappa_score(
+                            torch.flatten(y_pred).cpu().numpy(),
+                            torch.flatten(y_true).cpu().numpy()
+                            )
+        false_negative_tot += torch.logical_and(y_pred==0, y_true!=0).float().sum().detach()
+        false_positive_tot += torch.logical_and(y_pred!=0, y_true==0).float().sum().detach()
+        tot_elem += y_pred.numel()
+        tot_batches += 1
+
+        if args.joint_estimate:
+            # The estimation output will be of size [N (batched),4 ] for alpha x, alpha y width and speed
+            true_alphax = data['alphax']
+            true_alphay = data['alphay']
+            true_width = data['width']
+            true_speed = data['speed']
+            all_est_true = torch.cat([true_alphax, true_alphay, true_width, true_speed], dim=0)
+            est_loss = F.mse_loss(y_est, all_est_true)
+            loss = est_loss + pred_loss
+        else:
+            loss = pred_loss
+
+        pred_loss_tot += pred_loss.detach()
+        if args.joint_estimate:
+            est_loss_tot += est_loss
+
         loss.backward()
-        opt.step()
+        optim.step()
 
-        loss_batch += loss.detach().item()
-        batches += 1
+    if args.train_for_single_episode:
+        writer.add_scalar('train/pred_loss_ep'+str(ep), pred_loss_tot/tot_batches, epoch)
+        if args.joint_estimate:
+            writer.add_scalar('train/est_loss_ep'+str(ep), pred_loss_tot/tot_batches, epoch)
+        writer.add_scalar('train/pred_metric_ep'+str(ep), pred_metric_tot/tot_batches, epoch)
+        writer.add_scalar('train/false_neg_ep'+str(ep), false_negative_tot/tot_elem, epoch)
+        writer.add_scalar('train/false_pos_ep'+str(ep), false_positive_tot/tot_elem, epoch)
 
-    loss_batch = loss_batch / batches
-    return loss_batch
+    else:
+        writer.add_scalar('train/pred_loss', pred_loss_tot/tot_batches, epoch)
+        if args.joint_estimate:
+            writer.add_scalar('train/est_loss', pred_loss_tot/tot_batches, epoch)
+        writer.add_scalar('train/pred_metric', pred_metric_tot/tot_batches, epoch)
+        writer.add_scalar('train/false_neg', false_negative_tot/tot_elem, epoch)
+        writer.add_scalar('train/false_pos', false_positive_tot/tot_elem, epoch)
 
 
-def eval_model(loader, model, loss_fun, device):
-    batches = 0
-    loss_batch = 0
-
+def test_model(test_loader, optim, epoch, epochs, writer, model, args, weight_balancing, device, ep=-1):
     model.eval()
-    for data in loader:
-        data = data.to(device).float()
-        x = data['x']
+
+    pred_loss_tot = 0
+    est_loss_tot = 0
+    pred_metric_tot = 0
+    false_negative_tot = 0
+    false_positive_tot = 0
+    tot_batches = 0
+
+    for data in test_loader['y']:
+        data = data.to(device)
         y_true = data['y']
 
-        with torch.no_grad():
-            y_res = model(x)
-        loss = loss_fun(y_res, y_true)
+        # Use the first sequence_len - pred_len steps to train
+        if args.joint_estimate:
+            with torch.zero_grad():
+                y_pred, y_est = model(y_true)
+        else:
+            with torch.zero_grad():
+                y_pred = model(data)
+            # Output shape: [340, T - step_feat, classes]
 
-        loss_batch += loss.item()
-        batches += 1
+        y_pred = torch.transpose(y_pred, 1, 2)
 
-    loss_batch = loss_batch / batches
-    return loss_batch
+        pred_loss = F.nll_loss(
+                        y_pred,
+                        y_true,
+                        weight=weight_balancing
+                        )
+        y_pred = torch.argmax(y_pred, dim=1)
+        pred_metric_tot += cohen_kappa_score(
+                            torch.flatten(y_pred).cpu().numpy(),
+                            torch.flatten(y_true).cpu().numpy()
+                            )
+        false_negative_tot += torch.logical_and(y_pred==0, y_true!=0).float().sum()
+        false_positive_tot += torch.logical_and(y_pred!=0, y_true==0).float().sum()
+        tot_elem += y_pred.numel()
+        tot_batches += 1
+
+        if args.joint_estimate:
+            # The estimation output will be of size [N (batched),4 ] for alpha x, alpha y width and speed
+            true_alphax = data['alphax']
+            true_alphay = data['alphay']
+            true_width = data['width']
+            true_speed = data['speed']
+            all_est_true = torch.cat([true_alphax, true_alphay, true_width, true_speed], dim=0)
+            est_loss = F.mse_loss(y_est, all_est_true)
+
+        pred_loss_tot += pred_loss
+        if args.joint_estimate:
+            est_loss_tot += est_loss
+
+    if args.train_for_single_episode:
+        writer.add_scalar('est/pred_loss_ep'+str(ep), pred_loss_tot/tot_batches, epoch)
+        if args.joint_estimate:
+            writer.add_scalar('test/est_loss_ep'+str(ep), pred_loss_tot/tot_batches, epoch)
+        writer.add_scalar('test/pred_metric_ep'+str(ep), pred_metric_tot/tot_batches, epoch)
+        writer.add_scalar('test/false_neg_ep'+str(ep), false_negative_tot/tot_elem, epoch)
+        writer.add_scalar('test/false_pos_ep'+str(ep), false_positive_tot/tot_elem, epoch)
+
+    else:
+        writer.add_scalar('test/pred_loss', pred_loss_tot/tot_batches, epoch)
+        if args.joint_estimate:
+            writer.add_scalar('test/est_loss', pred_loss_tot/tot_batches, epoch)
+        writer.add_scalar('test/pred_metric', pred_metric_tot/tot_batches, epoch)
+        writer.add_scalar('test/false_neg', false_negative_tot/tot_elem, epoch)
+        writer.add_scalar('test/false_pos', false_positive_tot/tot_elem, epoch)

@@ -39,6 +39,7 @@ def parse_main():
 
     # Parameter estimation part
     parser.add_argument('--joint_estimate', action='store_true')
+    parser.add_argument('--joint_est_net', type=str, default='MLP')
 
     # Dataset generation specifics
     parser.add_argument('--dataset_dir_name', type=str, default='Subject_1_elec_256_speed_8.00_width_6.00_noise_perc_0.70')
