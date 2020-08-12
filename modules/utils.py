@@ -28,7 +28,7 @@ def k_fold(dataset, folds):
     skf = KFold(folds, shuffle=True, random_state=12345)
 
     test_indices, train_indices = [], []
-    for _, idx in skf.split(torch.zeros(len(dataset)), dataset.data.y):
+    for _, idx in skf.split(torch.zeros(len(dataset))):
         test_indices.append(torch.from_numpy(idx).to(torch.long))
 
     val_indices = [test_indices[i - 1] for i in range(folds)]
@@ -78,7 +78,7 @@ def train_model(train_loader, optim, epoch, epochs, writer, model, args, weight_
     print_progress_bar(epoch,
                 epochs,
                 prefix='Training:\t',
-                suffix='Complete',
+                suffix='At epoch {}'.format(epoch),
                 length=50)
     model.train()
 
@@ -88,18 +88,19 @@ def train_model(train_loader, optim, epoch, epochs, writer, model, args, weight_
     false_negative_tot = 0
     false_positive_tot = 0
     tot_batches = 0
+    tot_elem = 0
 
-    for data in train_loader['y']:
-        data = data.to(device)
-        y_true = data['y']
+    for data in train_loader:
+        x = data['x'].to(device).long()
+        y_true = data['y'].to(device).long()
+        y_true = torch.flatten(y_true, 0, 1)
+
         optim.zero_grad()
 
-        # Use the first sequence_len - pred_len steps to train
         if args.joint_estimate:
-            y_pred, y_est = model(y_true)
+            y_pred, y_est = model(x)
         else:
-            y_pred = model(data)
-            # Output shape: [340, T - step_feat, classes]
+            y_pred = model(x)
 
         y_pred = torch.transpose(y_pred, 1, 2)
 
@@ -124,7 +125,8 @@ def train_model(train_loader, optim, epoch, epochs, writer, model, args, weight_
             true_alphay = data['alphay']
             true_width = data['width']
             true_speed = data['speed']
-            all_est_true = torch.cat([true_alphax, true_alphay, true_width, true_speed], dim=0)
+            all_est_true = torch.cat([true_alphax, true_alphay, true_width, true_speed], dim=0).unsqueeze(0)
+            all_est_true = all_est_true.repeat(y_est.shape[0],1).to(device).float()
             est_loss = F.mse_loss(y_est, all_est_true)
             loss = est_loss + pred_loss
         else:
@@ -137,7 +139,7 @@ def train_model(train_loader, optim, epoch, epochs, writer, model, args, weight_
         loss.backward()
         optim.step()
 
-    if args.train_for_single_episode:
+    if args.train_for_single_ep:
         writer.add_scalar('train/pred_loss_ep'+str(ep), pred_loss_tot/tot_batches, epoch)
         if args.joint_estimate:
             writer.add_scalar('train/est_loss_ep'+str(ep), pred_loss_tot/tot_batches, epoch)
@@ -152,6 +154,7 @@ def train_model(train_loader, optim, epoch, epochs, writer, model, args, weight_
         writer.add_scalar('train/pred_metric', pred_metric_tot/tot_batches, epoch)
         writer.add_scalar('train/false_neg', false_negative_tot/tot_elem, epoch)
         writer.add_scalar('train/false_pos', false_positive_tot/tot_elem, epoch)
+    
 
 
 def test_model(test_loader, optim, epoch, epochs, writer, model, args, weight_balancing, device, ep=-1):
@@ -163,19 +166,19 @@ def test_model(test_loader, optim, epoch, epochs, writer, model, args, weight_ba
     false_negative_tot = 0
     false_positive_tot = 0
     tot_batches = 0
+    tot_elem = 0
 
-    for data in test_loader['y']:
-        data = data.to(device)
-        y_true = data['y']
+    for data in test_loader:
+        x = data['x'].to(device).long()
+        y_true = data['y'].to(device).long()
+        y_true = torch.flatten(y_true, 0, 1)
 
-        # Use the first sequence_len - pred_len steps to train
         if args.joint_estimate:
-            with torch.zero_grad():
-                y_pred, y_est = model(y_true)
+            with torch.no_grad():
+                y_pred, y_est = model(x)
         else:
-            with torch.zero_grad():
-                y_pred = model(data)
-            # Output shape: [340, T - step_feat, classes]
+            with torch.no_grad():
+                y_pred = model(x)
 
         y_pred = torch.transpose(y_pred, 1, 2)
 
@@ -200,21 +203,23 @@ def test_model(test_loader, optim, epoch, epochs, writer, model, args, weight_ba
             true_alphay = data['alphay']
             true_width = data['width']
             true_speed = data['speed']
-            all_est_true = torch.cat([true_alphax, true_alphay, true_width, true_speed], dim=0)
+            all_est_true = torch.cat([true_alphax, true_alphay, true_width, true_speed], dim=0).unsqueeze(0)
+            all_est_true = all_est_true.repeat(y_est.shape[0],1).to(device).float()
             est_loss = F.mse_loss(y_est, all_est_true)
+            loss = est_loss + pred_loss
 
         pred_loss_tot += pred_loss
         if args.joint_estimate:
             est_loss_tot += est_loss
 
-    if args.train_for_single_episode:
+    if args.train_for_single_ep:
         writer.add_scalar('est/pred_loss_ep'+str(ep), pred_loss_tot/tot_batches, epoch)
         if args.joint_estimate:
             writer.add_scalar('test/est_loss_ep'+str(ep), pred_loss_tot/tot_batches, epoch)
         writer.add_scalar('test/pred_metric_ep'+str(ep), pred_metric_tot/tot_batches, epoch)
         writer.add_scalar('test/false_neg_ep'+str(ep), false_negative_tot/tot_elem, epoch)
         writer.add_scalar('test/false_pos_ep'+str(ep), false_positive_tot/tot_elem, epoch)
-
+    
     else:
         writer.add_scalar('test/pred_loss', pred_loss_tot/tot_batches, epoch)
         if args.joint_estimate:

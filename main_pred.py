@@ -55,7 +55,10 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
                   'negative_slope': args.negative_slope,
                   'activation': args.activation,
                   'joint_est': args.joint_estimate,
-                  'k': args.k
+                  'k': args.k,
+                  'joint_in_layer': args.joint_in_layer,
+                  'joint_est_net': args.joint_est_net,
+                  'EEG_elec': args.EEG_elec
                   }
 
     model = graph_network(args.classes,
@@ -65,7 +68,8 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
                               net_struct,
                               args.step_feat,
                               args.dropout,
-                              args.conditional)
+                              args.conditional,
+                              args.net)
 
     optim = Adam(
         model.parameters(),
@@ -75,6 +79,9 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
     model.to(device)
     model.float()
 
+    dataset.modify_pred_dataset(args)
+    # Create the prediction dataset
+    
     if args.train_for_single_ep:
         # If train and test the net only on a single episode
         for ep in range(len(dataset)):
@@ -89,14 +96,16 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
                 # TODO: Write a method in dataset object to create the required dataset
                 train_loader = None
                 test_loader = None
-                train_model(train_loader, optim, epoch, args.epochs, SummaryWriter, model, args, weight_balancing, device, ep=ep)
-                test_model(test_loader, optim, epoch, args.epochs, SummaryWriter, model, args, weight_balancing, device, ep=ep)
+                train_model(train_loader, optim, epoch, args.epochs, writer, model, args, weight_balancing, device, ep=ep)
+                test_model(test_loader, optim, epoch, args.epochs, writer, model, args, weight_balancing, device, ep=ep)
 
     else:
         # Split the dataset into train, test, validation
         for fold, (train_idx, test_idx,
                val_idx) in enumerate(zip(*k_fold(dataset, args.folds))):
+
             # TODO: Report accuracy for each fold independently
+
             train_dataset = dataset.split(train_idx)
             test_dataset = dataset.split(test_idx)
             val_dataset = dataset.split(val_idx)
@@ -106,5 +115,5 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
             val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False)
 
             for epoch in range(args.epochs):
-                train_model(train_loader, optim, epoch, args.epochs, SummaryWriter, model, args, weight_balancing, device)
-                test_model(test_loader, optim, epoch, args.epochs, SummaryWriter, model, args, weight_balancing, device)
+                train_model(train_loader, optim, epoch, args.epochs, writer, model, args, weight_balancing, device)
+                test_model(test_loader, optim, epoch, args.epochs, writer, model, args, weight_balancing, device)

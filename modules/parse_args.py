@@ -40,6 +40,7 @@ def parse_main():
     # Parameter estimation part
     parser.add_argument('--joint_estimate', action='store_true')
     parser.add_argument('--joint_est_net', type=str, default='MLP')
+    parser.add_argument('--joint_in_layer', type=int, default=3)
 
     # Dataset generation specifics
     parser.add_argument('--dataset_dir_name', type=str, default='Subject_1_elec_256_speed_8.00_width_6.00_noise_perc_0.70')
@@ -78,7 +79,7 @@ def parse_main():
     parser.add_argument('--attn_dropout', type=float, default=0.3)
     parser.add_argument('--negative_slope', type=float, default=0.002)
     parser.add_argument('--k', type=int, default=3)
-    parser.add_argument('--aggregation', type=str, default='pool')
+    parser.add_argument('--aggregation', type=str, default='mean')
 
     # Pre-processing options
     parser.add_argument('--dft', action='store_true')

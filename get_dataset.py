@@ -502,6 +502,17 @@ class DatasetCSD(Dataset):
                 'subject': tup[7]
                 }
 
+    def modify_pred_dataset(self, args):
+        if args.train_for_single_ep:
+            pass 
+        else:
+            # If not training for single episode, will use step_feat time steps as 
+            labels = self.get_label_mtx()
+            new_labels = labels[:, args.step_feat:]
+            new_x = np.copy(labels)
+            self.set_feature_mtx(np.expand_dims(new_x,2))
+            self.set_label_mtx(new_labels)
+
     def summarize(self):
         """
         This function prints out a summary of the dataset.

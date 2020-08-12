@@ -2,6 +2,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from dgl.nn import SAGEConv
+from modules.utils import stack_batch_graph
 
 
 class GraphSAGE(nn.Module):
@@ -34,11 +35,21 @@ class GraphSAGE(nn.Module):
         else:
             self.layers.append(SAGEConv(n_hidden, n_classes, aggregator_type, feat_drop=dropout, activation=None)) # activation None
 
-    def forward(self, features):
+    def forward(self, features, keep=-1):
         h = features
-        for layer in self.layers:
-            h = layer(self.g, h)
-        return h
+        if h.shape[0] != self.g.number_of_nodes():
+            g = stack_batch_graph(features, self.g)
+        else:
+            g = self.g
+        for l in range(len(self.layers)):
+            h = self.layers[l](g, h)
+            if l == keep:
+                keep_layer_res = h
+
+        if keep == -1:
+            return h
+        else: 
+            return h, keep_layer_res
 
     def reset_parameters(self):
         for layer in self.layers:

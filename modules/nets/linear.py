@@ -31,10 +31,11 @@ class MLP(nn.Module):
         self.lin_fin = nn.Linear( hidden_size, output_size )
     
     def forward(self, x):
-        if x.shape[2] == 1:
-            x = x.squeeze(2)
-        else:
-            x = torch.reshape(x, (x.shape[0], -1))
+        if len(x.shape)>2:
+            if x.shape[2] == 1:
+                x = x.squeeze(2)
+            else:
+                x = torch.reshape(x, (x.shape[0], -1))
         x = F.dropout(F.relu(self.bn1(self.lin1(x))),p=self.dropout,training=self.training)
         for i in range(self.num_layers-1):
             x = F.dropout(F.relu(self.bns[i](self.lins[i](x))),p=self.dropout,training=self.training)
