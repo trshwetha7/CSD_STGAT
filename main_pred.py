@@ -40,6 +40,9 @@ writer = SummaryWriter(args.log_path)  # Writer for logging tensorboard
 # Info flow model has been removed, please refer back to previous commits
 if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
     step_feat = args.step_feat
+
+    assert args.batch_size == 1
+    # Resource and algorithm limitation
     
     if args.EEG_elec == 256:
         sensor_locs = loadmat('./Data/matlab_data_generation/sensor_locs-256.mat')['sensor_locs']
@@ -58,6 +61,7 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
                   'k': args.k,
                   'joint_in_layer': args.joint_in_layer,
                   'joint_est_net': args.joint_est_net,
+                  'joint_est_quantized': args.joint_est_quantized,
                   'EEG_elec': args.EEG_elec
                   }
 

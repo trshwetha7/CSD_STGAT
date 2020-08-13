@@ -41,6 +41,7 @@ def parse_main():
     parser.add_argument('--joint_estimate', action='store_true')
     parser.add_argument('--joint_est_net', type=str, default='MLP')
     parser.add_argument('--joint_in_layer', type=int, default=3)
+    parser.add_argument('--joint_est_quantized', action='store_true')
 
     # Dataset generation specifics
     parser.add_argument('--dataset_dir_name', type=str, default='Subject_1_elec_256_speed_8.00_width_6.00_noise_perc_0.70')

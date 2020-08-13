@@ -5,7 +5,7 @@ from .graphsage import GraphSAGE
 from .gat import GAT
 from .gcn import GCN
 from .tagcn import TAGCN
-from .linear import MLP
+from .linear import MLP, MLP_class
 
 
 class graph_network(nn.Module):
@@ -83,22 +83,28 @@ class graph_network(nn.Module):
         device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
         # If need to jointly estimate the params, need to have outpus for:
-        # 1. The origin x, y (2 reals)
-        # 2. The speed (1 real)
-        # 3. The width (1 real)
-        # 4. Disregard the subject ID, depth for now
+        # Now only estimating the width parameter.
+        # Width: 0.5mm to 64.0mm, increments of 0.5mm. Therefore is 127 classes.
         # Can decide which layer's hidden info to use to estimate params. Input size to MLP: num_hidden * num_heads
         if net_struct['joint_est']:
             assert net in ['GraphSage', 'GAT']
             self.joint_in_layer = net_struct['joint_in_layer']
             self.joint_est = True
             if net_struct['joint_est_net'] == 'MLP':
-                self.MLP_est = MLP(net_struct['hiddens'] * net_struct['EEG_elec'],
-                                512,
-                                3,
-                                4,
-                                0.5)
-                self.MLP_est.to(device)
+                if not net_struct['joint_est_quantized']:
+                    self.net_est = MLP(net_struct['hiddens'] * net_struct['EEG_elec'],
+                                    256,
+                                    3,
+                                    1,
+                                    0.3)
+                else:
+                    self.net_est = MLP_class(net_struct['hiddens'] * net_struct['EEG_elec'],
+                                    256,
+                                    3,
+                                    127,
+                                    0.3
+                                    )
+                self.net_est.to(device)
             else:
                 # TODO: Think of other ways to reduce the parameter numbers
                 raise NotImplementedError
@@ -111,7 +117,7 @@ class graph_network(nn.Module):
 
     def reset_parameters(self):
         self.graph_layers.reset_parameters()
-        self.MLP_est.reset_parameters()
+        self.net_est.reset_parameters()
 
     def forward(self, x):
         step_feat = self.step_feat
@@ -142,7 +148,7 @@ class graph_network(nn.Module):
             res.append(F.log_softmax(new_feat, dim=-1))
 
         if self.joint_est:
-            res_est = self.MLP_est(torch.cat(res_est,dim=0))
+            res_est = self.net_est(torch.cat(res_est,dim=0))
 
         if not self.joint_est:
             # Output size of [elec * N, T - step_feat, classes]
