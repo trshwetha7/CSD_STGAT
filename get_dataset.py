@@ -20,8 +20,8 @@ from modules.utils import print_progress_bar, stack_batch_graph
 from modules.render_CSD import VisualizerCSD
 from scipy.io import loadmat
 
-num_episodes = 3
-url = 'https://cmu.box.com/shared/static/d9u0qxveximf2k7r1ks6p55h6ho2rl4n.tar'  # dataset url
+num_episodes = 50
+url = 'https://cmu.box.com/shared/static/9k2utsmgjckimc8z28z59d4vf5mjmhac.tar'  # dataset url
 
 
 class DatasetCSD(Dataset):
@@ -120,7 +120,8 @@ class DatasetCSD(Dataset):
                     transform=transform,
                     max_episodes=max_episodes,
                     invalid_tail=invalid_tail,
-                    g_params=g_params)
+                    g_params=g_params,
+                    dataset_params=dataset_params)
                 return
 
             self.read()
