@@ -425,7 +425,6 @@ class DatasetCSD(Dataset):
                                prefix='Reading files:\t',
                                suffix='Complete',
                                length=50)
-
             self.file_dict[ep] = (
                 x[:, :-1 * self.invalid_tail].unsqueeze(2).unsqueeze(2), 
                 y[:, :-1 * self.invalid_tail],
@@ -436,8 +435,42 @@ class DatasetCSD(Dataset):
                 meta[ep, 4],
                 meta[ep, 5]
                 )
-
+        self.check_and_pad()
         return self
+
+    def check_and_pad(self):
+        lengths = []
+        for ep in self.episode_lst:
+            # Find the length of all episodes
+            lengths.append(self.file_dict[ep][1].shape[1])
+
+        if lengths.count(lengths[0]) == len(lengths):
+            # The case when all episodes are the same length
+            return
+        else:
+            max_length = max(lengths)
+            for ep in self.episode_lst:
+                temp = self.file_dict[ep]
+                length_fill = max_length - temp[0].shape[1]
+
+                x_fill = np.empty((temp[0].shape[0],length_fill))
+                x_fill.fill(np.nan)
+                x_fill = torch.tensor(x_fill).unsqueeze(2).unsqueeze(2)
+
+                y_fill = np.empty((temp[0].shape[0],length_fill))
+                y_fill.fill(np.nan)
+                y_fill = torch.tensor(y_fill, dtype=torch.long)
+
+                self.file_dict[ep] = (
+                    torch.cat([temp[0],x_fill], dim=1),
+                    torch.cat([temp[1],y_fill], dim=1),
+                    temp[2],
+                    temp[3],
+                    temp[4],
+                    temp[5],
+                    temp[6],
+                    temp[7]
+                )
 
     def append_diff_feat(self):
         """ Append 1st, 2nd difference as features
@@ -505,14 +538,32 @@ class DatasetCSD(Dataset):
 
     def modify_pred_dataset(self, args):
         if args.train_for_single_ep:
-            pass 
+            raise NotImplementedError
         else:
-            # If not training for single episode, will use step_feat time steps as 
-            labels = self.get_label_mtx()
-            new_labels = labels[:, args.step_feat:]
-            new_x = np.copy(labels)
-            self.set_feature_mtx(np.expand_dims(new_x,2))
-            self.set_label_mtx(new_labels)
+            # If not training for single episode, will use step_feat time steps as an example
+            new_ep_id = 0
+            old_ep_list = self.episode_lst
+            old_file_dict = self.file_dict.copy()
+            for ep in old_ep_list:
+                tup = old_file_dict[ep]
+                labels = tup[1]
+                for t in range(labels.shape[1] - args.step_feat):
+                    label_segment = labels[:, t:t+args.step_feat]
+                    if np.isnan(label_segment.sum()):
+                        # Skip if containing padding units
+                        continue
+                    self.file_dict[new_ep_id] = (
+                        label_segment,
+                        labels[:, t+args.step_feat],
+                        tup[2],
+                        tup[3],
+                        tup[4],
+                        tup[5],
+                        tup[6],
+                        tup[7]
+                    )
+                    new_ep_id += 1
+            self.episode_lst = list(range(new_ep_id))
 
     def summarize(self):
         """

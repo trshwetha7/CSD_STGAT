@@ -120,39 +120,30 @@ class graph_network(nn.Module):
         self.net_est.reset_parameters()
 
     def forward(self, x):
-        step_feat = self.step_feat
-        # Input size of [elec * N, T], where T > step_feat
+        # Input size of [elec * N, step_feat]
         x = self.in_embedding(x)
-        # x size: [elec * N, T, embedding_size]
-        res = []
-        res_est = []
+        # x size: [elec * N, step_feat, embedding_size]
         siz = x.shape[0]
         x = torch.flatten(x, 0, 1).squeeze(2)
-        for t in range(x.shape[1] - step_feat):
-            if not self.conditional:
-                x_temp = torch.flatten(x[:, t:t+step_feat, :],1,2)
-                feats = torch.cat([x_temp, self.sensor_locs.repeat(siz, 1)], dim=1)
-            else:
-                raise NotImplementedError
-
-            if not self.joint_est:
-                new_feat = self.graph_layers(feats).unsqueeze(1)
-            else:
-                new_feat, est_in = self.graph_layers(feats, self.joint_in_layer)
-                
-                # TODO: This only works when batch_size = 1. Fix it!
-                res_est.append(torch.flatten(est_in).unsqueeze(0))
-
-                new_feat = new_feat.unsqueeze(1)
-
-            res.append(F.log_softmax(new_feat, dim=-1))
-
-        if self.joint_est:
-            res_est = self.net_est(torch.cat(res_est,dim=0))
+    
+        if not self.conditional:
+            x_temp = torch.flatten(x[:, :, :],1,2)
+            feats = torch.cat([x_temp, self.sensor_locs.repeat(siz, 1)], dim=1)
+        else:
+            raise NotImplementedError
 
         if not self.joint_est:
-            # Output size of [elec * N, T - step_feat, classes]
-            return torch.cat(res, dim=1)
+            new_feat = self.graph_layers(feats)
         else:
-            # Output size of [elec * N, T - step_feat, classes], [4, T-step_feat]
-            return torch.cat(res, dim=1), res_est
+            new_feat, est_in = self.graph_layers(feats, self.joint_in_layer)
+
+        if self.joint_est:
+            # Estimate the parameters
+            res_est = self.net_est(est_in)
+
+        if not self.joint_est:
+            # Output size of [elec * N, 1, classes]
+            return new_feat
+        else:
+            # Output size of [elec * N, 1, classes], [elec * N, 127 classes or 1 number]
+            return new_feat, res_est

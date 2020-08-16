@@ -103,8 +103,6 @@ def train_model(train_loader, optim, epoch, epochs, writer, model, args, weight_
         else:
             y_pred = model(x)
 
-        y_pred = torch.transpose(y_pred, 1, 2)
-
         pred_loss = F.nll_loss(
                         y_pred,
                         y_true,
@@ -121,12 +119,10 @@ def train_model(train_loader, optim, epoch, epochs, writer, model, args, weight_
         tot_batches += 1
 
         if args.joint_estimate:
-            # The estimation output will be of size [N (batched),1] for width
             true_width = data['width'].unsqueeze(0)
             all_est_true = true_width.repeat(y_est.shape[0],1).squeeze(1).to(device).float()
             if args.joint_est_quantized:
                 # TODO: Take care of other parameters; now only takes width
-                # TODO: This only works with batch size of 1
                 all_est_true = ((all_est_true-0.5)//0.5).long()
                 est_loss = F.nll_loss(y_est, all_est_true)
                 est_metric_tot = cohen_kappa_score(
@@ -191,8 +187,6 @@ def test_model(test_loader, optim, epoch, epochs, writer, model, args, weight_ba
         else:
             with torch.no_grad():
                 y_pred = model(x)
-
-        y_pred = torch.transpose(y_pred, 1, 2)
 
         pred_loss = F.nll_loss(
                         y_pred,
