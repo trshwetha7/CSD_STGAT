@@ -142,8 +142,8 @@ class graph_network(nn.Module):
             res_est = self.net_est(est_in)
 
         if not self.joint_est:
-            # Output size of [elec * N, 1, classes]
-            return new_feat
+            # Output size of [elec * N, classes]
+            return F.log_softmax(new_feat, dim=1)
         else:
-            # Output size of [elec * N, 1, classes], [elec * N, 127 classes or 1 number]
-            return new_feat, res_est
+            # Output size of [elec * N, classes], [elec * N, 127 classes or 1 number]
+            return F.log_softmax(new_feat, dim=1), res_est
