@@ -79,7 +79,7 @@ class graph_network(nn.Module):
                                     )
         else:
             raise NotImplementedError
-
+        self.hiddens = net_struct['hiddens']
         device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
         # If need to jointly estimate the params, need to have outpus for:
@@ -95,7 +95,7 @@ class graph_network(nn.Module):
                     self.net_est = MLP(net_struct['hiddens'] * net_struct['EEG_elec'],
                                     256,
                                     3,
-                                    1,
+                                    2,
                                     0.3)
                 else:
                     self.net_est = MLP_class(net_struct['hiddens'] * net_struct['EEG_elec'],
@@ -111,6 +111,7 @@ class graph_network(nn.Module):
         else:
             self.joint_est = False
 
+        self.EEG_elec = net_struct['EEG_elec']
         self.sensor_locs = torch.tensor(sensor_locs).to(device).float()
         self.conditional = conditional
         self.step_feat = step_feat
@@ -136,6 +137,9 @@ class graph_network(nn.Module):
             new_feat = self.graph_layers(feats)
         else:
             new_feat, est_in = self.graph_layers(feats, self.joint_in_layer)
+            # Shape of est_in is [batch x num_nodes, hiddens]
+            est_in = torch.reshape(est_in, (x.shape[0]//self.EEG_elec, -1))
+            # Reshape to [batch, hiddeesn x num_nodes]
 
         if self.joint_est:
             # Estimate the parameters

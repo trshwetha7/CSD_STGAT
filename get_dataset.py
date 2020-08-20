@@ -20,7 +20,6 @@ from modules.utils import print_progress_bar, stack_batch_graph
 from modules.render_CSD import VisualizerCSD
 from scipy.io import loadmat
 
-num_episodes = 1600
 url = 'https://cmu.box.com/shared/static/lpccngwqvqelclvo0l0eh63jj76xoi0p.tar'  # dataset url
 
 
@@ -41,7 +40,6 @@ class DatasetCSD(Dataset):
         super(DatasetCSD, self).__init__()
         assert file_dict is None or (
             file_dict is not None and len(episode_lst) == len(file_dict))
-        assert max_episodes <= num_episodes
 
         root_path = os.getcwd() + '/Data/ready_data/'
         if not os.path.exists(root_path):
@@ -59,11 +57,6 @@ class DatasetCSD(Dataset):
             self.electrode_num = dataset_params['EEG_elec']
 
         if file_dict is None:
-            if len(episode_lst) == 0:
-                if max_episodes == -1:
-                    self.episode_lst = list(range(num_episodes))
-                else:
-                    self.episode_lst = list(range(max_episodes))
             self.file_dict = {}
 
             dir_name = dataset_params['dataset_dir']

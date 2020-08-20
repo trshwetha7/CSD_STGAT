@@ -119,8 +119,9 @@ def train_model(train_loader, optim, epoch, epochs, writer, model, args, weight_
         tot_batches += 1
 
         if args.joint_estimate:
-            true_width = data['width'].unsqueeze(0)
-            all_est_true = true_width.repeat(y_est.shape[0],1).squeeze(1).to(device).float()
+            true_width = data['width'].to(device).float().unsqueeze(1)
+            true_speed = data['speed'].to(device).float().unsqueeze(1)
+            true_est = torch.cat([true_width, true_speed], dim=1)
             if args.joint_est_quantized:
                 # TODO: Take care of other parameters; now only takes width
                 all_est_true = ((all_est_true-0.5)//0.5).long()
@@ -131,14 +132,14 @@ def train_model(train_loader, optim, epoch, epochs, writer, model, args, weight_
                             )
             else:
                 # Un-quantized regressive estimation of parameters
-                est_loss = F.mse_loss(y_est.squeeze(1), all_est_true)
+                est_loss = F.mse_loss(y_est, true_est)
             loss = est_loss + pred_loss
         else:
             loss = pred_loss
 
         pred_loss_tot += pred_loss.detach()
         if args.joint_estimate:
-            est_loss_tot += est_loss
+            est_loss_tot += est_loss.detach()
 
         loss.backward()
         optim.step()
@@ -205,8 +206,9 @@ def test_model(test_loader, optim, epoch, epochs, writer, model, args, weight_ba
 
         if args.joint_estimate:
             # The estimation output will be of size [N (batched),1] for width
-            true_width = data['width'].unsqueeze(0)
-            all_est_true = true_width.repeat(y_est.shape[0],1).squeeze(1).to(device).float()
+            true_width = data['width'].to(device).float().unsqueeze(1)
+            true_speed = data['speed'].to(device).float().unsqueeze(1)
+            true_est = torch.cat([true_width, true_speed], dim=1)
             if args.joint_est_quantized:
                 # TODO: Take care of other parameters; now only takes width
                 all_est_true = ((all_est_true-0.5)//0.5).long()
@@ -216,8 +218,8 @@ def test_model(test_loader, optim, epoch, epochs, writer, model, args, weight_ba
                             torch.flatten(all_est_true).cpu().numpy()
                             )
             else:
-                # Un-quantized regressive estimation of parameters
-                est_loss = F.mse_loss(y_est, all_est_true)
+                # Continuous regressive estimation of parameters
+                est_loss = F.mse_loss(y_est, true_est)
             loss = est_loss + pred_loss
         else:
             loss = pred_loss
