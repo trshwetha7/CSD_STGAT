@@ -1,7 +1,7 @@
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from .graphsage import GraphSAGE
+from .graphsage import GraphSAGE, GraphSAGE_est
 from .gat import GAT
 from .gcn import GCN
 from .tagcn import TAGCN
@@ -82,14 +82,13 @@ class graph_network(nn.Module):
         self.hiddens = net_struct['hiddens']
         device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
-        # If need to jointly estimate the params, need to have outpus for:
-        # Now only estimating the width parameter.
-        # Width: 0.5mm to 64.0mm, increments of 0.5mm. Therefore is 127 classes.
-        # Can decide which layer's hidden info to use to estimate params. Input size to MLP: num_hidden * num_heads
         if net_struct['joint_est']:
+
             assert net in ['GraphSage', 'GAT']
             self.joint_in_layer = net_struct['joint_in_layer']
             self.joint_est = True
+            self.joint_est_net_type = net_struct['joint_est_net']
+
             if net_struct['joint_est_net'] == 'MLP':
                 if not net_struct['joint_est_quantized']:
                     self.net_est = MLP(net_struct['hiddens'] * net_struct['EEG_elec'],
@@ -98,13 +97,25 @@ class graph_network(nn.Module):
                                     2,
                                     0.3)
                 else:
-                    self.net_est = MLP_class(net_struct['hiddens'] * net_struct['EEG_elec'],
-                                    256,
-                                    3,
-                                    127,
-                                    0.3
-                                    )
+                    raise NotImplementedError
+
+            elif net_struct['joint_est_net'] == 'GraphSage':
+                if not net_struct['joint_est_quantized']:
+                    self.net_est = GraphSAGE_est(adj,
+                                                net_struct['hiddens'],
+                                                256,
+                                                2,
+                                                3,
+                                                activation_func,
+                                                dropout,
+                                                aggre,
+                                                net_struct['readout_type'],
+                                                net_struct['k']
+                                                )
+                else:
+                    raise NotImplementedError
                 self.net_est.to(device)
+
             else:
                 # TODO: Think of other ways to reduce the parameter numbers
                 raise NotImplementedError
@@ -138,8 +149,13 @@ class graph_network(nn.Module):
         else:
             new_feat, est_in = self.graph_layers(feats, self.joint_in_layer)
             # Shape of est_in is [batch x num_nodes, hiddens]
-            est_in = torch.reshape(est_in, (x.shape[0]//self.EEG_elec, -1))
-            # Reshape to [batch, hiddeesn x num_nodes]
+
+            if self.joint_est_net_type == 'MLP':
+                est_in = torch.reshape(est_in, (x.shape[0]//self.EEG_elec, -1))
+                # Reshape to [batch, hiddeesn x num_nodes]
+            elif self.joint_est_net_type == 'GraphSage':
+                pass
+                # Do nothing
 
         if self.joint_est:
             # Estimate the parameters

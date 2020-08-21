@@ -79,8 +79,9 @@ def parse_main():
     parser.add_argument('--use_residual', action='store_true')
     parser.add_argument('--attn_dropout', type=float, default=0.3)
     parser.add_argument('--negative_slope', type=float, default=0.002)
-    parser.add_argument('--k', type=int, default=3)
+    parser.add_argument('--k', type=int, default=2)
     parser.add_argument('--aggregation', type=str, default='mean')
+    parser.add_argument('--readout_type', type=str, default='mean')
 
     # Pre-processing options
     parser.add_argument('--dft', action='store_true')

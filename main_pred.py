@@ -59,7 +59,8 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
                   'joint_in_layer': args.joint_in_layer,
                   'joint_est_net': args.joint_est_net,
                   'joint_est_quantized': args.joint_est_quantized,
-                  'EEG_elec': args.EEG_elec
+                  'EEG_elec': args.EEG_elec,
+                  'readout_type': args.readout_type
                   }
 
     model = graph_network(args.classes,

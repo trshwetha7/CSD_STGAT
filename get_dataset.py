@@ -35,7 +35,6 @@ class DatasetCSD(Dataset):
             invalid_tail=0,
             g_params={}):
         """ Creates and initializes a dataset
-        
         """
         super(DatasetCSD, self).__init__()
         assert file_dict is None or (

@@ -122,18 +122,14 @@ def train_model(train_loader, optim, epoch, epochs, writer, model, args, weight_
             true_width = data['width'].to(device).float().unsqueeze(1)
             true_speed = data['speed'].to(device).float().unsqueeze(1)
             true_est = torch.cat([true_width, true_speed], dim=1)
+
             if args.joint_est_quantized:
-                # TODO: Take care of other parameters; now only takes width
-                all_est_true = ((all_est_true-0.5)//0.5).long()
-                est_loss = F.nll_loss(y_est, all_est_true)
-                est_metric_tot = cohen_kappa_score(
-                            torch.flatten(y_est.argmax(dim=1)).cpu().numpy(),
-                            torch.flatten(all_est_true).cpu().numpy()
-                            )
+                raise NotImplementedError
             else:
                 # Un-quantized regressive estimation of parameters
                 est_loss = F.mse_loss(y_est, true_est)
             loss = est_loss + pred_loss
+
         else:
             loss = pred_loss
 
