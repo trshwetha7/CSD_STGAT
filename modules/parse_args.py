@@ -11,7 +11,7 @@ def parse_main():
     Parameters for the problem.
     """
     parser.add_argument('--seed', type=int, default=555)
-    parser.add_argument('--log_path', type=str, default='runs/')
+    parser.add_argument('--log_path', type=str, default='runs/default')
     parser.add_argument('--visualize', action='store_true')  # true with flag; false without flag
     parser.add_argument('--viz_path', type=str, default='visualizations/default')
     parser.add_argument('--no_shuffle_steps', action='store_false')
@@ -42,6 +42,7 @@ def parse_main():
     parser.add_argument('--joint_est_net', type=str, default='MLP')
     parser.add_argument('--joint_in_layer', type=int, default=3)
     parser.add_argument('--joint_est_quantized', action='store_true')
+    parser.add_argument('--normalize_params', action='store_true')
 
     # Dataset generation specifics
     parser.add_argument('--dataset_dir_name', type=str, default='Subject_1_elec_256_speed_8.00_width_6.00_noise_perc_0.70')

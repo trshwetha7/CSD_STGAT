@@ -126,13 +126,21 @@ def train_model(train_loader, optim, epoch, epochs, writer, model, args, weight_
         if args.joint_estimate:
             true_width = data['width'].to(device).float().unsqueeze(1)
             true_speed = data['speed'].to(device).float().unsqueeze(1)
-            true_est = torch.cat([true_width, true_speed], dim=1)
+            true_x = data['alphax'].to(device).float().unsqueeze(1)
+            true_y = data['alphay'].to(device).float().unsqueeze(1)
+            true_est = torch.cat([true_width, true_speed, true_x, true_y], dim=1)
 
             if args.joint_est_quantized:
                 raise NotImplementedError
             else:
                 # Un-quantized regressive estimation of parameters
                 est_loss = F.mse_loss(y_est, true_est)
+
+            writer.add_scalar('train/diff_width_epoch_'+str(epoch), (y_est[:, 0]-true_est[:, 0]).abs().sum()/y_est.shape[0], tot_batches)
+            writer.add_scalar('train/diff_speed_epoch_'+str(epoch), (y_est[:, 1]-true_est[:, 1]).abs().sum()/y_est.shape[0], tot_batches)
+            writer.add_scalar('train/diff_alphax_epoch_'+str(epoch), (y_est[:, 2]-true_est[:, 2]).abs().sum()/y_est.shape[0], tot_batches)
+            writer.add_scalar('train/diff_alphay_epoch_'+str(epoch), (y_est[:, 3]-true_est[:, 3]).abs().sum()/y_est.shape[0], tot_batches)
+
             loss = est_loss + pred_loss
 
         else:
@@ -145,7 +153,7 @@ def train_model(train_loader, optim, epoch, epochs, writer, model, args, weight_
         loss.backward()
         optim.step()
 
-    if args.train_for_single_ep:
+    if args.train_for_single_ep: # Legacy
         writer.add_scalar('train/pred_loss_ep'+str(ep), pred_loss_tot/tot_batches, epoch)
         if args.joint_estimate:
             writer.add_scalar('train/est_loss_ep'+str(ep), est_loss_tot/tot_batches, epoch)
@@ -159,8 +167,6 @@ def train_model(train_loader, optim, epoch, epochs, writer, model, args, weight_
         writer.add_scalar('train/pred_loss', pred_loss_tot/tot_batches, epoch)
         if args.joint_estimate:
             writer.add_scalar('train/est_loss', est_loss_tot/tot_batches, epoch)
-            if args.joint_est_quantized:
-                writer.add_scalar('train/est_metric', est_metric_tot/tot_batches, epoch)
         writer.add_scalar('train/pred_metric', pred_metric_tot/tot_batches, epoch)
         writer.add_scalar('train/false_neg', false_negative_tot/tot_elem, epoch)
         writer.add_scalar('train/false_pos', false_positive_tot/tot_elem, epoch)
@@ -219,18 +225,20 @@ def test_model(test_loader, optim, epoch, epochs, writer, model, args, weight_ba
             # The estimation output will be of size [N (batched),1] for width
             true_width = data['width'].to(device).float().unsqueeze(1)
             true_speed = data['speed'].to(device).float().unsqueeze(1)
-            true_est = torch.cat([true_width, true_speed], dim=1)
+            true_x = data['alphax'].to(device).float().unsqueeze(1)
+            true_y = data['alphay'].to(device).float().unsqueeze(1)
+            true_est = torch.cat([true_width, true_speed, true_x, true_y], dim=1)
             if args.joint_est_quantized:
-                # TODO: Take care of other parameters; now only takes width
-                all_est_true = ((all_est_true-0.5)//0.5).long()
-                est_loss = F.nll_loss(y_est, all_est_true)
-                est_metric_tot = cohen_kappa_score(
-                            torch.flatten(y_est.argmax(dim=1)).cpu().numpy(),
-                            torch.flatten(all_est_true).cpu().numpy()
-                            )
+                raise NotImplementedError
             else:
                 # Continuous regressive estimation of parameters
                 est_loss = F.mse_loss(y_est, true_est)
+
+                writer.add_scalar('test/diff_width_epoch_'+str(epoch), (y_est[:, 0]-true_est[:, 0]).abs().sum()/y_est.shape[0], tot_batches)
+                writer.add_scalar('test/diff_speed_epoch_'+str(epoch), (y_est[:, 1]-true_est[:, 1]).abs().sum()/y_est.shape[0], tot_batches)
+                writer.add_scalar('test/diff_alphax_epoch_'+str(epoch), (y_est[:, 2]-true_est[:, 2]).abs().sum()/y_est.shape[0], tot_batches)
+                writer.add_scalar('test/diff_alphay_epoch_'+str(epoch), (y_est[:, 3]-true_est[:, 3]).abs().sum()/y_est.shape[0], tot_batches)
+
             loss = est_loss + pred_loss
         else:
             loss = pred_loss

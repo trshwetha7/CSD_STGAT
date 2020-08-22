@@ -83,7 +83,7 @@ class DatasetCSD(Dataset):
                                 elif 'label' in filename:
                                     self.file_dict[str(ep_id)+'y'] = os.path.join(
                                         root, filename)
-                        
+
 
             # If list is empty, will download dataset.
             if len(self.file_dict) == 0:
@@ -536,6 +536,8 @@ class DatasetCSD(Dataset):
             new_ep_id = 0
             old_ep_list = self.episode_lst
             old_file_dict = self.file_dict.copy()
+            maxes = [np.NINF, np.NINF, np.NINF, np.NINF]
+            # Normalize tup[2], tup[3], tup[4], tup[5] to the range of [1,0]
             for ep in old_ep_list:
                 tup = old_file_dict[ep]
                 labels = tup[1]
@@ -556,6 +558,35 @@ class DatasetCSD(Dataset):
                     )
                     new_ep_id += 1
             self.episode_lst = list(range(new_ep_id))
+
+            if args.normalize_params:
+                # Create a matrix of numbers
+                mtx_temp = []
+                for ep in self.episode_lst:
+                    tup = self.file_dict[ep]
+                    mtx_temp.append( torch.tensor( [tup[2], tup[3], tup[4], tup[5]] ).reshape((1,4)) )
+
+                mtx_params = torch.cat(mtx_temp, dim=0)
+                print(mtx_params.shape)
+
+                # Create the min max scaler and scale the parameters to 0-1 range
+                T = sklearn.preprocessing.MinMaxScaler()
+                mtx_params = T.fit_transform(mtx_params)
+
+                # Put back the new modified parameters
+                for ep in self.episode_lst:
+                    tup = self.file_dict[ep]
+                    self.file_dict[ep] = (
+                        tup[0],
+                        tup[1],
+                        mtx_params[ep, 0],
+                        mtx_params[ep, 1],
+                        mtx_params[ep, 2],
+                        mtx_params[ep, 3],
+                        tup[6],
+                        tup[7]
+                    )
+
 
     def summarize(self):
         """
