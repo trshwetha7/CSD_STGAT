@@ -75,9 +75,9 @@ def print_progress_bar(
 
 
 def train_model(train_loader, optim, epoch, epochs, writer, model, args, weight_balancing, device, ep=-1):
-    print_progress_bar(epoch,
-                epochs,
-                prefix='Training:\t',
+    print_progress_bar(0,
+                len(train_loader),
+                prefix='Training progress:\t',
                 suffix='At epoch {}'.format(epoch),
                 length=50)
     model.train()
@@ -92,6 +92,11 @@ def train_model(train_loader, optim, epoch, epochs, writer, model, args, weight_
     tot_elem = 0
 
     for data in train_loader:
+        print_progress_bar(tot_batches,
+            len(train_loader),
+            prefix='Training progress:\t',
+            suffix='At epoch {}'.format(epoch),
+            length=50)
         x = data['x'].to(device).long()
         y_true = data['y'].to(device).long()
         y_true = torch.flatten(y_true, 0, 1)
@@ -163,6 +168,11 @@ def train_model(train_loader, optim, epoch, epochs, writer, model, args, weight_
 
 def test_model(test_loader, optim, epoch, epochs, writer, model, args, weight_balancing, device, ep=-1):
     model.eval()
+    print_progress_bar(0,
+                len(test_loader),
+                prefix='Testing progress:\t',
+                suffix='At epoch {}'.format(epoch),
+                length=50)
 
     pred_loss_tot = 0
     est_loss_tot = 0
@@ -174,6 +184,11 @@ def test_model(test_loader, optim, epoch, epochs, writer, model, args, weight_ba
     tot_elem = 0
 
     for data in test_loader:
+        print_progress_bar(tot_batches,
+            len(test_loader),
+            prefix='Testing progress:\t',
+            suffix='At epoch {}'.format(epoch),
+            length=50)
         x = data['x'].to(device).long()
         y_true = data['y'].to(device).long()
         y_true = torch.flatten(y_true, 0, 1)
