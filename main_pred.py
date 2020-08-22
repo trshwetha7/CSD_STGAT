@@ -11,6 +11,7 @@ import os
 import shutil
 from modules.utils import print_progress_bar, train_model, test_model, k_fold
 from modules.parse_args import parse_main
+import time
 
 from modules.nets.graph_network import graph_network
 from get_dataset import DatasetCSD
@@ -31,11 +32,12 @@ sequence_len = arg_dict['sequence_len']
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 weight_balancing = arg_dict['weight_balancing'].to(device)
 
-if os.path.exists(args.log_path):
+log_path = args.log_path + args.net + "_" + time.strftime('%Hh%Mm%Ss_on_%b_%d_%Y')
+if os.path.exists(log_path):
     # Delete existing logs in the same directory
-    shutil.rmtree(args.log_path)
-os.makedirs(args.log_path)
-writer = SummaryWriter(args.log_path)  # Writer for logging tensorboard
+    shutil.rmtree(log_path)
+os.makedirs(log_path)
+writer = SummaryWriter(log_path)  # Writer for logging tensorboard
 
 # Info flow model has been removed, please refer back to previous commits
 if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
@@ -62,6 +64,12 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
                   'EEG_elec': args.EEG_elec,
                   'readout_type': args.readout_type
                   }
+
+    write_config_file = log_path + '/configs/config_' + args.net + "_"  + time.strftime('%Hh%Mm%Ss_on_%b_%d_%Y')
+    if not os.path.exists(log_path + '/configs'):
+        os.makedirs(log_path + '/configs')
+    with open(write_config_file + '.txt', 'w') as f:
+        f.write("""Model: {}\n\nparams={}\n\n\n""".format(args.net, net_struct))
 
     model = graph_network(args.classes,
                               DGL_g,
