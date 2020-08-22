@@ -567,7 +567,6 @@ class DatasetCSD(Dataset):
                     mtx_temp.append( torch.tensor( [tup[2], tup[3], tup[4], tup[5]] ).reshape((1,4)) )
 
                 mtx_params = torch.cat(mtx_temp, dim=0)
-                print(mtx_params.shape)
 
                 # Create the min max scaler and scale the parameters to 0-1 range
                 T = sklearn.preprocessing.MinMaxScaler()
