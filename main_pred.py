@@ -125,5 +125,15 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
             val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False)
 
             for epoch in range(args.epochs):
-                train_model(train_loader, optim, epoch, args.epochs, writer, model, args, weight_balancing, device)
-                test_model(test_loader, optim, epoch, args.epochs, writer, model, args, weight_balancing, device)
+                train_res = train_model(train_loader, optim, epoch, args.epochs, writer, model, args, weight_balancing, device)
+                test_res = test_model(test_loader, optim, epoch, args.epochs, writer, model, args, weight_balancing, device)
+                if epoch % 2 == 0:
+                    try:
+                        from modules.mailgun.mailgun import send
+                        subject = 'Result for Model: {}, {} sensors, {} layers, {} hidden, {} joint_layer'.format(
+                            args.net, args.EEG_elec, args.layers, args.embedding_size, args.joint_in_layer)
+                        body = """Model: {} epoch: {} \n\n train_metric: {}, test_metric: {}\n\n\n\nnet_params={}\n\n log_path:{}""" \
+                            .format(args.net, epoch, train_res, test_res, net_struct, log_path)
+                        send(subject, body)
+                    except:
+                        pass
