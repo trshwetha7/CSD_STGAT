@@ -65,6 +65,7 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
                   'readout_type': args.readout_type
                   }
 
+    print("start running net with config {}".format(net_struct))
     write_config_file = log_path + '/configs/config_' + args.net + "_"  + time.strftime('%Hh%Mm%Ss_on_%b_%d_%Y')
     if not os.path.exists(log_path + '/configs'):
         os.makedirs(log_path + '/configs')
@@ -115,7 +116,8 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
                val_idx) in enumerate(zip(*k_fold(dataset, args.folds))):
 
             # TODO: Report accuracy for each fold independently
-
+            if fold != 0:
+                pass # skip cross validation for paramter search
             train_dataset = dataset.split(train_idx)
             test_dataset = dataset.split(test_idx)
             val_dataset = dataset.split(val_idx)
@@ -127,13 +129,13 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
             for epoch in range(args.epochs):
                 train_res = train_model(train_loader, optim, epoch, args.epochs, writer, model, args, weight_balancing, device)
                 test_res = test_model(test_loader, optim, epoch, args.epochs, writer, model, args, weight_balancing, device)
-                if epoch % 2 == 0:
+                if epoch % 1 == 0:
                     try:
                         from modules.mailgun.mailgun import send
                         subject = 'Result for Model: {}, {} sensors, {} layers, {} hidden, {} joint_layer'.format(
-                            args.net, args.EEG_elec, args.layers, args.embedding_size, args.joint_in_layer)
-                        body = """Model: {} epoch: {} \n\n train_metric: {}, test_metric: {}\n\n\n\nnet_params={}\n\n log_path:{}""" \
-                            .format(args.net, epoch, train_res, test_res, net_struct, log_path)
+                            args.net, args.EEG_elec, args.layers, args.hiddens, args.joint_in_layer)
+                        body = """Model: {} fold: {}, epoch: {} \n\n train_metric: {}, test_metric: {}\n\n\n\nnet_params={}\n\n log_path:{}""" \
+                            .format(args.net, fold, epoch, train_res, test_res, net_struct, log_path)
                         send(subject, body)
                     except:
                         pass

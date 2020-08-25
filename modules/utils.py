@@ -170,7 +170,7 @@ def train_model(train_loader, optim, epoch, epochs, writer, model, args, weight_
         writer.add_scalar('train/pred_metric', pred_metric_tot/tot_batches, epoch)
         writer.add_scalar('train/false_neg', false_negative_tot/tot_elem, epoch)
         writer.add_scalar('train/false_pos', false_positive_tot/tot_elem, epoch)
-    res = {'est_loss': est_loss}
+    res = {'avg_est_loss': est_loss_tot.item()/tot_batches}
     return res
 
 
@@ -269,5 +269,5 @@ def test_model(test_loader, optim, epoch, epochs, writer, model, args, weight_ba
         writer.add_scalar('test/false_neg', false_negative_tot/tot_elem, epoch)
         writer.add_scalar('test/false_pos', false_positive_tot/tot_elem, epoch)
 
-    res = {'est_loss': est_loss}
+    res = {'avg_est_loss': est_loss_tot.item()/tot_batches}
     return res
