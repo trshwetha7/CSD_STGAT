@@ -117,7 +117,7 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
 
             # TODO: Report accuracy for each fold independently
             if fold != 0:
-                pass # skip cross validation for paramter search
+                break # skip cross validation for paramter search
             train_dataset = dataset.split(train_idx)
             test_dataset = dataset.split(test_idx)
             val_dataset = dataset.split(val_idx)
@@ -132,8 +132,8 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
                 if epoch % 1 == 0:
                     try:
                         from modules.mailgun.mailgun import send
-                        subject = 'Result for Model: {}, {} sensors, {} layers, {} hidden, {} joint_layer'.format(
-                            args.net, args.EEG_elec, args.layers, args.hiddens, args.joint_in_layer)
+                        subject = 'Result for Model: {}, {} sensors, {} layers, {} hidden, {} joint_layer, {} classes'.format(
+                            args.net, args.EEG_elec, args.layers, args.hiddens, args.joint_in_layer, classes)
                         body = """Model: {} fold: {}, epoch: {} \n\n train_metric: {}, test_metric: {}\n\n\n\nnet_params={}\n\n log_path:{}""" \
                             .format(args.net, fold, epoch, train_res, test_res, net_struct, log_path)
                         send(subject, body)
