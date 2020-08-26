@@ -1,3 +1,5 @@
+# code for automatically running experiments
+# for tmux scripting, see https://www.peterdebelak.com/blog/tmux-scripting/
 code=main_pred.py
 dataset=large_mixed_dataset_EEG_elec_256_Subject_1
 dataset_size=300

@@ -49,7 +49,7 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
         sensor_locs = loadmat('./Data/matlab_data_generation/sensor_locs-20.mat')['sensor_locs']
 
     net_struct = {'hiddens': args.hiddens,
-                  'embed_size': args.embedding_size,
+                  'embed_size': args.embedding_size,  # vector embedding for categorical label
                   'layers': args.layers,
                   'heads': args.heads,
                   'residual': args.use_residual,
