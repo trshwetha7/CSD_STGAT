@@ -64,7 +64,8 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
                   'EEG_elec': args.EEG_elec,
                   'readout_type': args.readout_type,
                   'est_net_hiddens': args.est_net_hiddens,
-                  'est_net_layers': args.est_net_layers
+                  'est_net_layers': args.est_net_layers,
+                  'classes': classes
                   }
 
     print("start running net with config {}".format(net_struct))
@@ -116,8 +117,8 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
             if epoch % 1 == 0:
                 try:
                     from modules.mailgun.mailgun import send
-                    subject = 'Result for Model: {}, {} sensors, {} layers, {} hidden, {} joint_layer, {} classes'.format(
-                        args.net, args.EEG_elec, args.layers, args.hiddens, args.joint_in_layer, classes)
+                    subject = 'logpath{} Model: {}, {} sensors, {} layers, {} hidden, {} joint_layer, {} classes'.format(
+                        log_path, args.net, args.EEG_elec, args.layers, args.hiddens, args.joint_in_layer, classes)
                     body = """Model: {} fold: {}, epoch: {} \n\n train_metric: {}, test_metric: {}\n\n\n\nnet_params={}\n\n log_path:{}""" \
                         .format(args.net, fold, epoch, train_res, test_res, net_struct, log_path)
                     send(subject, body)
