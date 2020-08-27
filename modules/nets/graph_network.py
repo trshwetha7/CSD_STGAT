@@ -92,10 +92,10 @@ class graph_network(nn.Module):
             if net_struct['joint_est_net'] == 'MLP':
                 if not net_struct['joint_est_quantized']:
                     self.net_est = MLP(net_struct['hiddens'] * net_struct['EEG_elec'],
-                                    256,
-                                    3,
+                                    net_struct['est_net_hiddens'],
                                     4,
-                                    0.3)
+                                    net_struct['est_net_layers'],
+                                    dropout)
                 else:
                     raise NotImplementedError
 
@@ -103,9 +103,9 @@ class graph_network(nn.Module):
                 if not net_struct['joint_est_quantized']:
                     self.net_est = GraphSAGE_est(adj,
                                                 net_struct['hiddens'],
-                                                512,
+                                                net_struct['est_net_hiddens'],
                                                 4,
-                                                3,
+                                                net_struct['est_net_layers'],
                                                 activation_func,
                                                 dropout,
                                                 aggre,

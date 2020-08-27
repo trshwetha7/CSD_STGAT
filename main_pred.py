@@ -62,7 +62,9 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
                   'joint_est_net': args.joint_est_net,
                   'joint_est_quantized': args.joint_est_quantized,
                   'EEG_elec': args.EEG_elec,
-                  'readout_type': args.readout_type
+                  'readout_type': args.readout_type,
+                  'est_net_hiddens': args.est_net_hiddens,
+                  'est_net_layers': args.est_net_layers
                   }
 
     print("start running net with config {}".format(net_struct))

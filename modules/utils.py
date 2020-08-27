@@ -4,6 +4,7 @@ import numpy as np
 from sklearn.model_selection import KFold
 import torch
 import torch.nn.functional as F
+import warnings
 from sklearn.metrics import cohen_kappa_score
 
 def stack_batch_graph(x,adj):
@@ -114,10 +115,18 @@ def train_model(train_loader, optim, epoch, epochs, writer, model, args, weight_
                         weight=weight_balancing
                         )
         y_pred = torch.argmax(y_pred, dim=1)
-        pred_metric_tot += cohen_kappa_score(
-                            torch.flatten(y_pred).cpu().numpy(),
-                            torch.flatten(y_true).cpu().numpy()
-                            )
+        with warnings.catch_warnings():
+            # Ignore the runtime errors caused by 100% correct
+            warnings.simplefilter("ignore")
+            score = cohen_kappa_score(
+                                torch.flatten(y_pred).cpu().numpy(),
+                                torch.flatten(y_true).cpu().numpy()
+                                )
+        if np.isnan(score):
+            # Cohen's kappa can't return 1
+            pred_metric_tot += 1
+        else:
+            pred_metric_tot += score
         false_negative_tot += torch.logical_and(y_pred==0, y_true!=0).float().sum().detach()
         false_positive_tot += torch.logical_and(y_pred!=0, y_true==0).float().sum().detach()
         tot_elem += y_pred.numel()
@@ -215,10 +224,18 @@ def test_model(test_loader, optim, epoch, epochs, writer, model, args, weight_ba
                         weight=weight_balancing
                         )
         y_pred = torch.argmax(y_pred, dim=1)
-        pred_metric_tot += cohen_kappa_score(
-                            torch.flatten(y_pred).cpu().numpy(),
-                            torch.flatten(y_true).cpu().numpy()
-                            )
+        with warnings.catch_warnings():
+            # Ignore the runtime errors caused by 100% correct
+            warnings.simplefilter("ignore")
+            score = cohen_kappa_score(
+                                torch.flatten(y_pred).cpu().numpy(),
+                                torch.flatten(y_true).cpu().numpy()
+                                )
+        if np.isnan(score):
+            # Cohen's kappa can't return 1
+            pred_metric_tot += 1
+        else:
+            pred_metric_tot += score
         false_negative_tot += torch.logical_and(y_pred==0, y_true!=0).float().sum()
         false_positive_tot += torch.logical_and(y_pred!=0, y_true==0).float().sum()
         tot_elem += y_pred.numel()
