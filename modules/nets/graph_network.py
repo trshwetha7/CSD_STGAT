@@ -81,6 +81,7 @@ class graph_network(nn.Module):
             raise NotImplementedError
         self.hiddens = net_struct['hiddens']
         device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+        self.sensor_locs = torch.tensor(sensor_locs).to(device).float()
 
         if net_struct['joint_est']:
 
@@ -110,7 +111,8 @@ class graph_network(nn.Module):
                                                 dropout,
                                                 aggre,
                                                 net_struct['readout_type'],
-                                                net_struct['k']
+                                                net_struct['k'],
+                                                self.sensor_locs
                                                 )
                 else:
                     raise NotImplementedError
@@ -123,7 +125,6 @@ class graph_network(nn.Module):
             self.joint_est = False
 
         self.EEG_elec = net_struct['EEG_elec']
-        self.sensor_locs = torch.tensor(sensor_locs).to(device).float()
         self.conditional = conditional
         self.step_feat = step_feat
 

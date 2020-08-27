@@ -74,7 +74,8 @@ class GraphSAGE_est(nn.Module):
                  dropout,
                  aggregator_type,
                  readout_type,
-                 k=1):
+                 k=1,
+                 sensor_locs=None):
         super(GraphSAGE_est, self).__init__()
         self.net = GraphSAGE(g, in_feats, n_hidden, n_hidden, n_layers, activation, dropout, aggregator_type)
         if readout_type == 'mean':
@@ -88,7 +89,14 @@ class GraphSAGE_est(nn.Module):
             self.k = k
         else:
             raise NotImplementedError
-        self.out_MLP = MLP(n_hidden, n_hidden, 2, est_params_num, 0.3)
+
+        if readout_type == 'topk':
+            # TODO: this only takes the max values, want to also add the index of values
+            self.out_MLP = MLP(n_hidden*self.k+3*g.number_of_nodes(), n_hidden, 2, est_params_num, 0.3)
+        else:
+            self.out_MLP = MLP(n_hidden+3*g.number_of_nodes(), n_hidden, 2, est_params_num, 0.3)
+
+        self.sensor_locs = torch.flatten(sensor_locs).unsqueeze(0)
 
     def forward(self, features):
         h, g = self.net(features, return_g=True)
@@ -97,7 +105,11 @@ class GraphSAGE_est(nn.Module):
         if not hasattr(self, 'k'):
             out = self.readout(g, 'h')
         else:
-            out = self.readout(g, 'h', self.k)
+            # TODO: this only takes the max values, want to also add the index of values
+            out = torch.flatten(self.readout(g, 'h', self.k)[0],1)
+    
+        if self.sensor_locs is not None:
+            out = torch.cat([out, self.sensor_locs.repeat(out.shape[0], 1)], dim=1)
 
         return self.out_MLP(out)
 
