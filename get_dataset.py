@@ -532,7 +532,6 @@ class DatasetCSD(Dataset):
         new_ep_id = 0
         old_ep_list = self.episode_lst
         old_file_dict = self.file_dict.copy()
-        maxes = [np.NINF, np.NINF, np.NINF, np.NINF]
         # Normalize tup[2], tup[3], tup[4], tup[5] to the range of [1,0]
         for ep in old_ep_list:
             tup = old_file_dict[ep]

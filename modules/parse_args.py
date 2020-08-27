@@ -11,7 +11,7 @@ def parse_main():
     Parameters for the problem.
     """
     parser.add_argument('--seed', type=int, default=555)
-    parser.add_argument('--log_path', type=str, default='runs/default')
+    parser.add_argument('--log_path', type=str, default='runs/')
     parser.add_argument('--visualize', action='store_true')  # true with flag; false without flag
     parser.add_argument('--viz_path', type=str, default='visualizations/default')
     parser.add_argument('--no_shuffle_steps', action='store_false')
