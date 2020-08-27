@@ -81,6 +81,7 @@ class graph_network(nn.Module):
             raise NotImplementedError
         self.hiddens = net_struct['hiddens']
         device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+        self.sensor_locs = torch.tensor(sensor_locs).to(device).float()
 
         if net_struct['joint_est']:
 
@@ -93,8 +94,8 @@ class graph_network(nn.Module):
                 if not net_struct['joint_est_quantized']:
                     self.net_est = MLP(net_struct['hiddens'] * net_struct['EEG_elec'],
                                     net_struct['est_net_hiddens'],
-                                    4,
                                     net_struct['est_net_layers'],
+                                    4,
                                     dropout)
                 else:
                     raise NotImplementedError
@@ -104,13 +105,14 @@ class graph_network(nn.Module):
                     self.net_est = GraphSAGE_est(adj,
                                                 net_struct['hiddens'],
                                                 net_struct['est_net_hiddens'],
-                                                4,
                                                 net_struct['est_net_layers'],
+                                                4,
                                                 activation_func,
                                                 dropout,
                                                 aggre,
                                                 net_struct['readout_type'],
-                                                net_struct['k']
+                                                net_struct['k'],
+                                                self.sensor_locs
                                                 )
                 else:
                     raise NotImplementedError
@@ -123,7 +125,6 @@ class graph_network(nn.Module):
             self.joint_est = False
 
         self.EEG_elec = net_struct['EEG_elec']
-        self.sensor_locs = torch.tensor(sensor_locs).to(device).float()
         self.conditional = conditional
         self.step_feat = step_feat
 
