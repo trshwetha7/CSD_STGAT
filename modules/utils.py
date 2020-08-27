@@ -162,23 +162,12 @@ def train_model(train_loader, optim, epoch, epochs, writer, model, args, weight_
         loss.backward()
         optim.step()
 
-    if args.train_for_single_ep: # Legacy
-        writer.add_scalar('train/pred_loss_ep'+str(ep), pred_loss_tot/tot_batches, epoch)
-        if args.joint_estimate:
-            writer.add_scalar('train/est_loss_ep'+str(ep), est_loss_tot/tot_batches, epoch)
-            if args.joint_est_quantized:
-                writer.add_scalar('train/est_metric_ep'+str(ep), est_metric_tot/tot_batches, epoch)
-        writer.add_scalar('train/pred_metric_ep'+str(ep), pred_metric_tot/tot_batches, epoch)
-        writer.add_scalar('train/false_neg_ep'+str(ep), false_negative_tot/tot_elem, epoch)
-        writer.add_scalar('train/false_pos_ep'+str(ep), false_positive_tot/tot_elem, epoch)
-
-    else:
-        writer.add_scalar('train/pred_loss', pred_loss_tot/tot_batches, epoch)
-        if args.joint_estimate:
-            writer.add_scalar('train/est_loss', est_loss_tot/tot_batches, epoch)
-        writer.add_scalar('train/pred_metric', pred_metric_tot/tot_batches, epoch)
-        writer.add_scalar('train/false_neg', false_negative_tot/tot_elem, epoch)
-        writer.add_scalar('train/false_pos', false_positive_tot/tot_elem, epoch)
+    writer.add_scalar('train/pred_loss', pred_loss_tot/tot_batches, epoch)
+    if args.joint_estimate:
+        writer.add_scalar('train/est_loss', est_loss_tot/tot_batches, epoch)
+    writer.add_scalar('train/pred_metric', pred_metric_tot/tot_batches, epoch)
+    writer.add_scalar('train/false_neg', false_negative_tot/tot_elem, epoch)
+    writer.add_scalar('train/false_pos', false_positive_tot/tot_elem, epoch)
     res = {'avg_est_loss': est_loss_tot.item()/tot_batches,
            'avg_pred_metric': pred_metric_tot.item()/tot_batches}
     return res
@@ -267,25 +256,14 @@ def test_model(test_loader, optim, epoch, epochs, writer, model, args, weight_ba
         if args.joint_estimate:
             est_loss_tot += est_loss
 
-    if args.train_for_single_ep:
-        writer.add_scalar('est/pred_loss_ep'+str(ep), pred_loss_tot/tot_batches, epoch)
-        if args.joint_estimate:
-            writer.add_scalar('test/est_loss_ep'+str(ep), est_loss_tot/tot_batches, epoch)
-            if args.joint_est_quantized:
-                writer.add_scalar('test/est_metric_ep'+str(ep), est_metric_tot/tot_batches, epoch)
-        writer.add_scalar('test/pred_metric_ep'+str(ep), pred_metric_tot/tot_batches, epoch)
-        writer.add_scalar('test/false_neg_ep'+str(ep), false_negative_tot/tot_elem, epoch)
-        writer.add_scalar('test/false_pos_ep'+str(ep), false_positive_tot/tot_elem, epoch)
-
-    else:
-        writer.add_scalar('test/pred_loss', pred_loss_tot/tot_batches, epoch)
-        if args.joint_estimate:
-            writer.add_scalar('test/est_loss', est_loss_tot/tot_batches, epoch)
-            if args.joint_est_quantized:
-                writer.add_scalar('test/est_metric', est_metric_tot/tot_batches, epoch)
-        writer.add_scalar('test/pred_metric', pred_metric_tot/tot_batches, epoch)
-        writer.add_scalar('test/false_neg', false_negative_tot/tot_elem, epoch)
-        writer.add_scalar('test/false_pos', false_positive_tot/tot_elem, epoch)
+    writer.add_scalar('test/pred_loss', pred_loss_tot/tot_batches, epoch)
+    if args.joint_estimate:
+        writer.add_scalar('test/est_loss', est_loss_tot/tot_batches, epoch)
+        if args.joint_est_quantized:
+            writer.add_scalar('test/est_metric', est_metric_tot/tot_batches, epoch)
+    writer.add_scalar('test/pred_metric', pred_metric_tot/tot_batches, epoch)
+    writer.add_scalar('test/false_neg', false_negative_tot/tot_elem, epoch)
+    writer.add_scalar('test/false_pos', false_positive_tot/tot_elem, epoch)
 
     res = {'avg_est_loss': est_loss_tot.item() / tot_batches,
            'avg_pred_metric': pred_metric_tot.item() / tot_batches}
