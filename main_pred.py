@@ -95,49 +95,31 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
     dataset.modify_pred_dataset(args)
     # Create the prediction dataset
     
-    if args.train_for_single_ep:
-        # If train and test the net only on a single episode
-        for ep in range(len(dataset)):
-            print('-------\nEpisode ' + str(ep))
-            print_progress_bar(0,
-                           args.epochs,
-                           prefix='Training:\t',
-                           suffix='Complete',
-                           length=50)
+    # Split the dataset into train, test, validation
+    for fold, (train_idx, test_idx,
+            val_idx) in enumerate(zip(*k_fold(dataset, args.folds))):
 
-            for epoch in range(args.epochs):
-                # TODO: Write a method in dataset object to create the required dataset
-                train_loader = None
-                test_loader = None
-                train_model(train_loader, optim, epoch, args.epochs, writer, model, args, weight_balancing, device, ep=ep)
-                test_model(test_loader, optim, epoch, args.epochs, writer, model, args, weight_balancing, device, ep=ep)
+        # TODO: Report accuracy for each fold independently
+        if fold != 0:
+            break # skip cross validation for paramter search
+        train_dataset = dataset.split(train_idx)
+        test_dataset = dataset.split(test_idx)
+        val_dataset = dataset.split(val_idx)
 
-    else:
-        # Split the dataset into train, test, validation
-        for fold, (train_idx, test_idx,
-               val_idx) in enumerate(zip(*k_fold(dataset, args.folds))):
+        train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True)
+        test_loader = DataLoader(test_dataset, batch_size=args.batch_size, shuffle=False)
+        val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False)
 
-            # TODO: Report accuracy for each fold independently
-            if fold != 0:
-                break # skip cross validation for paramter search
-            train_dataset = dataset.split(train_idx)
-            test_dataset = dataset.split(test_idx)
-            val_dataset = dataset.split(val_idx)
-
-            train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True)
-            test_loader = DataLoader(test_dataset, batch_size=args.batch_size, shuffle=False)
-            val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False)
-
-            for epoch in range(args.epochs):
-                train_res = train_model(train_loader, optim, epoch, args.epochs, writer, model, args, weight_balancing, device)
-                test_res = test_model(test_loader, optim, epoch, args.epochs, writer, model, args, weight_balancing, device)
-                if epoch % 1 == 0:
-                    try:
-                        from modules.mailgun.mailgun import send
-                        subject = 'Result for Model: {}, {} sensors, {} layers, {} hidden, {} joint_layer, {} classes'.format(
-                            args.net, args.EEG_elec, args.layers, args.hiddens, args.joint_in_layer, classes)
-                        body = """Model: {} fold: {}, epoch: {} \n\n train_metric: {}, test_metric: {}\n\n\n\nnet_params={}\n\n log_path:{}""" \
-                            .format(args.net, fold, epoch, train_res, test_res, net_struct, log_path)
-                        send(subject, body)
-                    except:
-                        pass
+        for epoch in range(args.epochs):
+            train_res = train_model(train_loader, optim, epoch, args.epochs, writer, model, args, weight_balancing, device)
+            test_res = test_model(test_loader, optim, epoch, args.epochs, writer, model, args, weight_balancing, device)
+            if epoch % 1 == 0:
+                try:
+                    from modules.mailgun.mailgun import send
+                    subject = 'Result for Model: {}, {} sensors, {} layers, {} hidden, {} joint_layer, {} classes'.format(
+                        args.net, args.EEG_elec, args.layers, args.hiddens, args.joint_in_layer, classes)
+                    body = """Model: {} fold: {}, epoch: {} \n\n train_metric: {}, test_metric: {}\n\n\n\nnet_params={}\n\n log_path:{}""" \
+                        .format(args.net, fold, epoch, train_res, test_res, net_struct, log_path)
+                    send(subject, body)
+                except:
+                    pass

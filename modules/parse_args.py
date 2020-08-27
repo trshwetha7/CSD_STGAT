@@ -34,7 +34,6 @@ def parse_main():
     parser.add_argument('--parallel', action='store_true')  
     parser.add_argument('--step_feat', type=int, default=100)
     parser.add_argument('--conditional', action='store_true')
-    parser.add_argument('--train_for_single_ep', action='store_true')
     parser.add_argument('--pred_len', type=int, default=300)
 
     # Parameter estimation part
