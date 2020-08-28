@@ -75,9 +75,12 @@ class GraphSAGE_est(nn.Module):
                  aggregator_type,
                  readout_type,
                  k=1,
-                 sensor_locs=None):
+                 sensor_locs=None,
+                 exp_architecture=None):
         super(GraphSAGE_est, self).__init__()
+
         self.net = GraphSAGE(g, in_feats, n_hidden, n_hidden, n_layers, activation, dropout, aggregator_type)
+
         if readout_type == 'mean':
             self.readout = dgl.mean_nodes
         elif readout_type == 'max':
@@ -90,11 +93,20 @@ class GraphSAGE_est(nn.Module):
         else:
             raise NotImplementedError
 
-        if readout_type == 'topk':
-            # TODO: this only takes the max values, want to also add the index of values
-            self.out_MLP = MLP(n_hidden*self.k+3*g.number_of_nodes(), n_hidden, 2, est_params_num, 0.3)
+        self.exp = exp_architecture
+        if self.exp is not None:
+            if self.exp == 2:
+                self.embedding = nn.Embedding(g.number_of_nodes(), 5)
+                addition = g.number_of_nodes() * n_hidden
+            elif self.exp == 1:
+                addition = g.number_of_nodes() * 10
         else:
-            self.out_MLP = MLP(n_hidden+3*g.number_of_nodes(), n_hidden, 2, est_params_num, 0.3)
+            addition = 0
+
+        if readout_type == 'topk':
+            self.out_MLP = MLP(n_hidden*self.k+2*g.number_of_nodes()+addition, n_hidden, 2, est_params_num, 0.3)
+        else:
+            self.out_MLP = MLP(n_hidden+2*g.number_of_nodes()+addition, n_hidden, 2, est_params_num, 0.3)
 
         self.sensor_locs = torch.flatten(sensor_locs).unsqueeze(0)
 
@@ -105,8 +117,23 @@ class GraphSAGE_est(nn.Module):
         if not hasattr(self, 'k'):
             out = self.readout(g, 'h')
         else:
-            # TODO: this only takes the max values, want to also add the index of values
             out = torch.flatten(self.readout(g, 'h', self.k)[0],1)
+
+        if self.exp == 1 or self.exp == 2:
+            # Experimental structure of using topk (k=2) index
+            out_ind = dgl.topk_nodes(g, 'h', 2)[1]
+            if self.exp == 1:
+                out_ind_one_hot = F.one_hot(out_ind, num_classes=self.g.number_of_nodes())
+                out_ind_one_hot = torch.sum(out_ind_one_hot, dim=1)
+                out_ind = torch.flatten(out_ind_one_hot, start_dim=1)
+            else:
+                out_ind = self.embedding(out_ind)
+                out_ind = torch.flatten(out_ind, start_dim=1)
+            out = torch.cat([out, out_ind], dim=1)
+        elif self.exp is None:
+            pass
+        else:
+            raise NotImplementedError
     
         if self.sensor_locs is not None:
             out = torch.cat([out, self.sensor_locs.repeat(out.shape[0], 1)], dim=1)

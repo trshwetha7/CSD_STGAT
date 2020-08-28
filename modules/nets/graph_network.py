@@ -34,7 +34,7 @@ class graph_network(nn.Module):
         if net == 'GraphSage':
             self.graph_layers = GraphSAGE(
                                         adj,
-                                        net_struct['embed_size'] * step_feat + 3,
+                                        net_struct['embed_size'] * step_feat + 2,
                                         net_struct['hiddens'],
                                         classes,
                                         net_struct['layers'],
@@ -46,7 +46,7 @@ class graph_network(nn.Module):
             self.graph_layers = GAT(
                                     adj,
                                     net_struct['layers'],
-                                    net_struct['embed_size'] * step_feat + 3,
+                                    net_struct['embed_size'] * step_feat + 2,
                                     net_struct['hiddens'],
                                     classes,
                                     net_struct['heads'],
@@ -59,7 +59,7 @@ class graph_network(nn.Module):
         elif net == 'GCN':
             self.graph_layers = GCN(
                                     adj,
-                                    net_struct['embed_size'] * step_feat + 3,
+                                    net_struct['embed_size'] * step_feat + 2,
                                     net_struct['hiddens'],
                                     classes,
                                     net_struct['layers'],
@@ -69,7 +69,7 @@ class graph_network(nn.Module):
         elif net == 'TAGCN':
             self.graph_layers = TAGCN(
                                     adj,
-                                    net_struct['embed_size'] * step_feat + 3,
+                                    net_struct['embed_size'] * step_feat + 2,
                                     net_struct['hiddens'],
                                     classes,
                                     net_struct['layers'],
