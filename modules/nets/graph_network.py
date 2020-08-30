@@ -1,11 +1,12 @@
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from .graphsage import GraphSAGE, GraphSAGE_est
+from .graphsage import GraphSAGE
 from .gat import GAT
 from .gcn import GCN
 from .tagcn import TAGCN
 from .linear import MLP, MLP_class
+import dgl
 
 
 class graph_network(nn.Module):
@@ -17,8 +18,8 @@ class graph_network(nn.Module):
                  net_struct,
                  step_feat=3,
                  dropout=0.5,
-                 conditional=False,
-                 net='GraphSage'):
+                 net='GraphSage',
+                 exp_architecture=None):
         """ Use previous 'step_feat' steps of labels to predict the next step.
         """
         super().__init__()
@@ -102,30 +103,34 @@ class graph_network(nn.Module):
 
             elif net_struct['joint_est_net'] == 'GraphSage':
                 if not net_struct['joint_est_quantized']:
-                    self.net_est = GraphSAGE_est(adj,
-                                                net_struct['hiddens'],
-                                                net_struct['est_net_hiddens'],
-                                                net_struct['est_net_layers'],
-                                                4,
-                                                activation_func,
-                                                dropout,
-                                                aggre,
-                                                net_struct['readout_type'],
-                                                net_struct['k'],
-                                                self.sensor_locs
-                                                )
+                    graph_net = GraphSAGE(
+                                        adj,
+                                        net_struct['hiddens'],
+                                        net_struct['est_net_hiddens'],
+                                        net_struct['est_net_hiddens'],
+                                        net_struct['est_net_layers'],
+                                        activation_func,
+                                        dropout,
+                                        aggre
+                                        )
                 else:
                     raise NotImplementedError
-                self.net_est.to(device)
+            self.net_est = graph_est_net(
+                                        graph_net,
+                                        adj,
+                                        net_struct['est_net_hiddens'],
+                                        4,
+                                        net_struct['readout_type'],
+                                        net_struct['k'],
+                                        self.sensor_locs,
+                                        exp_architecture
+                                        )
+            self.net_est.to(device)
 
-            else:
-                # TODO: Think of other ways to reduce the parameter numbers
-                raise NotImplementedError
         else:
             self.joint_est = False
 
         self.EEG_elec = net_struct['EEG_elec']
-        self.conditional = conditional
         self.step_feat = step_feat
 
     def reset_parameters(self):
@@ -139,11 +144,8 @@ class graph_network(nn.Module):
         siz = x.shape[0]
         x = torch.flatten(x, 0, 1).squeeze(2)
     
-        if not self.conditional:
-            x_temp = torch.flatten(x[:, :, :],1,2)
-            feats = torch.cat([x_temp, self.sensor_locs.repeat(siz, 1)], dim=1)
-        else:
-            raise NotImplementedError
+        x_temp = torch.flatten(x[:, :, :],1,2)
+        feats = torch.cat([x_temp, self.sensor_locs.repeat(siz, 1)], dim=1)
 
         if not self.joint_est:
             new_feat = self.graph_layers(feats)
@@ -153,10 +155,7 @@ class graph_network(nn.Module):
 
             if self.joint_est_net_type == 'MLP':
                 est_in = torch.reshape(est_in, (x.shape[0]//self.EEG_elec, -1))
-                # Reshape to [batch, hiddeesn x num_nodes]
-            elif self.joint_est_net_type == 'GraphSage':
-                pass
-                # Do nothing
+                # Reshape to [batch, hiddens x num_nodes]
 
         if self.joint_est:
             # Estimate the parameters
@@ -168,3 +167,83 @@ class graph_network(nn.Module):
         else:
             # Output size of [elec * N, classes], [elec * N, 127 classes or 1 number]
             return F.log_softmax(new_feat, dim=1), res_est
+
+
+class graph_est_net(nn.Module):
+    def __init__(self,
+                 graph_net,
+                 g,
+                 n_hidden,
+                 est_params_num,
+                 readout_type,
+                 k=1,
+                 sensor_locs=None,
+                 exp_architecture=None):
+        super(graph_est_net, self).__init__()
+
+        self.net = graph_net
+
+        if readout_type == 'mean':
+            self.readout = dgl.mean_nodes
+        elif readout_type == 'max':
+            self.readout = dgl.max_nodes
+        elif readout_type == 'softmax':
+            self.readout = dgl.softmax_nodes
+        elif readout_type == 'topk':
+            self.readout = dgl.topk_nodes
+            self.k = k
+        else:
+            raise NotImplementedError
+
+        self.exp = exp_architecture
+        if self.exp is not None:
+            if self.exp == 2:
+                self.embedding = nn.Embedding(g.number_of_nodes(), 5)
+                addition = n_hidden * 10
+            elif self.exp == 1:
+                addition = g.number_of_nodes() * n_hidden
+        else:
+            addition = 0
+
+        if readout_type == 'topk':
+            self.out_MLP = MLP(n_hidden*self.k+2*g.number_of_nodes()+addition, n_hidden, 3, est_params_num, 0.5)
+        else:
+            self.out_MLP = MLP(n_hidden+2*g.number_of_nodes()+addition, n_hidden, 3, est_params_num, 0.5)
+
+        self.sensor_locs = torch.flatten(sensor_locs).unsqueeze(0)
+
+    def forward(self, features):
+        h, g = self.net(features, return_g=True)
+        g.ndata['h'] = h
+
+        if not hasattr(self, 'k'):
+            out = self.readout(g, 'h')
+        else:
+            out = torch.flatten(self.readout(g, 'h', self.k)[0],1)
+
+        if self.exp == 1 or self.exp == 2:
+            # Experimental structure of using topk (k=2) index
+            out_ind = dgl.topk_nodes(g, 'h', 2)[1]
+            if self.exp == 1:
+                # TODO: This is impossible due to consumption of memory
+                out_ind_one_hot = F.one_hot(out_ind, num_classes=g.number_of_nodes())
+                out_ind_one_hot = torch.sum(out_ind_one_hot, dim=1)
+                out_ind = torch.flatten(out_ind_one_hot, start_dim=1)
+            else:
+                out_ind = self.embedding(out_ind)
+                out_ind = torch.flatten(out_ind, start_dim=1)
+            out = torch.cat([out, out_ind], dim=1)
+        elif self.exp is None:
+            pass
+        else:
+            raise NotImplementedError
+    
+        if self.sensor_locs is not None:
+            out = torch.cat([out, self.sensor_locs.repeat(out.shape[0], 1)], dim=1)
+
+        return self.out_MLP(out)
+
+    def reset_parameters(self):
+        self.net.reset_parameters()
+        self.out_MLP.reset_parameters()
+

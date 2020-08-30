@@ -33,8 +33,7 @@ def parse_main():
     parser.add_argument('--net', type=str, default='RES')
     parser.add_argument('--parallel', action='store_true')  
     parser.add_argument('--step_feat', type=int, default=100)
-    parser.add_argument('--conditional', action='store_true')
-    parser.add_argument('--pred_len', type=int, default=300)
+    parser.add_argument('--patient', type=int, default=1)
 
     # Parameter estimation part
     parser.add_argument('--joint_estimate', action='store_true')
@@ -44,6 +43,7 @@ def parse_main():
     parser.add_argument('--normalize_params', action='store_true')
     parser.add_argument('--est_net_hiddens', type=int, default=512)
     parser.add_argument('--est_net_layers', type=int, default=4)
+    parser.add_argument('--exp_archi', type=int, default=None)
 
     # Dataset generation specifics
     parser.add_argument('--dataset_dir_name', type=str, default='Subject_1_elec_256_speed_8.00_width_6.00_noise_perc_0.70')

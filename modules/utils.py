@@ -6,6 +6,7 @@ import torch
 import torch.nn.functional as F
 import warnings
 from sklearn.metrics import cohen_kappa_score
+from mat73 import loadmat as loadmat73
 
 def stack_batch_graph(x,adj):
     if isinstance(adj, np.ndarray):
@@ -86,7 +87,6 @@ def train_model(train_loader, optim, epoch, epochs, writer, model, args, weight_
     pred_loss_tot = 0
     est_loss_tot = 0
     pred_metric_tot = 0
-    est_metric_tot = 0
     false_negative_tot = 0
     false_positive_tot = 0
     tot_batches = 0
@@ -268,3 +268,9 @@ def test_model(test_loader, optim, epoch, epochs, writer, model, args, weight_ba
     res = {'avg_est_loss': est_loss_tot.item() / tot_batches,
            'avg_pred_metric': pred_metric_tot.item() / tot_batches}
     return res
+
+def load_sensor_loc(args):
+    temp = loadmat73('./Data/matlab_data_generation/sensor_locs_alphax_alphay_{}_{}.mat'.format(args.patient, args.EEG_elec))
+    temp_x = np.expand_dims(temp['Alpha_x'], 1)
+    temp_y = np.expand_dims(temp['Alpha_y'], 1)
+    return torch.tensor(np.concatenate([temp_x, temp_y], axis=1))

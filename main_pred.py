@@ -5,11 +5,12 @@ import argparse
 from torch.utils.data import DataLoader
 from torch.optim import Adam
 import torch.nn.functional as F
+import signal
 from tensorboardX import SummaryWriter
-from scipy.io import loadmat
+
 import os
 import shutil
-from modules.utils import print_progress_bar, train_model, test_model, k_fold
+from modules.utils import print_progress_bar, train_model, test_model, k_fold, load_sensor_loc
 from modules.parse_args import parse_main
 import time
 
@@ -42,11 +43,9 @@ writer = SummaryWriter(log_path)  # Writer for logging tensorboard
 # Info flow model has been removed, please refer back to previous commits
 if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
     step_feat = args.step_feat
-    
-    if args.EEG_elec == 256:
-        sensor_locs = loadmat('./Data/matlab_data_generation/sensor_locs-256.mat')['sensor_locs']
-    elif args.EEG_elec == 20:
-        sensor_locs = loadmat('./Data/matlab_data_generation/sensor_locs-20.mat')['sensor_locs']
+
+    # TODO: For now, only loads one specific sensor loc file. Fix to accomadate different choices
+    sensor_locs = load_sensor_loc(args)
 
     net_struct = {'hiddens': args.hiddens,
                   'embed_size': args.embedding_size,  # vector embedding for categorical label
@@ -65,7 +64,7 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
                   'readout_type': args.readout_type,
                   'est_net_hiddens': args.est_net_hiddens,
                   'est_net_layers': args.est_net_layers,
-                  'classes': classes
+                  'exp_archi': args.exp_archi
                   }
 
     print("start running net with config {}".format(net_struct))
@@ -75,6 +74,9 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
     with open(write_config_file + '.txt', 'w') as f:
         f.write("""Model: {}\n\nparams={}\n\n\n""".format(args.net, net_struct))
 
+    sensor_locs = dataset.modify_pred_dataset(args, sensor_locs)
+    # Create the prediction dataset
+
     model = graph_network(args.classes,
                               DGL_g,
                               args.aggregation,
@@ -82,8 +84,8 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
                               net_struct,
                               args.step_feat,
                               args.dropout,
-                              args.conditional,
-                              args.net)
+                              args.net,
+                              args.exp_archi)
 
     optim = Adam(
         model.parameters(),
@@ -92,9 +94,6 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
 
     model.to(device)
     model.float()
-
-    dataset.modify_pred_dataset(args)
-    # Create the prediction dataset
     
     # Split the dataset into train, test, validation
     for fold, (train_idx, test_idx,
@@ -108,19 +107,32 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
         val_dataset = dataset.split(val_idx)
 
         train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True)
-        test_loader = DataLoader(test_dataset, batch_size=args.batch_size, shuffle=False)
+        test_loader = DataLoader(test_dataset, batch_size=args.batch_size, shuffle=True)
         val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False)
 
-        for epoch in range(args.epochs):
-            train_res = train_model(train_loader, optim, epoch, args.epochs, writer, model, args, weight_balancing, device)
-            test_res = test_model(test_loader, optim, epoch, args.epochs, writer, model, args, weight_balancing, device)
-            if epoch % 1 == 0:
-                try:
-                    from modules.mailgun.mailgun import send
-                    subject = 'logpath{} Model: {}, {} sensors, {} layers, {} hidden, {} joint_layer, {} classes'.format(
-                        log_path, args.net, args.EEG_elec, args.layers, args.hiddens, args.joint_in_layer, classes)
-                    body = """Model: {} fold: {}, epoch: {} \n\n train_metric: {}, test_metric: {}\n\n\n\nnet_params={}\n\n log_path:{}""" \
-                        .format(args.net, fold, epoch, train_res, test_res, net_struct, log_path)
-                    send(subject, body)
-                except:
-                    pass
+        try:
+            for epoch in range(args.epochs):
+                train_res = train_model(train_loader, optim, epoch, args.epochs, writer, model, args, weight_balancing, device)
+                test_res = test_model(test_loader, optim, epoch, args.epochs, writer, model, args, weight_balancing, device)
+                if epoch % 1 == 0:
+                    try:
+                        from modules.mailgun.mailgun import send
+                        subject = 'Result for Model: {}, {} sensors, {} layers, {} hidden, {} joint_layer, {} classes'.format(
+                            args.net, args.EEG_elec, args.layers, args.hiddens, args.joint_in_layer, classes)
+                        body = """Model: {} fold: {}, epoch: {} \n\n train_metric: {}, test_metric: {}\n\n\n\nnet_params={}\n\n log_path:{}""" \
+                            .format(args.net, fold, epoch, train_res, test_res, net_struct, log_path)
+                        send(subject, body)
+                    except:
+                        pass
+
+        except KeyboardInterrupt:
+            print("\n---------\nEnded early because of interrupt. Do you want to keep the log file? y/n")
+            signal.alarm(3000) # 30s of timeout
+            try:
+                input_str = raw_input()
+                signal.alarm(0)
+            except:
+                input_str = 'y'
+            if input_str == 'n':
+                shutil.rmtree(log_path)
+            exit(1)

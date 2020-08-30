@@ -20,6 +20,7 @@ from modules.utils import print_progress_bar, stack_batch_graph
 from modules.render_CSD import VisualizerCSD
 from scipy.io import loadmat
 
+
 url = 'https://cmu.box.com/shared/static/lpccngwqvqelclvo0l0eh63jj76xoi0p.tar'  # dataset url
 
 
@@ -528,7 +529,7 @@ class DatasetCSD(Dataset):
                 'subject': tup[7]
                 }
 
-    def modify_pred_dataset(self, args):
+    def modify_pred_dataset(self, args, sensor_locs=None):
         new_ep_id = 0
         old_ep_list = self.episode_lst
         old_file_dict = self.file_dict.copy()
@@ -579,6 +580,12 @@ class DatasetCSD(Dataset):
                     tup[6],
                     tup[7]
                 )
+
+            if sensor_locs!=None:
+                T = sklearn.preprocessing.MinMaxScaler()
+                sensor_locs = T.fit_transform(sensor_locs)
+        return sensor_locs
+        
 
 
     def summarize(self):
