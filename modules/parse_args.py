@@ -34,6 +34,7 @@ def parse_main():
     parser.add_argument('--parallel', action='store_true')  
     parser.add_argument('--step_feat', type=int, default=100)
     parser.add_argument('--patient', type=int, default=1)
+    parser.add_argument('--ensemble', type=int, default=1)
 
     # Parameter estimation part
     parser.add_argument('--joint_estimate', action='store_true')

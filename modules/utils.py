@@ -76,198 +76,209 @@ def print_progress_bar(
         print()
 
 
-def train_model(train_loader, optim, epoch, epochs, writer, model, args, weight_balancing, device, ep=-1):
+def eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balancing, device, training=True):
+    num_models = len(model)
     print_progress_bar(0,
-                len(train_loader),
+                    num_models*len(loader),
+                    prefix='Training progress:\t',
+                    suffix='At epoch {}'.format(epoch),
+                    length=50)
+
+    if training:
+        for model_single in model:
+            model_single.train()
+        prefix = 'train'
+    else:
+        for model_single in model:
+            model_single.eval()
+        prefix = 'test'
+
+    pred_loss_tot = [0] * (num_models+1)
+    est_loss_tot = [0] * (num_models+1)
+    pred_metric_tot = [0] * (num_models+1)
+    false_negative_tot = [0] * (num_models+1)
+    false_positive_tot = [0] * (num_models+1)
+    tot_batches = 0
+    tot_elem = [0] * (num_models+1)
+
+    temp_est_true = None
+    temp_est_pred = None
+    temp_true_y = None
+    temp_pred_y = None
+
+    for data in loader:
+        for model_id in range(num_models):
+            print_progress_bar(tot_batches,
+                num_models*len(loader),
                 prefix='Training progress:\t',
                 suffix='At epoch {}'.format(epoch),
                 length=50)
-    model.train()
+            x = data['x'].to(device).long()
+            y_true = data['y'].to(device).long()
+            y_true = torch.flatten(y_true, 0, 1)
+            temp_true_y = y_true.detach()
 
-    pred_loss_tot = 0
-    est_loss_tot = 0
-    pred_metric_tot = 0
-    false_negative_tot = 0
-    false_positive_tot = 0
-    tot_batches = 0
-    tot_elem = 0
+            if training:
+                optim[model_id].zero_grad()
 
-    for data in train_loader:
-        print_progress_bar(tot_batches,
-            len(train_loader),
-            prefix='Training progress:\t',
-            suffix='At epoch {}'.format(epoch),
-            length=50)
-        x = data['x'].to(device).long()
-        y_true = data['y'].to(device).long()
-        y_true = torch.flatten(y_true, 0, 1)
+            if training:
+                if args.joint_estimate:
+                    y_pred, y_est = model(x)
+                    if temp_pred_y is None:
+                        temp_pred_y = y_pred.detach()
+                        temp_est_pred = y_est.detach()
+                    else:
+                        temp_pred_y += y_pred.detach()
+                        temp_est_pred += y_est.detach()
+                else:
+                    y_pred = model(x)
+                    if temp_pred_y is None:
+                        temp_pred_y = y_pred.detach()
+                    else:
+                        temp_pred_y += y_pred.detach()
+            else:
+                if args.joint_estimate:
+                    with torch.no_grad():
+                        y_pred, y_est = model(x)
+                    if temp_pred_y is None:
+                        temp_pred_y = y_pred
+                        temp_est_pred = y_est
+                    else:
+                        temp_pred_y += y_pred
+                        temp_est_pred += y_est
+                else:
+                    with torch.no_grad():
+                        y_pred = model(x)
+                    if temp_pred_y is None:
+                        temp_pred_y = y_pred
+                    else:
+                        temp_pred_y += y_pred
 
-        optim.zero_grad()
+            pred_loss = F.nll_loss(
+                            y_pred,
+                            y_true,
+                            weight=weight_balancing
+                            )
+            y_pred = torch.argmax(y_pred, dim=1)
+            with warnings.catch_warnings():
+                # Ignore the runtime errors caused by 100% correct
+                warnings.simplefilter("ignore")
+                score = cohen_kappa_score(
+                                    torch.flatten(y_pred).cpu().numpy(),
+                                    torch.flatten(y_true).cpu().numpy()
+                                    )
+            if np.isnan(score):
+                # Cohen's kappa can't return 1
+                pred_metric_tot[model_id] += 1
+            else:
+                pred_metric_tot[model_id] += score
+            false_negative_tot[model_id] += torch.logical_and(y_pred==0, y_true!=0).float().sum().detach()
+            false_positive_tot[model_id] += torch.logical_and(y_pred!=0, y_true==0).float().sum().detach()
+            tot_elem[model_id] += y_pred.numel()
 
-        if args.joint_estimate:
-            y_pred, y_est = model(x)
-        else:
-            y_pred = model(x)
+            if args.joint_estimate:
+                true_width = data['width'].to(device).float().unsqueeze(1)
+                true_speed = data['speed'].to(device).float().unsqueeze(1)
+                true_x = data['alphax'].to(device).float().unsqueeze(1)
+                true_y = data['alphay'].to(device).float().unsqueeze(1)
+                true_est = torch.cat([true_width, true_speed, true_x, true_y], dim=1)
 
+                temp_est_true = true_est.detach()
+
+                if args.joint_est_quantized:
+                    raise NotImplementedError
+                else:
+                    # Un-quantized regressive estimation of parameters
+                    est_loss = F.mse_loss(y_est, true_est)
+
+                writer.add_scalar(prefix+'/diff_width_epoch_'+str(epoch)+"_model_"+str(model_id), (y_est[:, 0]-true_est[:, 0]).abs().sum()/y_est.shape[0], tot_batches)
+                writer.add_scalar(prefix+'/diff_speed_epoch_'+str(epoch)+"_model_"+str(model_id), (y_est[:, 1]-true_est[:, 1]).abs().sum()/y_est.shape[0], tot_batches)
+                writer.add_scalar(prefix+'/diff_alphax_epoch_'+str(epoch)+"_model_"+str(model_id), (y_est[:, 2]-true_est[:, 2]).abs().sum()/y_est.shape[0], tot_batches)
+                writer.add_scalar(prefix+'/diff_alphay_epoch_'+str(epoch)+"_model_"+str(model_id), (y_est[:, 3]-true_est[:, 3]).abs().sum()/y_est.shape[0], tot_batches)
+
+                loss = est_loss + pred_loss
+
+            else:
+                loss = pred_loss
+
+            pred_loss_tot[model_id] += pred_loss.detach()
+            if args.joint_estimate:
+                est_loss_tot[model_id] += est_loss.detach()
+
+            if training:
+                loss.backward()
+                optim[model_id].step()
+        
+        # Get ensemble's combined results and metrics
         pred_loss = F.nll_loss(
-                        y_pred,
-                        y_true,
-                        weight=weight_balancing
-                        )
+                            temp_pred_y / num_models,
+                            temp_true_y,
+                            weight=weight_balancing
+                            )
         y_pred = torch.argmax(y_pred, dim=1)
+
+        false_negative_tot[-1] += torch.logical_and(y_pred==0, temp_true_y!=0).float().sum().detach()
+        false_positive_tot[-1] += torch.logical_and(y_pred!=0, temp_true_y==0).float().sum().detach()
+        tot_elem[-1] += y_pred.numel()
+
         with warnings.catch_warnings():
             # Ignore the runtime errors caused by 100% correct
             warnings.simplefilter("ignore")
             score = cohen_kappa_score(
                                 torch.flatten(y_pred).cpu().numpy(),
-                                torch.flatten(y_true).cpu().numpy()
+                                torch.flatten(temp_true_y).cpu().numpy()
                                 )
         if np.isnan(score):
             # Cohen's kappa can't return 1
-            pred_metric_tot += 1
+            pred_metric_tot[-1] += 1
         else:
-            pred_metric_tot += score
-        false_negative_tot += torch.logical_and(y_pred==0, y_true!=0).float().sum().detach()
-        false_positive_tot += torch.logical_and(y_pred!=0, y_true==0).float().sum().detach()
-        tot_elem += y_pred.numel()
-        tot_batches += 1
+            pred_metric_tot[-1] += score
 
-        if args.joint_estimate:
-            true_width = data['width'].to(device).float().unsqueeze(1)
-            true_speed = data['speed'].to(device).float().unsqueeze(1)
-            true_x = data['alphax'].to(device).float().unsqueeze(1)
-            true_y = data['alphay'].to(device).float().unsqueeze(1)
-            true_est = torch.cat([true_width, true_speed, true_x, true_y], dim=1)
-
-            if args.joint_est_quantized:
-                raise NotImplementedError
-            else:
-                # Un-quantized regressive estimation of parameters
-                est_loss = F.mse_loss(y_est, true_est)
-
-            writer.add_scalar('train/diff_width_epoch_'+str(epoch), (y_est[:, 0]-true_est[:, 0]).abs().sum()/y_est.shape[0], tot_batches)
-            writer.add_scalar('train/diff_speed_epoch_'+str(epoch), (y_est[:, 1]-true_est[:, 1]).abs().sum()/y_est.shape[0], tot_batches)
-            writer.add_scalar('train/diff_alphax_epoch_'+str(epoch), (y_est[:, 2]-true_est[:, 2]).abs().sum()/y_est.shape[0], tot_batches)
-            writer.add_scalar('train/diff_alphay_epoch_'+str(epoch), (y_est[:, 3]-true_est[:, 3]).abs().sum()/y_est.shape[0], tot_batches)
-
-            loss = est_loss + pred_loss
-
-        else:
-            loss = pred_loss
-
-        pred_loss_tot += pred_loss.detach()
-        if args.joint_estimate:
-            est_loss_tot += est_loss.detach()
-
-        loss.backward()
-        optim.step()
-
-    writer.add_scalar('train/pred_loss', pred_loss_tot/tot_batches, epoch)
-    if args.joint_estimate:
-        writer.add_scalar('train/est_loss', est_loss_tot/tot_batches, epoch)
-    writer.add_scalar('train/pred_metric', pred_metric_tot/tot_batches, epoch)
-    writer.add_scalar('train/false_neg', false_negative_tot/tot_elem, epoch)
-    writer.add_scalar('train/false_pos', false_positive_tot/tot_elem, epoch)
-    res = {'avg_est_loss': est_loss_tot.item()/tot_batches,
-           'avg_pred_metric': pred_metric_tot.item()/tot_batches}
-    return res
-
-
-def test_model(test_loader, optim, epoch, epochs, writer, model, args, weight_balancing, device, ep=-1):
-    model.eval()
-    print_progress_bar(0,
-                len(test_loader),
-                prefix='Testing progress:\t',
-                suffix='At epoch {}'.format(epoch),
-                length=50)
-
-    pred_loss_tot = 0
-    est_loss_tot = 0
-    pred_metric_tot = 0
-    est_metric_tot = 0
-    false_negative_tot = 0
-    false_positive_tot = 0
-    tot_batches = 0
-    tot_elem = 0
-
-    for data in test_loader:
-        print_progress_bar(tot_batches,
-            len(test_loader),
-            prefix='Testing progress:\t',
-            suffix='At epoch {}'.format(epoch),
-            length=50)
-        x = data['x'].to(device).long()
-        y_true = data['y'].to(device).long()
-        y_true = torch.flatten(y_true, 0, 1)
-
-        if args.joint_estimate:
-            with torch.no_grad():
-                y_pred, y_est = model(x)
-        else:
-            with torch.no_grad():
-                y_pred = model(x)
-
-        pred_loss = F.nll_loss(
-                        y_pred,
-                        y_true,
-                        weight=weight_balancing
-                        )
-        y_pred = torch.argmax(y_pred, dim=1)
-        with warnings.catch_warnings():
-            # Ignore the runtime errors caused by 100% correct
-            warnings.simplefilter("ignore")
-            score = cohen_kappa_score(
-                                torch.flatten(y_pred).cpu().numpy(),
-                                torch.flatten(y_true).cpu().numpy()
-                                )
-        if np.isnan(score):
-            # Cohen's kappa can't return 1
-            pred_metric_tot += 1
-        else:
-            pred_metric_tot += score
-        false_negative_tot += torch.logical_and(y_pred==0, y_true!=0).float().sum()
-        false_positive_tot += torch.logical_and(y_pred!=0, y_true==0).float().sum()
-        tot_elem += y_pred.numel()
-        tot_batches += 1
-
-        if args.joint_estimate:
-            # The estimation output will be of size [N (batched),1] for width
-            true_width = data['width'].to(device).float().unsqueeze(1)
-            true_speed = data['speed'].to(device).float().unsqueeze(1)
-            true_x = data['alphax'].to(device).float().unsqueeze(1)
-            true_y = data['alphay'].to(device).float().unsqueeze(1)
-            true_est = torch.cat([true_width, true_speed, true_x, true_y], dim=1)
-            if args.joint_est_quantized:
-                raise NotImplementedError
-            else:
-                # Continuous regressive estimation of parameters
-                est_loss = F.mse_loss(y_est, true_est)
-
-                writer.add_scalar('test/diff_width_epoch_'+str(epoch), (y_est[:, 0]-true_est[:, 0]).abs().sum()/y_est.shape[0], tot_batches)
-                writer.add_scalar('test/diff_speed_epoch_'+str(epoch), (y_est[:, 1]-true_est[:, 1]).abs().sum()/y_est.shape[0], tot_batches)
-                writer.add_scalar('test/diff_alphax_epoch_'+str(epoch), (y_est[:, 2]-true_est[:, 2]).abs().sum()/y_est.shape[0], tot_batches)
-                writer.add_scalar('test/diff_alphay_epoch_'+str(epoch), (y_est[:, 3]-true_est[:, 3]).abs().sum()/y_est.shape[0], tot_batches)
-
-            loss = est_loss + pred_loss
-        else:
-            loss = pred_loss
-
-        pred_loss_tot += pred_loss
-        if args.joint_estimate:
-            est_loss_tot += est_loss
-
-    writer.add_scalar('test/pred_loss', pred_loss_tot/tot_batches, epoch)
-    if args.joint_estimate:
-        writer.add_scalar('test/est_loss', est_loss_tot/tot_batches, epoch)
         if args.joint_est_quantized:
-            writer.add_scalar('test/est_metric', est_metric_tot/tot_batches, epoch)
-    writer.add_scalar('test/pred_metric', pred_metric_tot/tot_batches, epoch)
-    writer.add_scalar('test/false_neg', false_negative_tot/tot_elem, epoch)
-    writer.add_scalar('test/false_pos', false_positive_tot/tot_elem, epoch)
+            raise NotImplementedError
+        else:
+            # Un-quantized regressive estimation of parameters
+            est_loss = F.mse_loss(temp_est_pred, temp_est_true)
 
-    res = {'avg_est_loss': est_loss_tot.item() / tot_batches,
-           'avg_pred_metric': pred_metric_tot.item() / tot_batches}
+        pred_loss_tot[-1] += pred_loss
+        if args.joint_estimate:
+            est_loss_tot[-1] += est_loss
+
+        y_est = temp_est_pred / num_models
+        true_est = temp_est_true / num_models
+
+        writer.add_scalar(prefix+'/diff_width_epoch_'+str(epoch)+"_combined", (y_est[:, 0]-true_est[:, 0]).abs().sum()/y_est.shape[0], tot_batches)
+        writer.add_scalar(prefix+'/diff_speed_epoch_'+str(epoch)+"_combined", (y_est[:, 1]-true_est[:, 1]).abs().sum()/y_est.shape[0], tot_batches)
+        writer.add_scalar(prefix+'/diff_alphax_epoch_'+str(epoch)+"_combined", (y_est[:, 2]-true_est[:, 2]).abs().sum()/y_est.shape[0], tot_batches)
+        writer.add_scalar(prefix+'/diff_alphay_epoch_'+str(epoch)+"_combined", (y_est[:, 3]-true_est[:, 3]).abs().sum()/y_est.shape[0], tot_batches)
+        tot_batches += 1
+        
+    res = {}
+    for model_id in range(num_models):
+        writer.add_scalar(prefix+'/pred_loss_model_'+str(model_id), pred_loss_tot[model_id]/tot_batches, epoch)
+        if args.joint_estimate:
+            writer.add_scalar(prefix+'/est_loss_model_'+str(model_id), est_loss_tot[model_id]/tot_batches, epoch)
+        writer.add_scalar(prefix+'/pred_metric_model_'+str(model_id), pred_metric_tot[model_id]/tot_batches, epoch)
+        writer.add_scalar(prefix+'/false_neg_model_'+str(model_id), false_negative_tot[model_id]/tot_elem[model_id], epoch)
+        writer.add_scalar(prefix+'/false_pos_model_'+str(model_id), false_positive_tot[model_id]/tot_elem[model_id], epoch)
+        res['avg_est_loss_model_'+str(model_id)] = est_loss_tot[model_id].item()/tot_batches
+        res['avg_pred_metric_model_'+str(model_id)] = pred_metric_tot[model_id].item()/tot_batches
+    
+    writer.add_scalar(prefix+'/pred_loss_combined', pred_loss_tot[-1]/tot_batches, epoch)
+    if args.joint_estimate:
+        writer.add_scalar(prefix+'/est_loss_combined', est_loss_tot[-1]/tot_batches, epoch)
+    writer.add_scalar(prefix+'/pred_metric_combined', pred_metric_tot[-1]/tot_batches, epoch)
+    writer.add_scalar(prefix+'/false_neg_combined', false_negative_tot[-1]/tot_elem[-1], epoch)
+    writer.add_scalar(prefix+'/false_pos_combined', false_positive_tot[-1]/tot_elem[-1], epoch)
+    res['avg_est_loss_combined'] = est_loss_tot[-1].item()/tot_batches
+    res['avg_pred_metric_combined'] = pred_metric_tot[-1].item()/tot_batches
     return res
+
+def train_model(loader, optim, epoch, epochs, writer, model, args, weight_balancing, device):
+    return eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balancing, device, True)
+
+def test_model(loader, optim, epoch, epochs, writer, model, args, weight_balancing, device):
+    return eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balancing, device, False)
 
 def load_sensor_loc(args):
     temp = loadmat73('./Data/matlab_data_generation/sensor_locs_alphax_alphay_{}_{}.mat'.format(args.patient, args.EEG_elec))
