@@ -101,12 +101,11 @@ def eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balanci
     tot_batches = 0
     tot_elem = [0] * (num_models+1)
 
-    temp_est_true = None
-    temp_est_pred = None
-    temp_true_y = None
-    temp_pred_y = None
-
     for data in loader:
+        temp_est_true = None
+        temp_est_pred = None
+        temp_true_y = None
+        temp_pred_y = None
         for model_id in range(num_models):
             print_progress_bar(tot_batches,
                 num_models*len(loader),
@@ -119,11 +118,11 @@ def eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balanci
             temp_true_y = y_true.detach()
 
             if training:
-                optim[model_id].zero_grad()
+                optim[model_id].zero_grad()     
 
             if training:
                 if args.joint_estimate:
-                    y_pred, y_est = model(x)
+                    y_pred, y_est = model[model_id](x)
                     if temp_pred_y is None:
                         temp_pred_y = y_pred.detach()
                         temp_est_pred = y_est.detach()
@@ -131,7 +130,7 @@ def eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balanci
                         temp_pred_y += y_pred.detach()
                         temp_est_pred += y_est.detach()
                 else:
-                    y_pred = model(x)
+                    y_pred = model[model_id](x)
                     if temp_pred_y is None:
                         temp_pred_y = y_pred.detach()
                     else:
@@ -139,7 +138,7 @@ def eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balanci
             else:
                 if args.joint_estimate:
                     with torch.no_grad():
-                        y_pred, y_est = model(x)
+                        y_pred, y_est = model[model_id](x)
                     if temp_pred_y is None:
                         temp_pred_y = y_pred
                         temp_est_pred = y_est
@@ -148,7 +147,7 @@ def eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balanci
                         temp_est_pred += y_est
                 else:
                     with torch.no_grad():
-                        y_pred = model(x)
+                        y_pred = model[model_id](x)
                     if temp_pred_y is None:
                         temp_pred_y = y_pred
                     else:
@@ -215,7 +214,7 @@ def eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balanci
                             temp_true_y,
                             weight=weight_balancing
                             )
-        y_pred = torch.argmax(y_pred, dim=1)
+        y_pred = torch.argmax(temp_pred_y, dim=1)
 
         false_negative_tot[-1] += torch.logical_and(y_pred==0, temp_true_y!=0).float().sum().detach()
         false_positive_tot[-1] += torch.logical_and(y_pred!=0, temp_true_y==0).float().sum().detach()
@@ -237,22 +236,21 @@ def eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balanci
         if args.joint_est_quantized:
             raise NotImplementedError
         else:
-            # Un-quantized regressive estimation of parameters
-            est_loss = F.mse_loss(temp_est_pred, temp_est_true)
+            est_loss = F.mse_loss(temp_est_pred / num_models, temp_est_true)
 
         pred_loss_tot[-1] += pred_loss
         if args.joint_estimate:
             est_loss_tot[-1] += est_loss
 
         y_est = temp_est_pred / num_models
-        true_est = temp_est_true / num_models
+        true_est = temp_est_true
 
         writer.add_scalar(prefix+'/diff_width_epoch_'+str(epoch)+"_combined", (y_est[:, 0]-true_est[:, 0]).abs().sum()/y_est.shape[0], tot_batches)
         writer.add_scalar(prefix+'/diff_speed_epoch_'+str(epoch)+"_combined", (y_est[:, 1]-true_est[:, 1]).abs().sum()/y_est.shape[0], tot_batches)
         writer.add_scalar(prefix+'/diff_alphax_epoch_'+str(epoch)+"_combined", (y_est[:, 2]-true_est[:, 2]).abs().sum()/y_est.shape[0], tot_batches)
         writer.add_scalar(prefix+'/diff_alphay_epoch_'+str(epoch)+"_combined", (y_est[:, 3]-true_est[:, 3]).abs().sum()/y_est.shape[0], tot_batches)
         tot_batches += 1
-        
+
     res = {}
     for model_id in range(num_models):
         writer.add_scalar(prefix+'/pred_loss_model_'+str(model_id), pred_loss_tot[model_id]/tot_batches, epoch)
@@ -263,7 +261,7 @@ def eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balanci
         writer.add_scalar(prefix+'/false_pos_model_'+str(model_id), false_positive_tot[model_id]/tot_elem[model_id], epoch)
         res['avg_est_loss_model_'+str(model_id)] = est_loss_tot[model_id].item()/tot_batches
         res['avg_pred_metric_model_'+str(model_id)] = pred_metric_tot[model_id].item()/tot_batches
-    
+
     writer.add_scalar(prefix+'/pred_loss_combined', pred_loss_tot[-1]/tot_batches, epoch)
     if args.joint_estimate:
         writer.add_scalar(prefix+'/est_loss_combined', est_loss_tot[-1]/tot_batches, epoch)
