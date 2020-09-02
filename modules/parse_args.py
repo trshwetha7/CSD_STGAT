@@ -19,7 +19,7 @@ def parse_main():
     parser.add_argument('--folds', type=int, default=4)  # note: folds >= 3
     parser.add_argument('--epochs', type=int, default=500)  # Cap
     parser.add_argument('--batch_size', type=int, default=128)
-    parser.add_argument('--lr', type=float, default=0.00025)
+    parser.add_argument('--lr', type=float, default=0.00005)
     parser.add_argument('--lr_decay_factor', type=float, default=0.5)
     parser.add_argument('--lr_decay_step_size', type=int, default=35)
     parser.add_argument('--weight_decay', type=float, default=0.0005)
@@ -35,6 +35,7 @@ def parse_main():
     parser.add_argument('--step_feat', type=int, default=100)
     parser.add_argument('--patient', type=int, default=1)
     parser.add_argument('--ensemble', type=int, default=1)
+    parser.add_argument('--end_to_end', tyep=int, default=0)
 
     # Parameter estimation part
     parser.add_argument('--joint_estimate', action='store_true')
@@ -63,6 +64,7 @@ def parse_main():
     # Comma delimited list, 4>length>0
     parser.add_argument('--resnet_filter_len', type=int, default=3)  # has to be odd
     parser.add_argument('--resnet_inplanes', type=int, default=16)
+    parser.add_argument('--resnet_type', type=str, default='18')
 
     # InceptionTime hyperparameters
     parser.add_argument('--inception_kernel_size', type=str, default='3,7,11')   # Comma delimited list, length=3
@@ -81,7 +83,7 @@ def parse_main():
     parser.add_argument('--use_embeddings', action='store_true')
     parser.add_argument('--use_residual', action='store_true')
     parser.add_argument('--attn_dropout', type=float, default=0.3)
-    parser.add_argument('--negative_slope', type=float, default=0.002)
+    parser.add_argument('--negative_slope', type=float, default=0.01)
     parser.add_argument('--k', type=int, default=2)
     parser.add_argument('--aggregation', type=str, default='mean')
     parser.add_argument('--readout_type', type=str, default='mean')

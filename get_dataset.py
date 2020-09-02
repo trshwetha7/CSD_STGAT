@@ -305,10 +305,11 @@ class DatasetCSD(Dataset):
         Returns:
             adj: the DGL graph of the dataset.
         """
-        g = dgl.DGLGraph()
-        g_get = self.adj
-        sp_mtx = scipy.sparse.coo_matrix(g_get)
-        g.from_scipy_sparse_matrix(sp_mtx)
+        A = nx.from_numpy_array(self.adj)
+        g = dgl.DGLGraph(A)
+        for from_node in range(A.number_of_nodes()):
+            for to_node in range(A.number_of_nodes()):
+                g.edges[from_node, to_node]['weight'] = self.adj[from_node, to_node]
         return g
 
     def shrink_class(self, classes):
@@ -471,7 +472,7 @@ class DatasetCSD(Dataset):
         degs = [1, 2]
         for ep in self.episode_lst:
             diffs = []
-            x, y = self.file_dict[ep]
+            x, y, temp1, temp2, temp3, temp4, temp5, temp6 = self.file_dict[ep]
             new_x = x.squeeze(2).squeeze(2).numpy()
             for deg in degs:
                 diff_new = np.diff(new_x, deg)
@@ -482,7 +483,7 @@ class DatasetCSD(Dataset):
             new_x = np.concatenate([new_x, *diffs], axis=2)
             new_x = torch.tensor(new_x)
             new_x = new_x.unsqueeze(3)
-            self.file_dict[ep] = (new_x, y)
+            self.file_dict[ep] = (new_x, y, temp1, temp2, temp3, temp4, temp5, temp6)
 
     def vertical_shuffle(self):
         """Vertically shuffles the dataset. Destroys the neighbor relationship (adjacency matrix has wrong index).
@@ -533,26 +534,47 @@ class DatasetCSD(Dataset):
         new_ep_id = 0
         old_ep_list = self.episode_lst
         old_file_dict = self.file_dict.copy()
-        # Normalize tup[2], tup[3], tup[4], tup[5] to the range of [1,0]
-        for ep in old_ep_list:
-            tup = old_file_dict[ep]
-            labels = tup[1]
-            for t in range(labels.shape[1] - args.step_feat):
-                label_segment = labels[:, t:t+args.step_feat]
-                if np.isnan(label_segment.sum()):
-                    # Skip if containing padding units
-                    continue
-                self.file_dict[new_ep_id] = (
-                    label_segment,
-                    labels[:, t+args.step_feat],
-                    tup[2],
-                    tup[3],
-                    tup[4],
-                    tup[5],
-                    tup[6],
-                    tup[7]
-                )
-                new_ep_id += 1
+        if args.end_to_end == 1 or args.end_to_end == 2:
+            for ep in old_ep_list:
+                tup = old_file_dict[ep]
+                labels = tup[1]
+                for t in range(labels.shape[1] - args.step_feat):
+                    x_segment = tup[0][:, t:t+args.step_feat, :]
+                    if np.isnan(x_segment.sum()):
+                        # Skip if containing padding units
+                        continue
+                    self.file_dict[new_ep_id] = (
+                        x_segment,
+                        labels[:, t+args.step_feat],
+                        tup[2],
+                        tup[3],
+                        tup[4],
+                        tup[5],
+                        tup[6],
+                        tup[7]
+                    )
+                    new_ep_id += 1
+        else:
+            # Normalize tup[2], tup[3], tup[4], tup[5] to the range of [1,0]
+            for ep in old_ep_list:
+                tup = old_file_dict[ep]
+                labels = tup[1]
+                for t in range(labels.shape[1] - args.step_feat):
+                    label_segment = labels[:, t:t+args.step_feat]
+                    if np.isnan(label_segment.sum()):
+                        # Skip if containing padding units
+                        continue
+                    self.file_dict[new_ep_id] = (
+                        label_segment,
+                        labels[:, t+args.step_feat],
+                        tup[2],
+                        tup[3],
+                        tup[4],
+                        tup[5],
+                        tup[6],
+                        tup[7]
+                    )
+                    new_ep_id += 1
         self.episode_lst = list(range(new_ep_id))
         if args.normalize_params:
             # Create a matrix of numbers

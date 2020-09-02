@@ -15,6 +15,7 @@ from modules.parse_args import parse_main
 import time
 
 from modules.nets.graph_network import graph_network
+from modules.nets.end2end import end2end_model
 from get_dataset import DatasetCSD
 
 os.nice(20)
@@ -65,7 +66,8 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
                   'est_net_hiddens': args.est_net_hiddens,
                   'est_net_layers': args.est_net_layers,
                   'exp_archi': args.exp_archi,
-                  'ensemble': args.ensemble
+                  'ensemble': args.ensemble,
+                  'end_to_end': args.end_to_end
                   }
 
     print("start running net with config {}".format(net_struct))
@@ -76,20 +78,27 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
         f.write("""Model: {}\n\nparams={}\n\n\n""".format(args.net, net_struct))
 
     sensor_locs = dataset.modify_pred_dataset(args, sensor_locs)
+    dataset.sensor_locs = sensor_locs
 
     # Create an ensemble of NNs
     model = []
     optim = []
     for i in range(args.ensemble):
-        model_single = graph_network(args.classes,
-                            DGL_g,
-                            args.aggregation,
-                            sensor_locs,
-                            net_struct,
-                            args.step_feat,
-                            args.dropout,
-                            args.net,
-                            args.exp_archi)
+        if args.end_to_end:
+            model_single = end2end_model(
+                                DGL_g,
+                                arg_dict['in_feat'],
+                                args.resnet_type,
+                                4,
+                                args
+                                )
+        else:
+            model_single = graph_network(args.classes,
+                                DGL_g,
+                                args.aggregation,
+                                sensor_locs,
+                                net_struct,
+                                args)
 
         optim_single = Adam(
             model_single.parameters(),
@@ -101,7 +110,7 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
 
         model.append(model_single)
         optim.append(optim_single)
-    
+
     # Split the dataset into train, test, validation
     for fold, (train_idx, test_idx,
             val_idx) in enumerate(zip(*k_fold(dataset, args.folds))):

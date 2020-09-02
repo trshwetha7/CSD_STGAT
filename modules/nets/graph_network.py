@@ -16,14 +16,16 @@ class graph_network(nn.Module):
                  aggre,
                  sensor_locs,
                  net_struct,
-                 step_feat=3,
-                 dropout=0.5,
-                 net='GraphSage',
-                 exp_architecture=None):
+                 args):
         """ Use previous 'step_feat' steps of labels to predict the next step.
         """
         super().__init__()
         self.in_embedding = nn.Embedding(classes, net_struct['embed_size'])
+
+        step_feat = args.step_feat
+        dropout = args.dropout
+        net = args.net
+        exp_architecture = args.exp_archi
 
         if net_struct['activation'] == 'relu':
             activation_func = F.relu
