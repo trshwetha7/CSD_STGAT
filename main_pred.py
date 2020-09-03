@@ -15,7 +15,7 @@ from modules.parse_args import parse_main
 import time
 
 from modules.nets.graph_network import graph_network
-from modules.nets.end2end import end2end_model
+from modules.nets.end2end import end2end_model, end2end_model_mk2
 from get_dataset import DatasetCSD
 
 os.nice(20)
@@ -78,19 +78,27 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
         f.write("""Model: {}\n\nparams={}\n\n\n""".format(args.net, net_struct))
 
     sensor_locs = dataset.modify_pred_dataset(args, sensor_locs)
-    dataset.sensor_locs = sensor_locs
+    sensor_locs = sensor_locs.to(device).float()
 
     # Create an ensemble of NNs
     model = []
     optim = []
     for i in range(args.ensemble):
-        if args.end_to_end:
+        if args.end_to_end == 1:
             model_single = end2end_model(
                                 DGL_g,
                                 arg_dict['in_feat'],
                                 args.resnet_type,
                                 4,
                                 args
+                                )
+        elif args.end_to_end == 2:
+            model_single = end2end_model_mk2(
+                                DGL_g,
+                                arg_dict['in_feat'],
+                                args.resnet_type,
+                                args,
+                                args.dropout
                                 )
         else:
             model_single = graph_network(args.classes,
@@ -122,8 +130,11 @@ if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
         if fold != 0:
             break # skip cross validation for paramter search
         train_dataset = dataset.split(train_idx)
+        train_dataset.sensor_locs = sensor_locs
         test_dataset = dataset.split(test_idx)
+        test_dataset.sensor_locs = sensor_locs
         val_dataset = dataset.split(val_idx)
+        val_dataset.sensor_locs = sensor_locs
 
         train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True)
         test_loader = DataLoader(test_dataset, batch_size=args.batch_size, shuffle=True)

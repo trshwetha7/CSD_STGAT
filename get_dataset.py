@@ -300,16 +300,17 @@ class DatasetCSD(Dataset):
         else:
             return self.graph_denoiser.denoise(x)
 
-    def get_dgl_graph(self):
+    def get_dgl_graph(self, device):
         """ Returns the DGL graph
         Returns:
             adj: the DGL graph of the dataset.
         """
         A = nx.from_numpy_array(self.adj)
         g = dgl.DGLGraph(A)
-        for from_node in range(A.number_of_nodes()):
-            for to_node in range(A.number_of_nodes()):
-                g.edges[from_node, to_node]['weight'] = self.adj[from_node, to_node]
+        pairs = g.all_edges('all')
+        g.edata['weight'] = torch.zeros((g.number_of_edges(), 1), device=device)
+        for i in range(len(pairs[2])):
+            g.edata['weight'][pairs[2]] = self.adj[pairs[0][i], pairs[1][i]]
         return g
 
     def shrink_class(self, classes):
@@ -367,6 +368,8 @@ class DatasetCSD(Dataset):
         mult = 1
 
         dataset = self
+        
+
 
         # If complex features are involved, the real and imaginary parts are treated
         # as separate features
@@ -398,7 +401,8 @@ class DatasetCSD(Dataset):
         else:
             weight_balancing = torch.tensor([1.0] * classes)
 
-        DGL_g = dataset.get_dgl_graph()
+        device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+        DGL_g = dataset.get_dgl_graph(device)
         g = dataset.get_adj()
         V = VisualizerCSD()
 

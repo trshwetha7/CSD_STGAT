@@ -227,6 +227,10 @@ class MLP(nn.Module):
         for fc in self.fully_connected:
             x = fc(x)
         return x
+    
+    def reset_parameters(self):
+        for l in self.fully_connected:
+            l.reset_parameters()
 
     def __repr__(self):
         return self.__class__.__name__ + ' (' \

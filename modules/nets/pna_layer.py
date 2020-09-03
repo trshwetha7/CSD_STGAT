@@ -4,7 +4,7 @@ import torch.nn.functional as F
 import dgl.function as fn
 
 from .aggregators import AGGREGATORS
-from models.layers import MLP, FCLayer
+from .layers import MLP, FCLayer
 from .scalers import SCALERS
 
 """
@@ -51,6 +51,11 @@ class PNATower(nn.Module):
 
     def posttrans_nodes(self, nodes):
         return self.posttrans(nodes.data['h'])
+
+    def reset_parameters(self):
+        self.batchnorm_h.reset_parameters()
+        self.pretrans.reset_parameters()
+        self.posttrans.reset_parameters()
 
     def forward(self, g, h, e, snorm_n):
         g.ndata['h'] = h
@@ -126,6 +131,10 @@ class PNALayer(nn.Module):
                                         graph_norm=graph_norm, edge_features=edge_features, edge_dim=edge_dim))
         # mixing network
         self.mixing_network = FCLayer(out_dim, out_dim, activation='LeakyReLU')
+
+    def reset_parameters(self):
+        for tower in self.towers:
+            tower.reset_parameters()
 
     def forward(self, g, h, e, snorm_n):
         h_in = h  # for residual connection

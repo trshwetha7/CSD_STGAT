@@ -1,5 +1,6 @@
 from .resnet import resnet18, resnet101, resnet152, resnet34, resnet50
-from .linear import MLP, MLP_class
+from .linear import MLP_class
+from .layers import MLP, Set2Set
 from .gat import GAT
 from .gcn import GCN
 from .pna_layer import PNALayer
@@ -13,6 +14,8 @@ from ..utils import stack_batch_graph
 class end2end_model(nn.Module):
     def __init__(self, g, in_feature, resnet_type, param_est_num, args, dropout=0.5):
         super(end2end_model, self).__init__()
+
+        device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
         if resnet_type == '18':
             res = resnet18
@@ -92,9 +95,10 @@ class end2end_model(nn.Module):
             self.parameter_branches_MLP.append(MLP(
                 self.k * 512,
                 512,
-                2,
                 1,
-                dropout=dropout
+                2,
+                dropout=dropout,
+                device=device
             ))
 
     def forward(self, x):
@@ -148,14 +152,55 @@ class end2end_model_mk2(nn.Module):
         elif resnet_type == '50':
             res = resnet50
         self.extractor = res(num_classes=0, in_feat=in_feature, dropout=dropout, inplanes=64, no_MLP=True)
-        # Out: 22528
+        # Out: 2816
 
-        avg_d = g.out_degrees().mean()
+        device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+        A = g.adjacency_matrix(transpose=True).to_dense().to(device)
+        avg_d = dict(lin=torch.mean(A),
+                    exp=torch.mean(torch.exp(torch.div(1, A)) - 1),
+                    log=torch.mean(torch.log(A + 1)))
+
+        if args.readout_type == 'min_max_mean_std':
+            self.pool_spd = pool_max_min_mean_std(g.number_of_nodes())
+            self.pool_wdt = pool_max_min_mean_std(g.number_of_nodes())
+            mult = 4
+        elif args.readout_type == 'set2set':
+            self.pool_spd = dgl.nn.pytorch.glob.Set2Set(
+                input_hid = 1024, 
+                n_iters = g.number_of_nodes(),
+                ln_ayers = 2
+            )
+            self.pool_wdt = dgl.nn.pytorch.glob.Set2Set(
+                input_hid = 1024, 
+                n_iters = g.number_of_nodes(),
+                n_layers = 2
+            )
+            mult = 1
+        elif args.readout_type == 'GlobalAttention':
+            self.pool_spd = dgl.nn.pytorch.glob.GlobalAttentionPooling(MLP(
+                in_size = 1024,
+                hidden_size = 1024,
+                layers = 2,
+                out_size = 1024,
+                dropout = dropout,
+                mid_norm=True
+            ))
+            self.pool_wdt = dgl.nn.pytorch.glob.GlobalAttentionPooling(MLP(
+                in_size = 1024,
+                hidden_size = 1024,
+                layers = 2,
+                out_size = 1024,
+                dropout = dropout,
+                mid_norm=True
+            ))
+            mult = 1
+        else:
+            raise NotImplementedError
 
         # Prediction branch
         self.pred_layer_1 = PNALayer(
-            in_dim = 22528, 
-            out_dim = 11264,
+            in_dim = 2816, 
+            out_dim = 2048,
             aggregators = 'min max mean std',
             scalers = 'identity amplification attenuation',
             avg_d = avg_d,
@@ -170,8 +215,8 @@ class end2end_model_mk2(nn.Module):
             edge_dim=1
              )
         self.pred_layer_2 = PNALayer(
-            in_dim = 11264, 
-            out_dim = 5632,
+            in_dim = 2048, 
+            out_dim = 1024,
             aggregators = 'min max mean std',
             scalers = 'identity amplification attenuation',
             avg_d = avg_d,
@@ -186,17 +231,19 @@ class end2end_model_mk2(nn.Module):
             edge_dim=1
              )
         self.pred_layer_MLP = MLP(
-            in_feature = 5632,
+            in_size = 1024,
             hidden_size = 1024,
-            num_layers = 2,
-            output_size = 2,
-            dropout = dropout
+            layers = 2,
+            out_size = 2,
+            dropout = dropout,
+            mid_b_norm = True,
+            device = device
         )
 
         # Origin estimation branch
         self.ori_layer_1 = PNALayer(
-            in_dim = 22528, 
-            out_dim = 11264,
+            in_dim = 2816, 
+            out_dim = 2048,
             aggregators = 'min max mean std',
             scalers = 'identity amplification attenuation',
             avg_d = avg_d,
@@ -211,8 +258,8 @@ class end2end_model_mk2(nn.Module):
             edge_dim=1
              )
         self.ori_layer_2 = PNALayer(
-            in_dim = 11264, 
-            out_dim = 5632,
+            in_dim = 2048, 
+            out_dim = 1024,
             aggregators = 'min max mean std',
             scalers = 'identity amplification attenuation',
             avg_d = avg_d,
@@ -227,17 +274,19 @@ class end2end_model_mk2(nn.Module):
             edge_dim=1
              )
         self.ori_layer_MLP = MLP(
-            in_feature = 5632,
+            in_size = 1024,
             hidden_size = 1024,
-            num_layers = 3,
-            output_size = 1,
-            dropout = dropout
+            layers = 3,
+            out_size = 1,
+            dropout = dropout,
+            mid_b_norm = True,
+            device = device
         )
 
         # Speed estimation branch, 1mm-8mm, 16 classes
         self.spd_layer_1 = PNALayer(
-            in_dim = 22528, 
-            out_dim = 11264,
+            in_dim = 2816, 
+            out_dim = 2048,
             aggregators = 'min max mean std',
             scalers = 'identity amplification attenuation',
             avg_d = avg_d,
@@ -252,8 +301,8 @@ class end2end_model_mk2(nn.Module):
             edge_dim=1
              )
         self.spd_layer_2 = PNALayer(
-            in_dim = 11264, 
-            out_dim = 5632,
+            in_dim = 2048, 
+            out_dim = 1024,
             aggregators = 'min max mean std',
             scalers = 'identity amplification attenuation',
             avg_d = avg_d,
@@ -268,17 +317,19 @@ class end2end_model_mk2(nn.Module):
             edge_dim=1
              )
         self.spd_layer_MLP = MLP(
-            in_feature = 4 * 5632,
+            in_size = mult * 1024,
             hidden_size = 1024,
-            num_layers = 3,
-            output_size = 16,
-            dropout = dropout
+            layers = 2,
+            out_size = 16,
+            dropout = dropout,
+            mid_b_norm = True,
+            device = device
         )
 
         # Width estimation branch, 0.05cm - 6.4cm, 127 classes
         self.wdt_layer_1 = PNALayer(
-            in_dim = 22528, 
-            out_dim = 11264,
+            in_dim = 2816, 
+            out_dim = 2048,
             aggregators = 'min max mean std',
             scalers = 'identity amplification attenuation',
             avg_d = avg_d,
@@ -293,8 +344,8 @@ class end2end_model_mk2(nn.Module):
             edge_dim=1
              )
         self.wdt_layer_2 = PNALayer(
-            in_dim = 11264, 
-            out_dim = 5632,
+            in_dim = 2048, 
+            out_dim = 1024,
             aggregators = 'min max mean std',
             scalers = 'identity amplification attenuation',
             avg_d = avg_d,
@@ -309,52 +360,41 @@ class end2end_model_mk2(nn.Module):
             edge_dim=1
              )
         self.wdt_layer_MLP = MLP(
-            in_feature = 4 * 5632,
+            in_size = mult * 1024,
             hidden_size = 1024,
-            num_layers = 3,
-            output_size = 127,
-            dropout = dropout
+            layers = 2,
+            out_size = 127,
+            dropout = dropout,
+            mid_b_norm = True,
+            device = device
         )
 
     def forward(self, x):
-        num_nodes = self.g.number_of_nodes()
+        x = x.flatten(0, 1).squeeze(3)
+        g = stack_batch_graph(x, self.g)
+
         raw_feat = self.extractor(x)
 
-        pred_h = self.pred_layer_1(self.g, raw_feat, self.g.edata, 0)
-        pred_h = self.pred_layer_2(self.g, pred_h, self.g.edata, 0)
+        pred_h = self.pred_layer_1(g, raw_feat, g.edata['weight'].detach(), 0)
+        pred_h = self.pred_layer_2(g, pred_h, g.edata['weight'].detach(), 0)
         pred_out = self.pred_layer_MLP(pred_h)
 
-        ori_h = self.ori_layer_1(self.g, raw_feat, self.g.edata, 0)
-        ori_h = self.ori_layer_2(self.g, ori_h, self.g.edata, 0)
+        ori_h = self.ori_layer_1(g, raw_feat, g.edata['weight'].detach(), 0)
+        ori_h = self.ori_layer_2(g, ori_h, g.edata['weight'].detach(), 0)
         ori_out = self.ori_layer_MLP(ori_h)
         ori_out = F.log_softmax(ori_out, dim=1)
 
-        spd_h = self.spd_layer_1(self.g, raw_feat, self.g.edata, 0)
-        spd_h = self.spd_layer_2(self.g, spd_h, self.g.edata, 0)
-
-        spd_h_reshaped = spd_h.view(spd_h.shape[0] // num_nodes, num_nodes, -1)
-        spd_h_max = torch.max(spd_h_reshaped, dim=1, keep_dim=True)
-        spd_h_min = torch.min(spd_h_reshaped, dim=1, keep_dim=True)
-        spd_h_mean = torch.mean(spd_h_reshaped, dim=1, keep_dim=True)
-        spd_h_std = torch.std(spd_h_reshaped, dim=1, keep_dim=True)
-
-        spd_h = torch.cat([spd_h_max, spd_h_min, spd_h_mean, spd_h_std], dim=1)
+        spd_h = self.spd_layer_1(g, raw_feat, g.edata['weight'].detach(), 0)
+        spd_h = self.spd_layer_2(g, spd_h, g.edata['weight'].detach(), 0)
+        spd_h = self.pool_spd(g, spd_h)
         spd_out = self.spd_layer_MLP(spd_h)
 
-        wdt_h = self.wdt_layer_1(self.g, raw_feat, self.g.edata, 0)
-        wdt_h = self.wdt_layer_2(self.g, spd_h, self.g.edata, 0)
-
-        wdt_h_reshaped = wdt_h.view(wdt_h.shape[0] // num_nodes, num_nodes, -1)
-        wdt_h_max = torch.max(wdt_h_reshaped, dim=1, keep_dim=True)
-        wdt_h_min = torch.min(wdt_h_reshaped, dim=1, keep_dim=True)
-        wdt_h_mean = torch.mean(wdt_h_reshaped, dim=1, keep_dim=True)
-        wdt_h_std = torch.std(wdt_h_reshaped, dim=1, keep_dim=True)
-
-        wdt_h = torch.cat([wdt_h_max, wdt_h_min, wdt_h_mean, wdt_h_std], dim=1)
+        wdt_h = self.wdt_layer_1(g, raw_feat, g.edata['weight'].detach(), 0)
+        wdt_h = self.wdt_layer_2(g, wdt_h, g.edata['weight'].detach(), 0)
+        wdt_h = self.pool_wdt(g, wdt_h)
         wdt_out = self.wdt_layer_MLP(wdt_h)
 
         return pred_out, (ori_out, spd_out, wdt_out)
-
 
     def reset_parameters(self):
         self.extractor.reset_parameters()
@@ -374,3 +414,15 @@ class end2end_model_mk2(nn.Module):
         self.wdt_layer_1.reset_parameters()
         self.wdt_layer_2.reset_parameters()
         self.wdt_layer_MLP.reset_parameters()
+
+class pool_max_min_mean_std(nn.Module):
+    def __init__(self, num_nodes):
+        self.num_nodes = num_nodes
+    
+    def forward(self, g, h):
+        h_reshaped = h.view(h.shape[0] // self.num_nodes, self.num_nodes, -1)
+        h_max = torch.max(h_reshaped, dim=1, keepdim=True)[0]
+        h_min = torch.min(h_reshaped, dim=1, keepdim=True)[0]
+        h_mean = torch.mean(h_reshaped, dim=1, keepdim=True)
+        h_std = torch.std(h_reshaped, dim=1, keepdim=True)
+        return torch.cat([h_max, h_min, h_mean, h_std], dim=1)
