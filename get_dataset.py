@@ -307,6 +307,7 @@ class DatasetCSD(Dataset):
         """
         A = nx.from_numpy_array(self.adj)
         g = dgl.DGLGraph(A)
+        g = g.to(device)
         pairs = g.all_edges('all')
         g.edata['weight'] = torch.zeros((g.number_of_edges(), 1), device=device)
         for i in range(len(pairs[2])):

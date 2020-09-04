@@ -123,7 +123,7 @@ def eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balanci
             temp_true_y = y_true.detach()
 
             if args.joint_estimate:
-                y_pred, y_est = model[model_id](x)
+                y_pred, y_est = model[model_id](x, tot_batches, epoch)
                 if temp_pred_y is None:
                     temp_pred_y = y_pred.detach()
                     if isinstance(y_est, tuple):
@@ -182,11 +182,11 @@ def eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balanci
                 temp_est_true = true_est.detach()
 
                 if args.end_to_end == 2:
-                    # Width is from 1mm - 8mm,
-                    classes_width = torch.floor((true_width - 1) // 0.5).long()
-                    # Speed is from 0.05cm - 6.4cm
-                    classes_speed = torch.floor((true_speed - 0.05)//0.05).long()
-                    # Origin estimation find closest sensor
+                    # Width is from 0.05cm - 6.4cm, 127 classes
+                    classes_width = torch.floor((true_width - 0.05)//0.05).long()
+                    # Speed is from 1mm - 8mm, 16 classes
+                    classes_speed = torch.floor((true_speed - 1) // 0.5).long()
+                    # Origin estimation find closest sensor, 256 or 20 classes
                     pair_xy = torch.cat([true_x, true_y], dim=1)
                     pair_xy = pair_xy.repeat(1, sensor_loc.shape[0]).reshape(-1, 2)
                     num_exes = true_x.shape[0]
@@ -196,7 +196,9 @@ def eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balanci
                 if args.joint_est_quantized:
                     if args.end_to_end == 2:
                         # If quantized, train using nll loss
-                        est_loss = F.nll_loss(y_est[0], classes_origin) + F.nll_loss(y_est[1], classes_speed) + F.nll_loss(y_est[2], classes_width)
+                        est_loss = F.nll_loss(y_est[0], classes_origin) + \
+                            F.nll_loss(y_est[1], classes_speed.squeeze(1)) + \
+                                F.nll_loss(y_est[2], classes_width.squeeze(1))
                         y_est = convert_classes_back(y_est, sensor_loc)
                     else:
                         raise NotImplementedError
@@ -226,6 +228,8 @@ def eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balanci
                 optim[model_id].zero_grad()
                 loss.backward()
                 optim[model_id].step()
+            
+            print((y_est[:, 0]-true_est[:, 0]).abs().sum()/y_est.shape[0])
 
         if args.ensemble > 1:
             # Get ensemble's combined results and metrics
