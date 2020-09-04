@@ -3,8 +3,8 @@ function [EEG_preprocessed_all, EEG_labels_all] = dataset_generation(subject_ind
 brain_radius = 7.8; % unit: cm
 elevation_threshold = 150;
 rng(seed);
-% width_CSD = brain_radius * asin(sector_widths/180);
-uniform_width_degree = floor(sin(width_CSD_cm / brain_radius) * 180);
+% width_CSD = brain_radius * sector_widths/180 * pi;
+uniform_width_degree = floor((180 * width_CSD_cm)/(pi * brain_radius));
 sphere_space_over_steps = zeros(180,359,3000); % old I
 num_sphere_sectors = 7;
 sector_elevations = zeros(1,num_sphere_sectors);
@@ -254,7 +254,7 @@ for rep=1:num_episodes
     EEG_preprocessed = zeros(size(EEG,1),size(EEG,2));
     WL = 20;
     for i=WL:size(EEG,2)
-        if(strcmp(num_electrodes,'340') && width_CSD(1,1)<2)
+        if(strcmp(num_electrodes,'340') && uniform_width_degree <2)
             EEG_preprocessed(:,i-WL+1:i) = repmat(mean(EEG_LSF(:,i-WL+1:i).^2,2),1,WL);
         else
             EEG_preprocessed(:,i-WL+1:i) = repmat(mean(EEG(:,i-WL+1:i).^2,2),1,WL);
