@@ -13,6 +13,7 @@ def stack_batch_graph(x,adj):
         N = adj.shape[0]
     else:
         N = adj.number_of_nodes()
+
     assert x.shape[0] % N == 0
 
     num_graphs = x.shape[0] // N
@@ -121,8 +122,7 @@ def eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balanci
             y_true = data['y'].to(device).long()
             y_true = torch.flatten(y_true, 0, 1)
             temp_true_y = y_true.detach()
-
-            if args.joint_estimate:
+            if not args.no_joint_estimate:
                 y_pred, y_est = model[model_id](x, tot_batches, epoch)
                 if temp_pred_y is None:
                     temp_pred_y = y_pred.detach()
@@ -173,7 +173,8 @@ def eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balanci
             false_positive_tot[model_id] += torch.logical_and(y_pred!=0, y_true==0).float().sum().detach()
             tot_elem[model_id] += y_pred.detach().numel()
 
-            if args.joint_estimate:
+            if not args.no_joint_estimate:
+                est_loss = 0
                 true_width = data['width'].to(device).float().unsqueeze(1)
                 true_speed = data['speed'].to(device).float().unsqueeze(1)
                 true_x = data['alphax'].to(device).float().unsqueeze(1)
@@ -193,21 +194,23 @@ def eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balanci
                     diff = abs(pair_xy - sensor_loc.repeat(num_exes, 1))
                     classes_origin = torch.argmin( diff.sum(1).reshape(num_exes, -1), dim=1 )
 
-                if args.joint_est_quantized:
+                if 'nll' in args.loss_type:
                     if args.end_to_end == 2:
                         # If quantized, train using nll loss
-                        est_loss = F.nll_loss(y_est[0], classes_origin) + \
+                        est_loss += F.nll_loss(y_est[0], classes_origin) + \
                             F.nll_loss(y_est[1], classes_speed.squeeze(1)) + \
                                 F.nll_loss(y_est[2], classes_width.squeeze(1))
                         y_est = convert_classes_back(y_est, sensor_loc)
+                        if 'mse' in args.loss_type:
+                            est_loss += F.mse_loss(y_est, true_est)
                     else:
                         raise NotImplementedError
-                else:
+                elif 'mse' in args.loss_type:
                     if args.end_to_end == 2:
                         # Restore to the real
                         y_est = convert_classes_back(y_est, sensor_loc)
                     # Un-quantized, train using mse loss
-                    est_loss = F.mse_loss(y_est, true_est)
+                    est_loss += F.mse_loss(y_est, true_est)
 
                 writer.add_scalar(prefix+'/diff_width_epoch_'+str(epoch)+"_model_"+str(model_id), (y_est[:, 0]-true_est[:, 0]).abs().detach().sum()/y_est.shape[0], tot_batches)
                 writer.add_scalar(prefix+'/diff_speed_epoch_'+str(epoch)+"_model_"+str(model_id), (y_est[:, 1]-true_est[:, 1]).abs().detach().sum()/y_est.shape[0], tot_batches)
@@ -215,21 +218,24 @@ def eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balanci
                 writer.add_scalar(prefix+'/diff_alphay_epoch_'+str(epoch)+"_model_"+str(model_id), (y_est[:, 3]-true_est[:, 3]).abs().detach().sum()/y_est.shape[0], tot_batches)
 
                 loss = est_loss + pred_loss
-
             else:
                 loss = pred_loss
 
             pred_loss_tot[model_id] += pred_loss.detach().item()
-            if args.joint_estimate:
+            if not args.no_joint_estimate:
                 est_loss_tot[model_id] += est_loss.detach().item()
 
             if training:
-                loss = loss / args.step_feat / num_exes
+                loss = loss / args.step_feat / args.batch_size
                 optim[model_id].zero_grad()
                 loss.backward()
                 optim[model_id].step()
             
             print((y_est[:, 0]-true_est[:, 0]).abs().sum()/y_est.shape[0])
+            print((y_est[:, 1]-true_est[:, 1]).abs().sum()/y_est.shape[0])
+            print((y_est[:, 2]-true_est[:, 2]).abs().sum()/y_est.shape[0])
+            print((y_est[:, 3]-true_est[:, 3]).abs().sum()/y_est.shape[0])
+            print(score)
 
         if args.ensemble > 1:
             # Get ensemble's combined results and metrics
@@ -263,7 +269,7 @@ def eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balanci
                 est_loss = F.mse_loss(temp_est_pred / num_models, temp_est_true)
 
             pred_loss_tot[-1] += pred_loss
-            if args.joint_estimate:
+            if not args.no_joint_estimate:
                 est_loss_tot[-1] += est_loss
 
             y_est = temp_est_pred / num_models
@@ -278,7 +284,7 @@ def eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balanci
     res = {}
     for model_id in range(num_models):
         writer.add_scalar(prefix+'/pred_loss_model_'+str(model_id), pred_loss_tot[model_id]/tot_batches, epoch)
-        if args.joint_estimate:
+        if not args.no_joint_estimate:
             writer.add_scalar(prefix+'/est_loss_model_'+str(model_id), est_loss_tot[model_id]/tot_batches, epoch)
         writer.add_scalar(prefix+'/pred_metric_model_'+str(model_id), pred_metric_tot[model_id]/tot_batches, epoch)
         writer.add_scalar(prefix+'/false_neg_model_'+str(model_id), false_negative_tot[model_id]/tot_elem[model_id], epoch)
@@ -288,7 +294,7 @@ def eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balanci
 
     if args.ensemble > 1:
         writer.add_scalar(prefix+'/pred_loss_combined', pred_loss_tot[-1]/tot_batches, epoch)
-        if args.joint_estimate:
+        if not args.no_joint_estimate:
             writer.add_scalar(prefix+'/est_loss_combined', est_loss_tot[-1]/tot_batches, epoch)
         writer.add_scalar(prefix+'/pred_metric_combined', pred_metric_tot[-1]/tot_batches, epoch)
         writer.add_scalar(prefix+'/false_neg_combined', false_negative_tot[-1]/tot_elem[-1], epoch)
@@ -309,7 +315,7 @@ def load_sensor_loc(args):
     temp_y = np.expand_dims(temp['Alpha_y'], 1)
     return torch.tensor(np.concatenate([temp_x, temp_y], axis=1))
 
-def convert_classes_back(y_est, sensor_loc):
+def convert_classes_back(y_est, sensor_loc): 
     classes_origin = y_est[0].reshape(-1, sensor_loc.shape[0]).argmax(1, keepdim=True)
     classes_speed = y_est[1].argmax(1, keepdim=True)
     classes_width = y_est[2].argmax(1, keepdim=True)

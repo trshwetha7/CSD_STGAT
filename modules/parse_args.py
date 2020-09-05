@@ -19,7 +19,7 @@ def parse_main():
     parser.add_argument('--folds', type=int, default=4)  # note: folds >= 3
     parser.add_argument('--epochs', type=int, default=500)  # Cap
     parser.add_argument('--batch_size', type=int, default=128)
-    parser.add_argument('--lr', type=float, default=0.0005)
+    parser.add_argument('--lr', type=float, default=0.000000025)
     parser.add_argument('--lr_decay_factor', type=float, default=0.5)
     parser.add_argument('--lr_decay_step_size', type=int, default=35)
     parser.add_argument('--weight_decay', type=float, default=0.0005)
@@ -27,18 +27,20 @@ def parse_main():
     parser.add_argument('--padding', type=str, default='valid_mid')
     parser.add_argument('--dataset_size', type=int, default=3)
     parser.add_argument('--no_weight_balancing', action='store_false')
-    parser.add_argument('--no_v_shuffle', action='store_true')
+    parser.add_argument('--v_shuffle', action='store_true')
     parser.add_argument('--classes', type=int, default=2)  # 2,3,4
     parser.add_argument('--save_model', type=str, default='trained_model/model.pt')
     parser.add_argument('--net', type=str, default='RES')
     parser.add_argument('--parallel', action='store_true')  
-    parser.add_argument('--step_feat', type=int, default=100)
+    parser.add_argument('--step_feat', type=int, default=200)
     parser.add_argument('--patient', type=int, default=1)
     parser.add_argument('--ensemble', type=int, default=1)
     parser.add_argument('--end_to_end', type=int, default=0)
+    parser.add_argument('--sep_training', action='store_true')
+    parser.add_argument('--loss_type', type=str, default='nll,mse')
 
     # Parameter estimation part
-    parser.add_argument('--joint_estimate', action='store_true')
+    parser.add_argument('--no_joint_estimate', action='store_true')
     parser.add_argument('--joint_est_net', type=str, default='MLP')
     parser.add_argument('--joint_in_layer', type=int, default=3)
     parser.add_argument('--joint_est_quantized', action='store_true')
@@ -54,9 +56,10 @@ def parse_main():
     # Graph formation parameters
     parser.add_argument('--graph_type', type=str, default='thresholded_gaussian')
     parser.add_argument('--g_threshold', type=float, default=30)
-    parser.add_argument('--normalize', type=str, default='norm_lap')
+    parser.add_argument('--normalize', type=str, default=None)
     parser.add_argument('--hessian_param', type=float, default=None)
-    parser.add_argument('--self_loop', action='store_true')
+    parser.add_argument('--no_self_loop', action='store_true')
+    parser.add_argument('--n_neighb', type=int, default=3)
 
     # ResNet hyperparameters
     parser.add_argument('--resnet_block', type=str, default='basic')  # Or bottleneck
@@ -145,9 +148,10 @@ def parse_main():
 
     g_params = {
         'type': args.graph_type,
+        'n_neighb': args.n_neighb,
         'normalize': args.normalize,
         'threshold': args.g_threshold,
-        'self_loop': args.self_loop,
+        'self_loop': not args.no_self_loop,
         'hessian_param': args.hessian_param
     }
 

@@ -42,33 +42,46 @@ os.makedirs(log_path)
 writer = SummaryWriter(log_path)  # Writer for logging tensorboard
 
 # Info flow model has been removed, please refer back to previous commits
-if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN']:
+if args.net in ['GCN', 'GAT', 'GraphSage', 'TAGCN'] or args.end_to_end:
     step_feat = args.step_feat
 
     # TODO: For now, only loads one specific sensor loc file. Fix to accomadate different choices
     sensor_locs = load_sensor_loc(args)
 
-    net_struct = {'hiddens': args.hiddens,
-                  'embed_size': args.embedding_size,  # vector embedding for categorical label
-                  'layers': args.layers,
-                  'heads': args.heads,
-                  'residual': args.use_residual,
-                  'attn_dropout': args.attn_dropout,
-                  'negative_slope': args.negative_slope,
-                  'activation': args.activation,
-                  'joint_est': args.joint_estimate,
-                  'k': args.k,
-                  'joint_in_layer': args.joint_in_layer,
-                  'joint_est_net': args.joint_est_net,
-                  'joint_est_quantized': args.joint_est_quantized,
-                  'EEG_elec': args.EEG_elec,
-                  'readout_type': args.readout_type,
-                  'est_net_hiddens': args.est_net_hiddens,
-                  'est_net_layers': args.est_net_layers,
-                  'exp_archi': args.exp_archi,
-                  'ensemble': args.ensemble,
-                  'end_to_end': args.end_to_end
-                  }
+    if args.end_to_end:
+        net_struct = {
+            'resnet_type': args.resnet_type,
+            'graph_denoising': args.no_denoise,
+            'neighb_sampling': args.use_neighb_sampling,
+            'pooling': args.readout_type,
+            'loss_type': args.loss_type,
+            'nodes': args.EEG_elec,
+            'end_to_end': args.end_to_end,
+            'sep_training': args.sep_training,
+            'diff_feat': args.append_diff_feat
+        }
+    else:
+        net_struct = {'hiddens': args.hiddens,
+                    'embed_size': args.embedding_size,  # vector embedding for categorical label
+                    'layers': args.layers,
+                    'heads': args.heads,
+                    'residual': args.use_residual,
+                    'attn_dropout': args.attn_dropout,
+                    'negative_slope': args.negative_slope,
+                    'activation': args.activation,
+                    'joint_est': not args.no_joint_estimate,
+                    'k': args.k,
+                    'joint_in_layer': args.joint_in_layer,
+                    'joint_est_net': args.joint_est_net,
+                    'joint_est_quantized': args.joint_est_quantized,
+                    'EEG_elec': args.EEG_elec,
+                    'readout_type': args.readout_type,
+                    'est_net_hiddens': args.est_net_hiddens,
+                    'est_net_layers': args.est_net_layers,
+                    'exp_archi': args.exp_archi,
+                    'ensemble': args.ensemble,
+                    'end_to_end': args.end_to_end
+                    }
 
     print("start running net with config {}".format(net_struct))
     write_config_file = log_path + '/configs/config_' + args.net + "_"  + time.strftime('%Hh%Mm%Ss_on_%b_%d_%Y')

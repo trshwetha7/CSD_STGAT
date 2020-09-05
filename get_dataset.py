@@ -272,6 +272,15 @@ class DatasetCSD(Dataset):
         elif params['type'] == 'inverse_exponent':
             pass
 
+        elif params['type'] == 'knn':
+            num_nodes = dist_mtx.shape[0]
+            for i in range(num_nodes):
+                slice_dist = -1 * dist_mtx[i, :]
+                ind = torch.topk(torch.tensor(slice_dist), num_nodes - params['n_neighb'])[1].numpy()
+                dist_mtx[i, ind] = 0
+            dist_mtx = torch.nn.functional.softmin(torch.tensor(dist_mtx), dim=0).numpy()
+            new = (dist_mtx + dist_mtx.T) / 2
+
         if params['normalize'] is not None:
             G = nx.from_numpy_matrix(new)
             if params['normalize'] == 'lap':
@@ -307,6 +316,12 @@ class DatasetCSD(Dataset):
         """
         A = nx.from_numpy_array(self.adj)
         g = dgl.DGLGraph(A)
+
+        # print(g.number_of_nodes())
+        # print(g.number_of_edges())
+        # print(g.number_of_edges() / (g.number_of_nodes() * g.number_of_nodes()))
+        # exit(0)
+
         g = g.to(device)
         pairs = g.all_edges('all')
         g.edata['weight'] = torch.zeros((g.number_of_edges(), 1), device=device)
@@ -369,9 +384,7 @@ class DatasetCSD(Dataset):
         mult = 1
 
         dataset = self
-        
-
-
+    
         # If complex features are involved, the real and imaginary parts are treated
         # as separate features
         if not args.no_denoise:
@@ -379,10 +392,10 @@ class DatasetCSD(Dataset):
         if args.append_diff_feat:
             dataset.append_diff_feat()
             in_feat = 3
-        if not args.no_v_shuffle:
+        if args.v_shuffle:
             dataset.vertical_shuffle()
         if args.use_neighb_sampling:
-            assert args.no_v_shuffle
+            assert not args.v_shuffle
 
         # dataset.summarize()
 
