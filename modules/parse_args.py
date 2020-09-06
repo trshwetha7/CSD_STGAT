@@ -3,7 +3,7 @@ import torch
 import numpy as np 
 import random
 from get_dataset import DatasetCSD
-from train_eval import paddings
+from modules.utils import k_fold
 
 def parse_main():
     parser = argparse.ArgumentParser()
@@ -14,8 +14,7 @@ def parse_main():
     parser.add_argument('--log_path', type=str, default='runs/')
     parser.add_argument('--visualize', action='store_true')  # true with flag; false without flag
     parser.add_argument('--viz_path', type=str, default='visualizations/default')
-    parser.add_argument('--no_shuffle_steps', action='store_false')
-    parser.add_argument('--window_len', type=int, default=100)
+    parser.add_argument('--fold', type=int, default=0)
     parser.add_argument('--folds', type=int, default=4)  # note: folds >= 3
     parser.add_argument('--epochs', type=int, default=500)  # Cap
     parser.add_argument('--batch_size', type=int, default=128)
@@ -27,27 +26,27 @@ def parse_main():
     parser.add_argument('--padding', type=str, default='valid_mid')
     parser.add_argument('--dataset_size', type=int, default=3)
     parser.add_argument('--no_weight_balancing', action='store_false')
-    parser.add_argument('--v_shuffle', action='store_true')
     parser.add_argument('--classes', type=int, default=2)  # 2,3,4
     parser.add_argument('--save_model', type=str, default='trained_model/model.pt')
-    parser.add_argument('--net', type=str, default='RES')
-    parser.add_argument('--parallel', action='store_true')  
+    parser.add_argument('--net', type=str, default='pna')
     parser.add_argument('--step_feat', type=int, default=200)
     parser.add_argument('--patient', type=int, default=1)
-    parser.add_argument('--ensemble', type=int, default=1)
+    # TODO: If -1, then takes the average of all the sensor_locs
     parser.add_argument('--end_to_end', type=int, default=0)
     parser.add_argument('--sep_training', action='store_true')
     parser.add_argument('--loss_type', type=str, default='nll,mse')
+    parser.add_argument('--checkpoint_path', type=str, default=None)
+    parser.add_argument('--test_dataset', type=str, default=None)
+    parser.add_argument('--val_dataset', type=str, default=None)
+    parser.add_argument('--extractor', type=str, default='resnet')
+    parser.add_argument('--pred_layers', type=int, default=1)
+    parser.add_argument('--pred_hiddens', type=int, default=4096)
+    parser.add_argument('--est_layers', type=int, default=1)
+    parser.add_argument('--est_hiddens', type=int, default=2048)
 
     # Parameter estimation part
     parser.add_argument('--no_joint_estimate', action='store_true')
-    parser.add_argument('--joint_est_net', type=str, default='MLP')
-    parser.add_argument('--joint_in_layer', type=int, default=3)
-    parser.add_argument('--joint_est_quantized', action='store_true')
     parser.add_argument('--normalize_params', action='store_true')
-    parser.add_argument('--est_net_hiddens', type=int, default=512)
-    parser.add_argument('--est_net_layers', type=int, default=4)
-    parser.add_argument('--exp_archi', type=int, default=None)
 
     # Dataset generation specifics
     parser.add_argument('--dataset_dir_name', type=str, default='Subject_1_elec_256_speed_8.00_width_6.00_noise_perc_0.70')
@@ -62,15 +61,10 @@ def parse_main():
     parser.add_argument('--n_neighb', type=int, default=3)
 
     # ResNet hyperparameters
-    parser.add_argument('--resnet_block', type=str, default='basic')  # Or bottleneck
-    parser.add_argument('--resnet_structure', type=str, default='1,1,1')
-    # Comma delimited list, 4>length>0
-    parser.add_argument('--resnet_filter_len', type=int, default=3)  # has to be odd
-    parser.add_argument('--resnet_inplanes', type=int, default=16)
     parser.add_argument('--resnet_type', type=str, default='18')
 
     # InceptionTime hyperparameters
-    parser.add_argument('--inception_kernel_size', type=str, default='3,7,11')   # Comma delimited list, length=3
+    parser.add_argument('--filter_num', type=int, default=32)
     parser.add_argument('--residual', action='store_true')
 
     # LSTM hyperparameters
@@ -107,8 +101,6 @@ def parse_main():
     parser.add_argument('--neighb_aggre', type=str, default='mean')
     args = parser.parse_args()
 
-
-    struc_lst = [int(item) for item in args.resnet_structure.split(',')]
     ker_lst = [int(item) for item in args.inception_kernel_size.split(',')]
     # Parse the structure list for resnet and inception
 
@@ -128,15 +120,6 @@ def parse_main():
     torch.manual_seed(seed)
     torch.backends.cudnn.benchmark = False
     torch.backends.cudnn.deterministic = True
-
-    padding_dict = {
-        'valid_mid': paddings.valid_mid,
-        'valid_left': paddings.valid_left,
-        'valid_right': paddings.valid_right,
-        'left': paddings.left,
-        'right': paddings.right
-    }
-    padding = padding_dict[args.padding]
 
     """
     Load and preprocess dataset
@@ -160,16 +143,48 @@ def parse_main():
         'EEG_elec':args.EEG_elec
     }
 
-    dataset = DatasetCSD(episode_lst=episodes,
-                        dataset_params=dataset_params,
-                        alpha=args.alpha,
-                        invalid_tail=invalid_tail,
-                        transform=args.transform,
-                        g_params=g_params)
-    # If don't want to unload all 50 episodes, specify 'max_episodes = 20' for dataset init call, e.g.
+    if args.test_dataset is None and args.val_dataset is None:
+        dataset = DatasetCSD(episode_lst=episodes,
+                            dataset_params=dataset_params,
+                            alpha=args.alpha,
+                            invalid_tail=invalid_tail,
+                            transform=args.transform,
+                            g_params=g_params)
+        # If don't want to unload all 50 episodes, specify 'max_episodes = 20' for dataset init call, e.g.
+        in_feat, classes, mult, weight_balancing, DGL_g, g, V = dataset.process_arguments(args)
+        train_dataset, test_dataset, val_dataset = k_fold(dataset, args.folds, args.fold)
+        
+    else:
+        train_dataset = DatasetCSD(episode_lst=episodes,
+                            dataset_params=dataset_params,
+                            alpha=args.alpha,
+                            invalid_tail=invalid_tail,
+                            transform=args.transform,
+                            g_params=g_params)
+        # If don't want to unload all 50 episodes, specify 'max_episodes = 20' for dataset init call, e.g.
+        in_feat, classes, mult, weight_balancing, DGL_g, g, V = train_dataset.process_arguments(args)
 
-    in_feat, classes, mult, weight_balancing, DGL_g, g, V = dataset.process_arguments(args)
+        dataset_params['dataset_dir'] = args.test_dataset
+        test_dataset = DatasetCSD(episode_lst=episodes,
+                            dataset_params=dataset_params,
+                            alpha=args.alpha,
+                            invalid_tail=invalid_tail,
+                            transform=args.transform,
+                            g_params=g_params)
+        _, _, _, _, _, _, _ = test_dataset.process_arguments(args)
 
+        dataset_params['dataset_dir'] = args.val_dataset
+        val_dataset = DatasetCSD(episode_lst=episodes,
+                            dataset_params=dataset_params,
+                            alpha=args.alpha,
+                            invalid_tail=invalid_tail,
+                            transform=args.transform,
+                            g_params=g_params)
+        _, _, _, _, _, _, _ = val_dataset.process_arguments(args)
+    
+    train_dataset.transform_dataset(test_dataset, val_dataset)
+
+    datasets = (train_dataset, test_dataset, val_dataset)
     args_dict = {
         'args': args,
         'in_feat': in_feat,
@@ -179,10 +194,8 @@ def parse_main():
         'DGL_g': DGL_g,
         'g': g,
         'V': V,
-        'struc_lst': struc_lst,
         'ker_lst': ker_lst,
-        'padding':padding,
         'node_num_per_graph': node_num_per_graph,
         'sequence_len': sequence_len
     }
-    return dataset, args_dict
+    return datasets, args_dict

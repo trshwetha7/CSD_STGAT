@@ -219,3 +219,42 @@ class PNASimpleLayer(nn.Module):
 
     def __repr__(self):
         return '{}(in_channels={}, out_channels={})'.format(self.__class__.__name__, self.in_dim, self.out_dim)
+
+class PNANet(nn.Module):
+    def __init__(self, avg_d, in_size, output_size, hidden_size, layers, dropout):
+        super(PNANet).__init__()
+        self.layers = nn.ModuleList()
+        for i in range(layers):
+            if i == 0:
+                in_dim = in_size
+            else:
+                in_dim = hidden_size
+            if i == layers - 1:
+                out_dim = output_size
+            else:
+                out_dim = hidden_size
+            self.layers.append(PNALayer(
+                in_dim = in_dim, 
+                out_dim = out_dim,
+                aggregators = 'min max mean std',
+                scalers = 'identity amplification attenuation',
+                avg_d = avg_d,
+                dropout = dropout,
+                graph_norm = False,
+                batch_norm = True,
+                towers = 4,
+                pretrans_layers = 1,
+                posttrans_layers = 1,
+                divide_input = (i > 0) or (i == layers-1),
+                edge_features=True,
+                edge_dim=1
+                ))
+    
+    def forward(self, g, x, edata):
+        for layer in self.layers:
+            x = layer(g, x, edata, 0)
+    
+    def reset_parameters(self):
+        for l in self.layers:
+            l.reset_parameters()
+    

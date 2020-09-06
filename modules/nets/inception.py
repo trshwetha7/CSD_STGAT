@@ -170,7 +170,7 @@ class InceptionBlock(nn.Module):
                                     num_features=4*n_filters
                                     )
                                 )
-                                
+  
     def forward(self, X):
         if self.return_indices:
             Z, i1 = self.inception_1(X)
@@ -195,39 +195,3 @@ class InceptionBlock(nn.Module):
         if self.use_residual:
             for l in self.residual:
                 l.reset_parameters()
-
-class Inception_class(nn.Module):
-    def __init__(self,in_features,out_features,kernel_sizes=[3,7,11]):
-        super(Inception_class, self).__init__()
-        self.InceptionTime = nn.Sequential(
-                    Reshape(out_shape=(in_features,160)),
-                    InceptionBlock(
-                        in_channels=in_features, 
-                        n_filters=32, 
-                        kernel_sizes=kernel_sizes,
-                        bottleneck_channels=32,
-                        use_residual=False,
-                        activation=nn.ReLU()
-                    ),
-                    InceptionBlock(
-                        in_channels=32*4, 
-                        n_filters=32, 
-                        kernel_sizes=kernel_sizes,
-                        bottleneck_channels=32,
-                        use_residual=False,
-                        activation=nn.ReLU()
-                    ),
-                    nn.AdaptiveAvgPool1d(output_size=1),
-                    Flatten(out_features=32*4*1),
-                    nn.Linear(in_features=4*32*1, out_features=out_features)
-        )
-    
-    def forward(self,x):
-        x = x.transpose(1,2)
-        return F.log_softmax(self.InceptionTime(x),dim=-1)
-    
-    def reset_parameters(self):
-        self.InceptionTime[1].reset_parameters()
-        self.InceptionTime[2].reset_parameters()
-        self.InceptionTime[5].reset_parameters()
-            

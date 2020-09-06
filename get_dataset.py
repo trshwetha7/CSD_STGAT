@@ -30,7 +30,7 @@ class DatasetCSD(Dataset):
             episode_lst=[],
             dataset_params={},
             file_dict=None,
-            alpha=10,
+                   alpha=10,
             transform='',
             max_episodes=-1,
             invalid_tail=0,
@@ -69,22 +69,14 @@ class DatasetCSD(Dataset):
                             dist_mtx = get_dist_mtx(os.path.join(root, filename))
                             self.adj = self.create_adj(dist_mtx, g_params)
                             self.graph_denoiser = GraphDenoiser(self.adj, alpha)
-                        elif 'meta' in filename:
-                            self.file_dict['meta'] = os.path.join(
-                                        root, filename)
                         else:
                             try:
                                 ep_id = int(filename.split('_')[0])
                             except:
                                 raise ValueError('Unrecogonized file '+filename)
                             if ep_id in self.episode_lst:
-                                if 'reading' in filename:
-                                    self.file_dict[str(ep_id)+'x'] = os.path.join(
+                                self.file_dict[str(ep_id)] = os.path.join(
                                         root, filename)
-                                elif 'label' in filename:
-                                    self.file_dict[str(ep_id)+'y'] = os.path.join(
-                                        root, filename)
-
 
             # If list is empty, will download dataset.
             if len(self.file_dict) == 0:
@@ -315,12 +307,7 @@ class DatasetCSD(Dataset):
             adj: the DGL graph of the dataset.
         """
         A = nx.from_numpy_array(self.adj)
-        g = dgl.DGLGraph(A)
-
-        # print(g.number_of_nodes())
-        # print(g.number_of_edges())
-        # print(g.number_of_edges() / (g.number_of_nodes() * g.number_of_nodes()))
-        # exit(0)
+        g = dgl.from_networkx(A)
 
         g = g.to(device)
         pairs = g.all_edges('all')
@@ -392,8 +379,6 @@ class DatasetCSD(Dataset):
         if args.append_diff_feat:
             dataset.append_diff_feat()
             in_feat = 3
-        if args.v_shuffle:
-            dataset.vertical_shuffle()
         if args.use_neighb_sampling:
             assert not args.v_shuffle
 
@@ -428,10 +413,10 @@ class DatasetCSD(Dataset):
                            prefix='\nReading files:\t',
                            suffix='Complete',
                            length=50)
-        meta = torch.tensor(loadmat(self.file_dict['meta'])['temp'])
         for ep in self.episode_lst:
-            x = torch.tensor(loadmat(self.file_dict[str(ep)+'x'])['temp'])
-            y = torch.tensor(loadmat(self.file_dict[str(ep)+'y'])['temp'], dtype=torch.long)
+            file_mat = loadmat(self.file_dict[str(ep)+'x'])
+            x = torch.tensor(file_mat['readings'])
+            y = torch.tensor(file_mat['labels'], dtype=torch.long)
             print_progress_bar(ep + 1,
                                len(self.episode_lst),
                                prefix='Reading files:\t',
@@ -440,12 +425,12 @@ class DatasetCSD(Dataset):
             self.file_dict[ep] = (
                 x[:, :-1 * self.invalid_tail].unsqueeze(2).unsqueeze(2), 
                 y[:, :-1 * self.invalid_tail],
-                meta[ep, 0],
-                meta[ep, 1],
-                meta[ep, 2],
-                meta[ep, 3],
-                meta[ep, 4],
-                meta[ep, 5]
+                file_mat['alphax'],
+                file_mat['alphay'],
+                file_mat['speed_CSD'],
+                file_mat['width'],
+                file_mat['noise_perc'],
+                file_mat['subject_id'],
                 )
         self.check_and_pad()
         return self
@@ -502,38 +487,6 @@ class DatasetCSD(Dataset):
             new_x = torch.tensor(new_x)
             new_x = new_x.unsqueeze(3)
             self.file_dict[ep] = (new_x, y, temp1, temp2, temp3, temp4, temp5, temp6)
-
-    def vertical_shuffle(self):
-        """Vertically shuffles the dataset. Destroys the neighbor relationship (adjacency matrix has wrong index).
-           Used for approaches that do not use graph for shuffling samples
-        """
-        # Collect all the data in a tensor and shuffle all rows
-        total_x = self.get_feature_mtx()
-        total_y = self.get_label_mtx()
-
-        perm = torch.randperm(total_x.shape[0])
-        self.perm = perm
-
-        total_x = total_x[perm, :, :]
-        total_y = total_y[perm, :]
-
-        self.set_feature_mtx(total_x)
-        self.set_label_mtx(total_y)
-
-    def restore_v_shuffle(self):
-        # Collect all the data in a tensor and reverse shuffle all rows
-        total_x = self.get_feature_mtx()
-        total_y = self.get_label_mtx()
-
-        perm = self.perm
-        new_x = torch.zeros(total_x.shape)
-        new_y = torch.zeros(total_y.shape)
-        for i in range(len(self.perm)):
-            new_x[i, :, :] = total_x[perm[i], :, :, :]
-            new_y[i, :] = total_y[perm[i], :]
-
-        self.set_feature_mtx(new_x)
-        self.set_label_mtx(new_y)
 
     def __getitem__(self, idx):
         ep_id = self.episode_lst[idx]
@@ -625,80 +578,6 @@ class DatasetCSD(Dataset):
                 T = sklearn.preprocessing.MinMaxScaler()
                 sensor_locs = T.fit_transform(sensor_locs)
         return sensor_locs
-        
-
-
-    def summarize(self):
-        """
-        This function prints out a summary of the dataset.
-        (Call after .read())
-        """
-        print('------------\nDataset summary:')
-        if self.classes == 4:
-            print(
-                "{:9s} {:8s} {:8s} {:8s} {:8s} {:8s} {:8s} {:8s} {:8s}".format(
-                    'Episode',
-                    'x Mean',
-                    'x Min',
-                    'x Max',
-                    'x Std',
-                    "y 0's ratio",
-                    "y 1's ratio",
-                    "y 2's ratio",
-                    "y 3's ratio"))
-        else:
-            print(
-                "{:9s} {:8s} {:8s} {:8s} {:8s} {:8s} {:8s} {:8s}".format(
-                    'Episode',
-                    'x Mean',
-                    'x Min',
-                    'x Max',
-                    'x Std',
-                    "y 0's ratio",
-                    "y 1's ratio",
-                    "y 2's ratio"))
-        for k, v in self.file_dict.items():
-            (x, y) = v
-            x_mean = x.mean()
-            x_min = x.min()
-            x_max = x.max()
-            x_std = x.std()
-            y_0_count = (y == 0).sum().item()
-            y_1_count = (y == 1).sum().item()
-            y_2_count = (y == 2).sum().item()
-            if self.classes == 4:
-                y_3_count = (y == 3).sum().item()
-                all_num = y_0_count + y_1_count + y_2_count + y_3_count
-                print(
-                    "{:6d} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f}".format(
-                        k,
-                        x_mean,
-                        x_min,
-                        x_max,
-                        x_std,
-                        y_0_count /
-                        all_num,
-                        y_1_count /
-                        all_num,
-                        y_2_count /
-                        all_num,
-                        y_3_count /
-                        all_num))
-            else:
-                all_num = y_0_count + y_1_count + y_2_count
-                print(
-                    "{:6d} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f} {:8.5f}".format(
-                        k,
-                        x_mean,
-                        x_min,
-                        x_max,
-                        x_std,
-                        y_0_count /
-                        all_num,
-                        y_1_count /
-                        all_num,
-                        y_2_count /
-                        all_num))
 
     def weight_balance(self):
         """
