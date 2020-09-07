@@ -137,9 +137,8 @@ def eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balanci
                                 )
         if np.isnan(score):
             # Cohen's kappa can't return 1
-            pred_metric_tot += 1
-        else:
-            pred_metric_tot += score
+            score = 1
+        pred_metric_tot += score
         false_negative_tot += torch.logical_and(y_pred==0, y_true!=0).float().sum().detach()
         false_positive_tot += torch.logical_and(y_pred!=0, y_true==0).float().sum().detach()
         tot_elem += y_pred.detach().numel()
@@ -183,6 +182,7 @@ def eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balanci
             writer.add_scalar(prefix+'/diff_speed_epoch_'+str(epoch), (y_est[:, 1]-true_est[:, 1]).abs().detach().sum()/y_est.shape[0], tot_batches)
             writer.add_scalar(prefix+'/diff_alphax_epoch_'+str(epoch), (y_est[:, 2]-true_est[:, 2]).abs().detach().sum()/y_est.shape[0], tot_batches)
             writer.add_scalar(prefix+'/diff_alphay_epoch_'+str(epoch), (y_est[:, 3]-true_est[:, 3]).abs().detach().sum()/y_est.shape[0], tot_batches)
+            writer.add_scalar(prefix+'/score_epoch_'+str(epoch), score, tot_batches)
 
             loss = est_loss + pred_loss
         else:

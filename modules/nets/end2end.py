@@ -212,8 +212,10 @@ def get_extractor(in_feature, dropout, args):
         elif args.resnet_type == '50':
             res = resnet50
         extractor = res(num_classes=0, in_feat=in_feature, dropout=dropout, inplanes=64, no_MLP=True)
-        # Out: 5632
-        out_size = 5632
+        if args.step_feat == 200:
+            out_size = 5632
+        elif args.step_feat == 70:
+            out_size = 1536
     elif args.extractor_tpye == 'inception':
         extractor = InceptionBlock(in_channels=in_feature, n_filters=args.filter_num, use_residual=args.residual)
         out_size = 222222222 # TODO: Find this

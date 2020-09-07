@@ -35,12 +35,13 @@ def parse_main():
     parser.add_argument('--test_dataset', type=str, default=None)
     parser.add_argument('--val_dataset', type=str, default=None)
     parser.add_argument('--extractor_type', type=str, default='resnet')
-    parser.add_argument('--pred_layers', type=int, default=1)
-    parser.add_argument('--pred_hiddens', type=int, default=4096)
-    parser.add_argument('--est_layers', type=int, default=1)
+    parser.add_argument('--pred_layers', type=int, default=2)
+    parser.add_argument('--pred_hiddens', type=int, default=2048)
+    parser.add_argument('--est_layers', type=int, default=2)
     parser.add_argument('--est_hiddens', type=int, default=2048)
     parser.add_argument('--train_only', action='store_true')
     parser.add_argument('--resume_training', type=str, default=None) # If specified, will resume the checkpoint
+    parser.add_argument('--subsampling', type=int, default=0)
 
     # Parameter estimation part
     parser.add_argument('--no_joint_estimate', action='store_true')
@@ -131,7 +132,8 @@ def parse_main():
 
     dataset_params = {
         'dataset_dir':args.dataset_dir_name,
-        'EEG_elec':args.EEG_elec
+        'EEG_elec':args.EEG_elec,
+        'subsampling': args.subsampling
     }
 
     if (args.test_dataset is None and args.val_dataset is None) or (args.train_only):

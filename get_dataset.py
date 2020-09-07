@@ -53,7 +53,8 @@ class DatasetCSD(Dataset):
 
         if 'EEG_elec' in dataset_params.keys():
             self.electrode_num = dataset_params['EEG_elec']
-
+        if 'subsampling' in dataset_params.keys():
+            self.subsampling = dataset_params['subsampling']
         if file_dict is None:
             self.file_dict = {}
 
@@ -412,11 +413,6 @@ class DatasetCSD(Dataset):
         return in_feat, classes, mult, weight_balancing, DGL_g, g, V
 
     def read(self):
-        print_progress_bar(0,
-                           len(self.episode_lst),
-                           prefix='\nReading files:\t',
-                           suffix='Complete',
-                           length=50)
         for ep in self.episode_lst:
             file_mat = loadmat(self.file_dict[ep])
             x = torch.tensor(file_mat['readings'])
@@ -427,8 +423,8 @@ class DatasetCSD(Dataset):
                                suffix='Complete',
                                length=50)
             self.file_dict[ep] = (
-                x[:, :-1 * self.invalid_tail].unsqueeze(2).unsqueeze(2), 
-                y[:, :-1 * self.invalid_tail],
+                x[:, :-1 * self.invalid_tail: self.subsampling].unsqueeze(2).unsqueeze(2), 
+                y[:, :-1 * self.invalid_tail: self.subsampling],
                 file_mat['alphax'],
                 file_mat['alphay'],
                 file_mat['speed_CSD'],

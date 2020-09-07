@@ -36,6 +36,8 @@ os.makedirs(log_path)
 writer = SummaryWriter(log_path)  # Writer for logging tensorboard
 
 net_struct = {
+    'step_feat': args.step_feat,
+    'subsampling': args.subsampling,
     'graph_type': args.graph_type,
     'g_param': args.n_neighb if args.graph_type == 'knn' else args.g_threshold,
     'graph_net_type': args.net,
