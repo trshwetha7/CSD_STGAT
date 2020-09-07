@@ -53,13 +53,13 @@ class end2end_model_mk2(nn.Module):
                 dropout = dropout
             )
 
-            # Width estimation branch, 0.05cm - 6.4cm, 127 classes
+            # Width estimation branch, 0.05cm - 6.4cm, 130 classes
             self.wdt_layers = get_graph_layers(g, out_size, args.net, args.est_layers, args.est_hiddens, args.est_hiddens, dropout, device)
             self.wdt_layer_MLP = MLP(
                 in_feature = mult * args.est_hiddens,
                 hidden_size = 1024,
                 num_layers = 2,
-                output_size = 127,
+                output_size = 130,
                 dropout = dropout
             )
 
@@ -200,7 +200,7 @@ def get_pooling_layer(args, g, dropout):
     return pool_spd, pool_wdt, mult
 
 def get_extractor(in_feature, dropout, args):
-    if args.extractor == 'resnet':
+    if args.extractor_type == 'resnet':
         if args.resnet_type == '18':
             res = resnet18
         elif args.resnet_type == '101':
@@ -214,7 +214,7 @@ def get_extractor(in_feature, dropout, args):
         extractor = res(num_classes=0, in_feat=in_feature, dropout=dropout, inplanes=64, no_MLP=True)
         # Out: 5632
         out_size = 5632
-    elif args.extractor == 'inception':
+    elif args.extractor_tpye == 'inception':
         extractor = InceptionBlock(in_channels=in_feature, n_filters=args.filter_num, use_residual=args.residual)
         out_size = 222222222 # TODO: Find this
     return extractor, out_size

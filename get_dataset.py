@@ -20,9 +20,7 @@ from modules.utils import print_progress_bar, stack_batch_graph
 from modules.render_CSD import VisualizerCSD
 from scipy.io import loadmat
 
-
 url = 'https://cmu.box.com/shared/static/lpccngwqvqelclvo0l0eh63jj76xoi0p.tar'  # dataset url
-
 
 class DatasetCSD(Dataset):
     def __init__(
@@ -71,11 +69,13 @@ class DatasetCSD(Dataset):
                             self.graph_denoiser = GraphDenoiser(self.adj, alpha)
                         else:
                             try:
-                                ep_id = int(filename.split('_')[0])
+                                name_split = filename.split('.')
+                                ep_id = int(name_split[0])
+                                assert name_split[1] == 'mat'
                             except:
                                 raise ValueError('Unrecogonized file '+filename)
                             if ep_id in self.episode_lst:
-                                self.file_dict[str(ep_id)] = os.path.join(
+                                self.file_dict[ep_id] = os.path.join(
                                         root, filename)
 
             # If list is empty, will download dataset.
@@ -185,8 +185,9 @@ class DatasetCSD(Dataset):
         """
         # First construct the data matrix
         data_train = self.get_feature_mtx()
-        data_val = val_set.get_feature_mtx()
-        data_test = test_set.get_feature_mtx()
+        if test_set is not None:
+            data_val = val_set.get_feature_mtx()
+            data_test = test_set.get_feature_mtx()
 
         dim_3 = data_train.shape[2]
         dim_4 = data_train.shape[3]
@@ -203,15 +204,16 @@ class DatasetCSD(Dataset):
                     data_train[:, :, dim, dim_imagine] = tr_train.transform(
                         data_train[:, :, dim, dim_imagine])
 
-                    tr_test = sklearn.preprocessing.PowerTransformer(
-                        standardize=False)
-                    tr_test.fit(data_test[:, :, dim, dim_imagine])
-                    data_test[:, :, dim, dim_imagine] = tr_test.transform(data_test[:, :, dim, dim_imagine])
+                    if test_set is not None:
+                        tr_test = sklearn.preprocessing.PowerTransformer(
+                            standardize=False)
+                        tr_test.fit(data_test[:, :, dim, dim_imagine])
+                        data_test[:, :, dim, dim_imagine] = tr_test.transform(data_test[:, :, dim, dim_imagine])
 
-                    tr_val = sklearn.preprocessing.PowerTransformer(
-                        standardize=False)
-                    tr_val.fit(data_val[:, :, dim, dim_imagine])
-                    data_val[:, :, dim, dim_imagine] = tr_val.transform(data_val[:, :, dim, dim_imagine])
+                        tr_val = sklearn.preprocessing.PowerTransformer(
+                            standardize=False)
+                        tr_val.fit(data_val[:, :, dim, dim_imagine])
+                        data_val[:, :, dim, dim_imagine] = tr_val.transform(data_val[:, :, dim, dim_imagine])
 
         transforms = []
         if 'standard' in self.transform:
@@ -225,14 +227,16 @@ class DatasetCSD(Dataset):
                     tr.fit(data_train[:, :, dim, dim_imagine].reshape(-1, 1))
                     data_train[:, :, dim, dim_imagine] = tr.transform(
                         data_train[:, :, dim, dim_imagine].reshape(-1, 1)).reshape(data_train.shape[0], data_train.shape[1])
-                    data_test[:, :, dim, dim_imagine] = tr.transform(
-                        data_test[:, :, dim, dim_imagine].reshape(-1, 1)).reshape(data_test.shape[0], data_test.shape[1])
-                    data_val[:, :, dim, dim_imagine] = tr.transform(
-                        data_val[:, :, dim, dim_imagine].reshape(-1, 1)).reshape(data_val.shape[0], data_val.shape[1])
+                    if test_set is not None:
+                        data_test[:, :, dim, dim_imagine] = tr.transform(
+                            data_test[:, :, dim, dim_imagine].reshape(-1, 1)).reshape(data_test.shape[0], data_test.shape[1])
+                        data_val[:, :, dim, dim_imagine] = tr.transform(
+                            data_val[:, :, dim, dim_imagine].reshape(-1, 1)).reshape(data_val.shape[0], data_val.shape[1])
 
         self.set_feature_mtx(data_train)
-        test_set.set_feature_mtx(data_test)
-        val_set.set_feature_mtx(data_val)
+        if test_set is not None:
+            test_set.set_feature_mtx(data_test)
+            val_set.set_feature_mtx(data_val)
 
     def get_adj(self):
         return self.adj
@@ -414,7 +418,7 @@ class DatasetCSD(Dataset):
                            suffix='Complete',
                            length=50)
         for ep in self.episode_lst:
-            file_mat = loadmat(self.file_dict[str(ep)+'x'])
+            file_mat = loadmat(self.file_dict[ep])
             x = torch.tensor(file_mat['readings'])
             y = torch.tensor(file_mat['labels'], dtype=torch.long)
             print_progress_bar(ep + 1,
@@ -503,49 +507,36 @@ class DatasetCSD(Dataset):
 
     def modify_pred_dataset(self, args, sensor_locs=None):
         new_ep_id = 0
+        count_ep = 0
         old_ep_list = self.episode_lst
-        old_file_dict = self.file_dict.copy()
-        if args.end_to_end == 1 or args.end_to_end == 2:
-            for ep in old_ep_list:
-                tup = old_file_dict[ep]
-                labels = tup[1]
-                for t in range(labels.shape[1] - args.step_feat):
-                    x_segment = tup[0][:, t:t+args.step_feat, :]
-                    if np.isnan(x_segment.sum()):
-                        # Skip if containing padding units
-                        continue
-                    self.file_dict[new_ep_id] = (
-                        x_segment,
-                        labels[:, t+args.step_feat],
-                        tup[2],
-                        tup[3],
-                        tup[4],
-                        tup[5],
-                        tup[6],
-                        tup[7]
-                    )
-                    new_ep_id += 1
-        else:
-            # Normalize tup[2], tup[3], tup[4], tup[5] to the range of [1,0]
-            for ep in old_ep_list:
-                tup = old_file_dict[ep]
-                labels = tup[1]
-                for t in range(labels.shape[1] - args.step_feat):
-                    label_segment = labels[:, t:t+args.step_feat]
-                    if np.isnan(label_segment.sum()):
-                        # Skip if containing padding units
-                        continue
-                    self.file_dict[new_ep_id] = (
-                        label_segment,
-                        labels[:, t+args.step_feat],
-                        tup[2],
-                        tup[3],
-                        tup[4],
-                        tup[5],
-                        tup[6],
-                        tup[7]
-                    )
-                    new_ep_id += 1
+        old_file_dict = self.file_dict
+        D = dict()
+        for ep in old_ep_list:
+            count_ep += 1
+            print_progress_bar(count_ep,
+                    len(old_ep_list),
+                    prefix='Creating dataset:\t',
+                    suffix='Complete',
+                    length=50)
+            tup = old_file_dict[ep]
+            labels = tup[1]
+            for t in range(labels.shape[1] - args.step_feat):
+                x_segment = tup[0][:, t:t+args.step_feat, :]
+                if np.isnan(x_segment.sum()):
+                    # Skip if containing padding units
+                    continue
+                D[new_ep_id] = (
+                    x_segment,
+                    labels[:, t+args.step_feat],
+                    tup[2],
+                    tup[3],
+                    tup[4],
+                    tup[5],
+                    tup[6],
+                    tup[7]
+                )
+                new_ep_id += 1
+        self.file_dict = D
         self.episode_lst = list(range(new_ep_id))
         if args.normalize_params:
             # Create a matrix of numbers

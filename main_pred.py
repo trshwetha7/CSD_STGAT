@@ -14,7 +14,6 @@ from modules.utils import print_progress_bar, train_model, test_model, val_model
 from modules.parse_args import parse_main
 import time
 
-from modules.nets.graph_network import graph_network
 from modules.nets.end2end import end2end_model_mk2
 
 os.nice(20)

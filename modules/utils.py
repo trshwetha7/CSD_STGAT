@@ -8,6 +8,8 @@ import torch.nn.functional as F
 import warnings
 from sklearn.metrics import cohen_kappa_score
 from mat73 import loadmat as loadmat73
+import time
+import datetime
 
 def stack_batch_graph(x,adj):
     if isinstance(adj, np.ndarray):
@@ -41,7 +43,7 @@ def k_fold(dataset, folds, fold):
         train_mask = torch.ones(len(dataset), dtype=torch.bool)
         train_mask[test_indices[i]] = 0
         train_mask[val_indices[i]] = 0
-        train_indices.append(train_mask.nonzero().view(-1))
+        train_indices.append(torch.nonzero(train_mask).view(-1))
 
     train_dataset = dataset.split(train_indices[fold])
     test_dataset = dataset.split(test_indices[fold])
@@ -101,13 +103,14 @@ def eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balanci
     tot_batches = 0
     tot_elem = 0
 
-    for data in loader:
-        print(torch.cuda.memory_summary(device))
+    start_time = time.time()
+    time_left = 999999
 
+    for data in loader:
         print_progress_bar(tot_batches, 
                 len(loader),
                 prefix='Training progress:\t',
-                suffix='At epoch {}'.format(epoch),
+                suffix='Epoch {}, '.format(epoch)+str(datetime.timedelta(seconds=time_left)),
                 length=50)
 
         x = data['x'].to(device).float()#.long()
@@ -143,14 +146,14 @@ def eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balanci
 
         if not args.no_joint_estimate:
             est_loss = 0
-            true_width = data['width'].to(device).float().unsqueeze(1)
-            true_speed = data['speed'].to(device).float().unsqueeze(1)
-            true_x = data['alphax'].to(device).float().unsqueeze(1)
-            true_y = data['alphay'].to(device).float().unsqueeze(1)
+            true_width = data['width'].to(device).float().squeeze(1)
+            true_speed = data['speed'].to(device).float().squeeze(1)
+            true_x = data['alphax'].to(device).float().squeeze(1)
+            true_y = data['alphay'].to(device).float().squeeze(1)
             true_est = torch.cat([true_width, true_speed, true_x, true_y], dim=1)
 
             if args.end_to_end == 2:
-                # Width is from 0.05cm - 6.4cm, 127 classes
+                # Width is from 0.05cm - 6.4cm, 130 classes
                 classes_width = torch.floor((true_width - 0.05)//0.05).long()
                 # Speed is from 1mm - 8mm, 16 classes
                 classes_speed = torch.floor((true_speed - 1) // 0.5).long()
@@ -163,7 +166,6 @@ def eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balanci
 
             if 'nll' in args.loss_type:
                 if args.end_to_end == 2:
-                    # If quantized, train using nll loss
                     est_loss += F.nll_loss(y_est[0], classes_origin) + \
                         F.nll_loss(y_est[1], classes_speed.squeeze(1)) + \
                             F.nll_loss(y_est[2], classes_width.squeeze(1))
@@ -174,9 +176,7 @@ def eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balanci
                     raise NotImplementedError
             elif 'mse' in args.loss_type:
                 if args.end_to_end == 2:
-                    # Restore to the real
                     y_est = convert_classes_back(y_est, sensor_loc)
-                # Un-quantized, train using mse loss
                 est_loss += F.mse_loss(y_est, true_est)
 
             writer.add_scalar(prefix+'/diff_width_epoch_'+str(epoch), (y_est[:, 0]-true_est[:, 0]).abs().detach().sum()/y_est.shape[0], tot_batches)
@@ -199,6 +199,8 @@ def eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balanci
             optim.step()
 
         tot_batches += 1
+        time_batch = time.time() - start_time
+        time_left = time_batch * (len(loader) - tot_batches) / tot_batches
 
     res = {}
     writer.add_scalar(prefix+'/pred_loss', pred_loss_tot/tot_batches, epoch)
@@ -223,9 +225,9 @@ def val_model(loader, optim, epoch, epochs, writer, model, args, weight_balancin
 
 def load_sensor_loc(args):
     if args.patient == -1:
-        temp_x = np.zeros(args.EEG_elec, 1)
-        temp_y = np.zeros(args.EEG_elec, 1)
-        patient_list = [1, 2, 4, 5]
+        temp_x = np.zeros((args.EEG_elec, 1))
+        temp_y = np.zeros((args.EEG_elec, 1))
+        patient_list = [1, 2, 4]
         for patient_id in patient_list:
             temp = loadmat73('./Data/matlab_data_generation/sensor_locs_alphax_alphay_{}_{}.mat'.format(patient_id, args.EEG_elec))
             temp_x += np.expand_dims(temp['Alpha_x'], 1)
@@ -236,7 +238,8 @@ def load_sensor_loc(args):
         temp = loadmat73('./Data/matlab_data_generation/sensor_locs_alphax_alphay_{}_{}.mat'.format(args.patient, args.EEG_elec))
         temp_x = np.expand_dims(temp['Alpha_x'], 1)
         temp_y = np.expand_dims(temp['Alpha_y'], 1)
-    return torch.tensor(np.concatenate([temp_x, temp_y], axis=1))
+    res = torch.tensor(np.concatenate([temp_x, temp_y], axis=1))
+    return res
 
 def convert_classes_back(y_est, sensor_loc): 
     classes_origin = y_est[0].reshape(-1, sensor_loc.shape[0]).argmax(1, keepdim=True)

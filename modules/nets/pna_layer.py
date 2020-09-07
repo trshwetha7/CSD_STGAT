@@ -222,7 +222,7 @@ class PNASimpleLayer(nn.Module):
 
 class PNANet(nn.Module):
     def __init__(self, avg_d, in_size, output_size, hidden_size, layers, dropout):
-        super(PNANet).__init__()
+        super().__init__()
         self.layers = nn.ModuleList()
         for i in range(layers):
             if i == 0:
@@ -249,10 +249,11 @@ class PNANet(nn.Module):
                 edge_features=True,
                 edge_dim=1
                 ))
-    
+
     def forward(self, g, x, edata):
         for layer in self.layers:
-            x = layer(g, x, edata, 0)
+            x = layer(g, x, edata, 1)
+        return x
     
     def reset_parameters(self):
         for l in self.layers:

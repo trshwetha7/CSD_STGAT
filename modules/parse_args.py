@@ -25,23 +25,22 @@ def parse_main():
     parser.add_argument('--dataset_size', type=int, default=3)
     parser.add_argument('--no_weight_balancing', action='store_false')
     parser.add_argument('--classes', type=int, default=2)  # 2,3,4
-    parser.add_argument('--save_model', type=str, default='trained_model/model.pt')
     parser.add_argument('--net', type=str, default='pna')
     parser.add_argument('--step_feat', type=int, default=200)
     parser.add_argument('--patient', type=int, default=1)
-    # TODO: If -1, then takes the average of all the sensor_locs
     parser.add_argument('--end_to_end', type=int, default=0)
     parser.add_argument('--sep_training', action='store_true')
     parser.add_argument('--loss_type', type=str, default='nll,mse')
     parser.add_argument('--checkpoint_path', type=str, default=None)
     parser.add_argument('--test_dataset', type=str, default=None)
     parser.add_argument('--val_dataset', type=str, default=None)
-    parser.add_argument('--extractor', type=str, default='resnet')
+    parser.add_argument('--extractor_type', type=str, default='resnet')
     parser.add_argument('--pred_layers', type=int, default=1)
     parser.add_argument('--pred_hiddens', type=int, default=4096)
     parser.add_argument('--est_layers', type=int, default=1)
     parser.add_argument('--est_hiddens', type=int, default=2048)
     parser.add_argument('--train_only', action='store_true')
+    parser.add_argument('--resume_training', type=str, default=None) # If specified, will resume the checkpoint
 
     # Parameter estimation part
     parser.add_argument('--no_joint_estimate', action='store_true')
@@ -99,9 +98,6 @@ def parse_main():
     parser.add_argument('--neighb_aggre', type=str, default='mean')
     args = parser.parse_args()
 
-    ker_lst = [int(item) for item in args.inception_kernel_size.split(',')]
-    # Parse the structure list for resnet and inception
-
     node_num_per_graph = args.EEG_elec
     invalid_tail = 80
     sequence_len = 749 - invalid_tail
@@ -122,10 +118,7 @@ def parse_main():
     """
     Load and preprocess dataset
     """
-    if args.dataset_size == -1:
-        episodes = []
-    else:
-        episodes = list(range(args.dataset_size))
+    episodes = list(range(args.dataset_size))
 
     g_params = {
         'type': args.graph_type,
@@ -152,6 +145,10 @@ def parse_main():
         in_feat, classes, mult, weight_balancing, DGL_g, g, V = dataset.process_arguments(args)
         if not args.train_only:
             train_dataset, test_dataset, val_dataset = k_fold(dataset, args.folds, args.fold)
+        else:
+            train_dataset = dataset
+            test_dataset = None
+            val_dataset = None
         
     else:
         train_dataset = DatasetCSD(episode_lst=episodes,
@@ -182,11 +179,7 @@ def parse_main():
         _, _, _, _, _, _, _ = val_dataset.process_arguments(args)
 
     train_dataset.transform_dataset(test_dataset, val_dataset)
-
-    if not args.train_only:
-        datasets = (train_dataset, test_dataset, val_dataset)
-    else:
-        datasets = (train_dataset)
+    datasets = (train_dataset, test_dataset, val_dataset)
 
     args_dict = {
         'args': args,
@@ -197,7 +190,6 @@ def parse_main():
         'DGL_g': DGL_g,
         'g': g,
         'V': V,
-        'ker_lst': ker_lst,
         'node_num_per_graph': node_num_per_graph,
         'sequence_len': sequence_len
     }
