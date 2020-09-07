@@ -22,8 +22,6 @@ def parse_main():
     parser.add_argument('--lr_decay_factor', type=float, default=0.5)
     parser.add_argument('--lr_decay_step_size', type=int, default=35)
     parser.add_argument('--weight_decay', type=float, default=0.0005)
-    # Can be right, left, valid_right, valid_left, valid_mid
-    parser.add_argument('--padding', type=str, default='valid_mid')
     parser.add_argument('--dataset_size', type=int, default=3)
     parser.add_argument('--no_weight_balancing', action='store_false')
     parser.add_argument('--classes', type=int, default=2)  # 2,3,4
@@ -43,6 +41,7 @@ def parse_main():
     parser.add_argument('--pred_hiddens', type=int, default=4096)
     parser.add_argument('--est_layers', type=int, default=1)
     parser.add_argument('--est_hiddens', type=int, default=2048)
+    parser.add_argument('--train_only', action='store_true')
 
     # Parameter estimation part
     parser.add_argument('--no_joint_estimate', action='store_true')
@@ -81,7 +80,6 @@ def parse_main():
     parser.add_argument('--use_residual', action='store_true')
     parser.add_argument('--attn_dropout', type=float, default=0.3)
     parser.add_argument('--negative_slope', type=float, default=0.01)
-    parser.add_argument('--k', type=int, default=2)
     parser.add_argument('--aggregation', type=str, default='mean')
     parser.add_argument('--readout_type', type=str, default='mean')
 
@@ -143,7 +141,7 @@ def parse_main():
         'EEG_elec':args.EEG_elec
     }
 
-    if args.test_dataset is None and args.val_dataset is None:
+    if (args.test_dataset is None and args.val_dataset is None) or (args.train_only):
         dataset = DatasetCSD(episode_lst=episodes,
                             dataset_params=dataset_params,
                             alpha=args.alpha,
@@ -152,7 +150,8 @@ def parse_main():
                             g_params=g_params)
         # If don't want to unload all 50 episodes, specify 'max_episodes = 20' for dataset init call, e.g.
         in_feat, classes, mult, weight_balancing, DGL_g, g, V = dataset.process_arguments(args)
-        train_dataset, test_dataset, val_dataset = k_fold(dataset, args.folds, args.fold)
+        if not args.train_only:
+            train_dataset, test_dataset, val_dataset = k_fold(dataset, args.folds, args.fold)
         
     else:
         train_dataset = DatasetCSD(episode_lst=episodes,
@@ -181,10 +180,14 @@ def parse_main():
                             transform=args.transform,
                             g_params=g_params)
         _, _, _, _, _, _, _ = val_dataset.process_arguments(args)
-    
+
     train_dataset.transform_dataset(test_dataset, val_dataset)
 
-    datasets = (train_dataset, test_dataset, val_dataset)
+    if not args.train_only:
+        datasets = (train_dataset, test_dataset, val_dataset)
+    else:
+        datasets = (train_dataset)
+
     args_dict = {
         'args': args,
         'in_feat': in_feat,

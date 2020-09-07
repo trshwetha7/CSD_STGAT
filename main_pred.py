@@ -59,14 +59,16 @@ with open(write_config_file + '.txt', 'w') as f:
     f.write("""Model: {}\n\nparams={}\n\n\n""".format(args.net, net_struct))
 
 train_dataset = datasets[0]
-test_dataset = datasets[1]
-val_dataset = datasets[2]
+if not args.train_only:
+    test_dataset = datasets[1]
+    val_dataset = datasets[2]
 
 sensor_locs = load_sensor_loc(args)
 sensor_locs = train_dataset.modify_pred_dataset(args, sensor_locs)
 sensor_locs = sensor_locs.to(device).float()
-_ = test_dataset.modify_pred_dataset(args, sensor_locs)
-_ = val_dataset.modify_pred_dataset(args, sensor_locs)
+if not args.train_only:
+    _ = test_dataset.modify_pred_dataset(args, sensor_locs)
+    _ = val_dataset.modify_pred_dataset(args, sensor_locs)
 
 model = end2end_model_mk2(
                         DGL_g,
@@ -88,14 +90,16 @@ model.to(device)
 model.float()
 weight_balancing = arg_dict['weight_balancing'].to(device)
 train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True)
-test_loader = DataLoader(test_dataset, batch_size=args.batch_size, shuffle=True)
-val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False)
+if not args.train_only:
+    test_loader = DataLoader(test_dataset, batch_size=args.batch_size, shuffle=True)
+    val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False)
 
 for epoch in range(args.epochs):
     train_res = train_model(train_loader, optim, epoch, args.epochs, writer, model, args, weight_balancing, sensor_locs, device)
-    test_res = test_model(test_loader, optim, epoch, args.epochs, writer, model, args, weight_balancing, sensor_locs, device)
-    val_res = val_model(test_loader, optim, epoch, args.epochs, writer, model, args, weight_balancing, sensor_locs, device)
-    
+    if not args.train_only:
+        test_res = test_model(test_loader, optim, epoch, args.epochs, writer, model, args, weight_balancing, sensor_locs, device)
+        val_res = val_model(test_loader, optim, epoch, args.epochs, writer, model, args, weight_balancing, sensor_locs, device)
+
     # Save checkpoints each epoch
     save_checkpoint(model, optim, epoch, net_struct, args)
 

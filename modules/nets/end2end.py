@@ -5,6 +5,7 @@ from .gat import GAT
 from .gcn import GCN
 from .pna_layer import PNANet
 from .graphsage import GraphSAGE
+from .tagcn import TAGCN
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -217,7 +218,7 @@ def get_extractor(in_feature, dropout, args):
         extractor = InceptionBlock(in_channels=in_feature, n_filters=args.filter_num, use_residual=args.residual)
         out_size = 222222222 # TODO: Find this
     return extractor, out_size
-            
+  
 def get_avg_d(g, device):
     A = g.adjacency_matrix(transpose=True).to_dense().to(device)
     return dict(lin=torch.mean(A),
@@ -234,5 +235,9 @@ def get_graph_layers(g, in_size, layer_type, layers, hidden_size, output_size, d
         return GAT(g, layers, in_size, hidden_size, output_size, 6, F.elu, 0.5, 0.5, 0.01, True)
     elif layer_type == 'graphsage':
         return GraphSAGE(g, in_size, hidden_size, output_size, layers, F.relu, dropout, 'gcn')
+    elif layer_type == 'tagcn':
+        return TAGCN(g, in_size, hidden_size, output_size, layers, 3, F.relu, dropout)
+    elif layer_type == 'MLP':
+        return MLP(in_size, hidden_size, layers, output_size, dropout=dropout)
     else:
         raise NotImplementedError
