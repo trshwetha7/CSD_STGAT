@@ -75,10 +75,11 @@ class DatasetCSD(Dataset):
                                 assert name_split[1] == 'mat'
                             except:
                                 raise ValueError('Unrecogonized file '+filename)
-                            if ep_id in self.episode_lst:
+                            if ep_id in self.episode_lst or len(self.episode_lst)==0:
+                                # If episodes list was left empty, just load everything
                                 self.file_dict[ep_id] = os.path.join(
                                         root, filename)
-
+            self.episode_lst = list(range(max(self.file_dict.keys())+1))
             # If list is empty, will download dataset.
             if len(self.file_dict) == 0:
                 # If the required files are not present

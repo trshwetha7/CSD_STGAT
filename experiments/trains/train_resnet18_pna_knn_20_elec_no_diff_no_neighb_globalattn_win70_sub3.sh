@@ -16,7 +16,6 @@ then
                         --dataset_dir_name full_train_mixed_dataset_EEG_elec_20_Subject_124 \
                         --EEG_elec 20 \
                         --readout_type GlobalAttention \
-                        --dataset_size 585 \
                         --batch_size 40 \
                         --graph_type knn \
                         --patient -1 \
@@ -30,7 +29,6 @@ else
                         --dataset_dir_name full_train_mixed_dataset_EEG_elec_20_Subject_124 \
                         --EEG_elec 20 \
                         --readout_type GlobalAttention \
-                        --dataset_size 585 \
                         --batch_size 40 \
                         --graph_type knn \
                         --patient -1 \

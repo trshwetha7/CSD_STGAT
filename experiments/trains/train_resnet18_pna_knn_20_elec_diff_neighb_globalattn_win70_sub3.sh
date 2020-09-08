@@ -18,7 +18,6 @@ then
                         --readout_type GlobalAttention \
                         --append_diff_feat \
                         --use_neighb_sampling \
-                        --dataset_size 585 \
                         --batch_size 40 \
                         --graph_type knn \
                         --patient -1 \
@@ -34,7 +33,6 @@ else
                         --readout_type GlobalAttention \
                         --append_diff_feat \
                         --use_neighb_sampling \
-                        --dataset_size 585 \
                         --batch_size 40 \
                         --graph_type knn \
                         --patient -1 \

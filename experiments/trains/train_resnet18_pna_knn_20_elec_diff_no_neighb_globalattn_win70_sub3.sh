@@ -17,7 +17,6 @@ then
                         --EEG_elec 20 \
                         --readout_type GlobalAttention \
                         --append_diff_feat \
-                        --dataset_size 585 \
                         --batch_size 40 \
                         --graph_type knn \
                         --patient -1 \
@@ -32,7 +31,6 @@ else
                         --EEG_elec 20 \
                         --readout_type GlobalAttention \
                         --append_diff_feat \
-                        --dataset_size 585 \
                         --batch_size 40 \
                         --graph_type knn \
                         --patient -1 \
