@@ -14,50 +14,51 @@ if [[$0 -eq "checkpoints/res18_20"]]
 then
     python main_pred.py --extractor_type resnet \
                         --dataset_dir_name full_train_mixed_dataset_EEG_elec_20_Subject_124 \
+                        --test_dataset generic_perf_test_dataset_EEG_elec_20_Subject_124 \
+                        --val_dataset generic_val_mixed_dataset_EEG_elec_20_Subject_124 \
                         --EEG_elec 20 \
                         --readout_type GlobalAttention \
-                        --dataset_size 585 \
                         --batch_size 40 \
                         --graph_type knn \
                         --patient -1 \
-                        --train_only \
+                        --test_only \
                         --subsampling 3 \
                         --step_feat 70 \
-                        --log_dir runs/res18_diff_neighb_20 \
+                        --log_dir runs/res18_20_generic_test \
                         --checkpoint_path checkpoints/res18_20
 elif [[$0 -eq "checkpoints/res18_diff_20"]]
     python main_pred.py --extractor_type resnet \
                         --dataset_dir_name full_train_mixed_dataset_EEG_elec_20_Subject_124 \
+                        --test_dataset generic_perf_test_dataset_EEG_elec_20_Subject_124 \
+                        --val_dataset generic_val_mixed_dataset_EEG_elec_20_Subject_124 \
                         --EEG_elec 20 \
                         --readout_type GlobalAttention \
                         --append_diff_feat \
-                        --dataset_size 585 \
                         --batch_size 40 \
                         --graph_type knn \
                         --patient -1 \
-                        --train_only \
+                        --test_only \
                         --subsampling 3 \
                         --step_feat 70 \
-                        --resume_training
-                        --log_dir runs/res18_diff_neighb_20 \
-                        --checkpoint_path checkpoints/res18_20
+                        --log_dir runs/res18_diff_20_generic_test \
+                        --checkpoint_path checkpoints/res18_diff_20
 elif [[$0 -eq "checkpoints/res18_diff_neighb_20"]]
     python main_pred.py --extractor_type resnet \
                         --dataset_dir_name full_train_mixed_dataset_EEG_elec_20_Subject_124 \
+                        --test_dataset generic_perf_test_dataset_EEG_elec_20_Subject_124 \
+                        --val_dataset generic_val_mixed_dataset_EEG_elec_20_Subject_124 \
                         --EEG_elec 20 \
                         --readout_type GlobalAttention \
                         --append_diff_feat \
                         --use_neighb_sampling \
-                        --dataset_size 585 \
                         --batch_size 40 \
                         --graph_type knn \
                         --patient -1 \
-                        --train_only \
+                        --test_only \
                         --subsampling 3 \
                         --step_feat 70 \
-                        --resume_training
-                        --log_dir runs/res18_diff_neighb_20 \
-                        --checkpoint_path checkpoints/res18_20
+                        --log_dir runs/res18_diff_neighb_20_generic_test \
+                        --checkpoint_path checkpoints/res18_diff_neighb_20
 fi
 echo 'finished!'
 exit
