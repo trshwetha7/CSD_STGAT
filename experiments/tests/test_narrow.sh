@@ -1,7 +1,7 @@
 #!/bin/bash
 
 #SBATCH -p GPU-small
-#SBATCH -t 05:00:00
+#SBATCH -t 00:30:00
 #SBATCH --gres=gpu:p100:1
 #SBATCH --mail-type=ALL
 #SBATCH --mail-user=xujinl
