@@ -1,0 +1,30 @@
+#!/bin/bash
+
+#SBATCH -p GPU-small
+#SBATCH -t 05:00:00
+#SBATCH --gres=gpu:p100:1
+#SBATCH --mail-type=ALL
+#SBATCH --mail-user=xujinl
+
+# For p100, global attention, pna, 20 electrodes, use batch size of 40
+
+source ~/.bashrc
+conda activate CSD
+
+python main_pred.py --extractor_type resnet \
+                    --dataset_dir_name full_train_mixed_dataset_EEG_elec_20_Subject_124 \
+                    --EEG_elec 20 \
+                    --readout_type GlobalAttention \
+                    --append_diff_feat \
+                    --use_neighb_sampling \
+                    --batch_size 40 \
+                    --graph_type knn \
+                    --patient -1 \
+                    --train_only \
+                    --subsampling 3 \
+                    --step_feat 70 \
+                    --log_path runs/res18_diff_neighb_20 \
+                    --checkpoint_path checkpoints/res18_diff_neighb_20
+
+echo 'finished!'
+exit

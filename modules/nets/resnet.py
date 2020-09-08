@@ -77,7 +77,7 @@ class Bottleneck(nn.Module):
         out = self.relu(out)
 
         return out
-    
+
     def reset_parameters(self):
         self.conv1.reset_parameters()
         self.bn1.reset_parameters()
@@ -87,8 +87,7 @@ class Bottleneck(nn.Module):
         self.bn3.reset_parameters()
 
 class ResNet(nn.Module):
-
-    def __init__(self, block, layers, num_classes, in_feat, dropout, kernel_size, inplanes):
+    def __init__(self, block, layers, num_classes, in_feat, dropout, inplanes, no_MLP=False):
         super(ResNet, self).__init__()
 
         self.inplanes = inplanes
@@ -101,14 +100,26 @@ class ResNet(nn.Module):
         self.maxpool = nn.MaxPool1d(kernel_size=3, stride=2, padding=1)
 
         self.layers_lst = nn.ModuleList()
-        
-        for i in range(len(layers)):
-            self.layers_lst.append(self._make_layer(block,(i+1) * self.inplanes, layers[i], kernel_size))    
+
+        if no_MLP:
+            # For end2end model
+            self.layers_lst.append(self._make_layer(block, 16, layers[0]))
+            self.layers_lst.append(self._make_layer(block, 32, layers[1])) #, stride=2)
+            self.layers_lst.append(self._make_layer(block, 64, layers[2])) #, stride=2)
+            self.layers_lst.append(self._make_layer(block, 128, layers[3])) #, stride=2)
+        else:
+            for i in range(len(layers)):
+                self.layers_lst.append(self._make_layer(block,(i+1) * self.inplanes, layers[i]))    
 
         self.avgpool = nn.AvgPool1d(7, stride=1)
         if len(layers) == 3:
             mult = 264
-        self.fc = nn.Linear(mult * inplanes, num_classes)
+        elif len(layers) == 4:
+            mult = 264
+        
+        self.no_MLP = no_MLP
+        if not no_MLP:
+            self.fc = nn.Linear(mult * inplanes, num_classes)
 
         for m in self.modules():
             if isinstance(m, nn.Conv1d):
@@ -118,7 +129,7 @@ class ResNet(nn.Module):
                 m.weight.data.fill_(1)
                 m.bias.data.zero_()
 
-    def _make_layer(self, block, planes, blocks, kernel_size, stride=1):
+    def _make_layer(self, block, planes, blocks, stride=1):
         downsample = None
         if stride != 1 or self.inplanes != planes * block.expansion:
             downsample = nn.Sequential(
@@ -128,10 +139,10 @@ class ResNet(nn.Module):
             )
 
         layers = []
-        layers.append(block(self.inplanes, planes, stride, downsample,kernel_size=kernel_size))
+        layers.append(block(self.inplanes, planes, stride, downsample))
         self.inplanes = planes * block.expansion
         for i in range(1, blocks):
-            layers.append(block(self.inplanes, planes, kernel_size=kernel_size))
+            layers.append(block(self.inplanes, planes))
 
         return nn.Sequential(*layers)
 
@@ -150,9 +161,11 @@ class ResNet(nn.Module):
         x = self.avgpool(x)
         x = x.view(x.size(0), -1)
 
-        x = self.fc(x)
+        if not self.no_MLP:
+            x = self.fc(x)
+            x = F.log_softmax(x, dim=-1)
 
-        return F.log_softmax(x, dim=-1)
+        return x
 
     def reset_parameters(self):
         self.conv1.reset_parameters()
@@ -160,8 +173,8 @@ class ResNet(nn.Module):
         for l in self.layers_lst:
             for ll in l:
                 ll.reset_parameters()
-        self.fc.reset_parameters()
-
+        if not self.no_MLP:
+            self.fc.reset_parameters()
 
 def make_resnet(block, layers, classes, in_feat, dropout, kernel_size, inplanes):
     if block == 'basic':
@@ -170,3 +183,48 @@ def make_resnet(block, layers, classes, in_feat, dropout, kernel_size, inplanes)
         B = Bottleneck
     return ResNet(B, layers, classes, in_feat,
                   dropout, kernel_size, inplanes)
+
+def resnet18(pretrained=False, **kwargs):
+    """Constructs a ResNet-18 model.
+    Args:
+        pretrained (bool): If True, returns a model pre-trained on ImageNet
+    """
+    model = ResNet(BasicBlock, [2, 2, 2, 2], **kwargs)
+
+    return model
+
+def resnet34(pretrained=False, **kwargs):
+    """Constructs a ResNet-34 model.
+    Args:
+        pretrained (bool): If True, returns a model pre-trained on ImageNet
+    """
+    model = ResNet(BasicBlock, [3, 4, 6, 3], **kwargs)
+
+    return model
+
+def resnet50(pretrained=False, **kwargs):
+    """Constructs a ResNet-50 model.
+    Args:
+        pretrained (bool): If True, returns a model pre-trained on ImageNet
+    """
+    model = ResNet(Bottleneck, [3, 4, 6, 3], **kwargs)
+
+    return model
+
+def resnet101(pretrained=False, **kwargs):
+    """Constructs a ResNet-101 model.
+    Args:
+        pretrained (bool): If True, returns a model pre-trained on ImageNet
+    """
+    model = ResNet(Bottleneck, [3, 4, 23, 3], **kwargs)
+
+    return model
+
+def resnet152(pretrained=False, **kwargs):
+    """Constructs a ResNet-152 model.
+    Args:
+        pretrained (bool): If True, returns a model pre-trained on ImageNet
+    """
+    model = ResNet(Bottleneck, [3, 8, 36, 3], **kwargs)
+    
+    return model

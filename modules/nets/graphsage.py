@@ -21,8 +21,6 @@ class GraphSAGE(nn.Module):
         self.layers = nn.ModuleList()
         self.g = g
 
-        gcn_default_aggre = 'pool'
-
         # input layer
         if aggregator_type == 'gcn' and n_hidden != in_feats:
             self.layers.append(SAGEConv(in_feats, n_hidden, gcn_default_aggre, feat_drop=dropout, activation=activation))

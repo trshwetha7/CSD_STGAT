@@ -30,3 +30,7 @@ class GCN(nn.Module):
                 h = self.dropout(h)
             h = layer(self.g, h)
         return h
+
+    def reset_parameters(self):
+        for l in self.layers:
+            l.reset_parameters()

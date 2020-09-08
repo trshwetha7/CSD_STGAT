@@ -4,6 +4,7 @@
 **/*.mat
 **/*.pt
 **/*.tar
+checkpoints/
 **/.DS_Store
 runs/
 ready_data/
@@ -12,5 +13,5 @@ preds/
 visualizations/
 .ipynb_checkpoints/
 **/__pycache__/
-nohup.out
+*.out
 modules/mailgun/*
