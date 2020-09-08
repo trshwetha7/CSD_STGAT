@@ -16,31 +16,25 @@ def parse_main():
     parser.add_argument('--viz_path', type=str, default='visualizations/default')
     parser.add_argument('--fold', type=int, default=0)
     parser.add_argument('--folds', type=int, default=4)  # note: folds >= 3
-    parser.add_argument('--epochs', type=int, default=500)  # Cap
+    parser.add_argument('--epochs', type=int, default=1)  # Cap
     parser.add_argument('--batch_size', type=int, default=128)
     parser.add_argument('--lr', type=float, default=0.000000025)
-    parser.add_argument('--lr_decay_factor', type=float, default=0.5)
-    parser.add_argument('--lr_decay_step_size', type=int, default=35)
     parser.add_argument('--weight_decay', type=float, default=0.0005)
-    parser.add_argument('--dataset_size', type=int, default=3)
+    parser.add_argument('--dataset_size', type=int, default=-1)
     parser.add_argument('--no_weight_balancing', action='store_false')
     parser.add_argument('--classes', type=int, default=2)  # 2,3,4
     parser.add_argument('--net', type=str, default='pna')
     parser.add_argument('--step_feat', type=int, default=200)
-    parser.add_argument('--patient', type=int, default=1)
-    parser.add_argument('--end_to_end', type=int, default=0)
+    parser.add_argument('--patient', type=int, default=-1)
+    parser.add_argument('--end_to_end', type=int, default=2)
     parser.add_argument('--sep_training', action='store_true')
     parser.add_argument('--loss_type', type=str, default='nll,mse')
     parser.add_argument('--checkpoint_path', type=str, default=None)
     parser.add_argument('--test_dataset', type=str, default=None)
     parser.add_argument('--val_dataset', type=str, default=None)
-    parser.add_argument('--extractor_type', type=str, default='resnet')
-    parser.add_argument('--pred_layers', type=int, default=2)
-    parser.add_argument('--pred_hiddens', type=int, default=2048)
-    parser.add_argument('--est_layers', type=int, default=2)
-    parser.add_argument('--est_hiddens', type=int, default=2048)
     parser.add_argument('--train_only', action='store_true')
-    parser.add_argument('--resume_training', type=str, default=None) # If specified, will resume the checkpoint
+    parser.add_argument('--test_only', action='store_true')
+    parser.add_argument('--resume_training', action='store_true')
     parser.add_argument('--subsampling', type=int, default=0)
 
     # Parameter estimation part
@@ -66,22 +60,14 @@ def parse_main():
     parser.add_argument('--filter_num', type=int, default=32)
     parser.add_argument('--residual', action='store_true')
 
-    # LSTM hyperparameters
-    parser.add_argument('--lstm_bidirectional', action='store_true')
-
     # Shared hyperparameters
-    parser.add_argument('--layers', type=int, default=4)
-    parser.add_argument('--hiddens', type=int, default=512)
+    parser.add_argument('--extractor_type', type=str, default='resnet')
+    parser.add_argument('--pred_layers', type=int, default=2)
+    parser.add_argument('--pred_hiddens', type=int, default=2048)
+    parser.add_argument('--est_layers', type=int, default=2)
+    parser.add_argument('--est_hiddens', type=int, default=1024)
     parser.add_argument('--dropout', type=float, default=0.5)
-    parser.add_argument('--heads', type=int, default=6)
-    parser.add_argument('--activation', type=str, default='relu')
-    parser.add_argument('--embedding_size', type=int, default=10)
-    parser.add_argument('--use_embeddings', action='store_true')
-    parser.add_argument('--use_residual', action='store_true')
-    parser.add_argument('--attn_dropout', type=float, default=0.3)
-    parser.add_argument('--negative_slope', type=float, default=0.01)
-    parser.add_argument('--aggregation', type=str, default='mean')
-    parser.add_argument('--readout_type', type=str, default='mean')
+    parser.add_argument('--readout_type', type=str, default='GlobalAttention')
 
     # Pre-processing options
     parser.add_argument('--dft', action='store_true')
@@ -93,15 +79,13 @@ def parse_main():
 
     # Neighborhood sampling hyperparameters
     parser.add_argument('--use_neighb_sampling', action='store_true')
-    parser.add_argument('--top_eig', type=int, default=0)
+    parser.add_argument('--top_eig', type=int, default=2)
     parser.add_argument('--neighb_size', type=int, default=2)
     parser.add_argument('--no_neighb_GFT', action='store_true')
-    parser.add_argument('--neighb_aggre', type=str, default='mean')
+    parser.add_argument('--neighb_aggre', type=str, default='top_eig')
     args = parser.parse_args()
 
-    node_num_per_graph = args.EEG_elec
     invalid_tail = 80
-    sequence_len = 749 - invalid_tail
 
     """
     Reproducibility
@@ -136,6 +120,10 @@ def parse_main():
         'subsampling': args.subsampling
     }
 
+    if args.train_only and args.test_only:
+        raise ValueError
+    # Only one of these can be true
+
     if (args.test_dataset is None and args.val_dataset is None) or (args.train_only):
         dataset = DatasetCSD(episode_lst=episodes,
                             dataset_params=dataset_params,
@@ -152,7 +140,7 @@ def parse_main():
             test_dataset = None
             val_dataset = None
         
-    else:
+    else: # If test only, also comes in this branch.
         train_dataset = DatasetCSD(episode_lst=episodes,
                             dataset_params=dataset_params,
                             alpha=args.alpha,
@@ -191,8 +179,6 @@ def parse_main():
         'weight_balancing': weight_balancing,
         'DGL_g': DGL_g,
         'g': g,
-        'V': V,
-        'node_num_per_graph': node_num_per_graph,
-        'sequence_len': sequence_len
+        'V': V
     }
     return datasets, args_dict

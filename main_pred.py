@@ -10,7 +10,7 @@ from tensorboardX import SummaryWriter
 
 import os
 import shutil
-from modules.utils import print_progress_bar, train_model, test_model, val_model, k_fold, load_sensor_loc, save_checkpoint
+from modules.utils import print_progress_bar, train_model, test_model, val_model, k_fold, load_sensor_loc, save_checkpoint, load_checkpoint
 from modules.parse_args import parse_main
 import time
 
@@ -28,7 +28,7 @@ DGL_g = arg_dict['DGL_g']
 
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
-log_path = args.log_path + args.net + "_" + time.strftime('%Hh%Mm%Ss_on_%b_%d_%Y')
+log_path = args.log_path
 if os.path.exists(log_path):
     # Delete existing logs in the same directory
     shutil.rmtree(log_path)
@@ -36,6 +36,10 @@ os.makedirs(log_path)
 writer = SummaryWriter(log_path)  # Writer for logging tensorboard
 
 net_struct = {
+    'pred_layers': args.pred_layers,
+    'pred_hiddens': args.pred_hiddens,
+    'est_layers': args.est_layers,
+    'est_hiddens': args.est_hiddens,
     'step_feat': args.step_feat,
     'subsampling': args.subsampling,
     'graph_type': args.graph_type,
@@ -79,10 +83,11 @@ model = end2end_model_mk2(
                         args.dropout
                         )
 
-optim = Adam(
-    model.parameters(),
-    lr=args.lr,
-    weight_decay=args.weight_decay)
+if not args.test_only:
+    optim = Adam(
+        model.parameters(),
+        lr=args.lr,
+        weight_decay=args.weight_decay)
 
 if torch.cuda.device_count() > 1:
     model = torch.nn.DataParallel(model)
@@ -91,26 +96,25 @@ model.to(device)
 model.float()
 weight_balancing = arg_dict['weight_balancing'].to(device)
 train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True)
+
 if not args.train_only:
     test_loader = DataLoader(test_dataset, batch_size=args.batch_size, shuffle=True)
     val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False)
 
-for epoch in range(args.epochs):
-    train_res = train_model(train_loader, optim, epoch, args.epochs, writer, model, args, weight_balancing, sensor_locs, device)
-    if not args.train_only:
-        test_res = test_model(test_loader, optim, epoch, args.epochs, writer, model, args, weight_balancing, sensor_locs, device)
-        val_res = val_model(test_loader, optim, epoch, args.epochs, writer, model, args, weight_balancing, sensor_locs, device)
+if args.resume_training:
+    epoch_num = load_checkpoint(model, optim, None, net_struct, args)
+else:
+    epoch_num = 0
 
-    # Save checkpoints each epoch
-    save_checkpoint(model, optim, epoch, net_struct, args)
-
-    if epoch % 1 == 0:
-        try:
-            from modules.mailgun.mailgun import send
-            subject = 'Result for Model: {}, {} sensors, {} layers, {} hidden, {} joint_layer, {} classes'.format(
-                args.net, args.EEG_elec, args.layers, args.hiddens, args.joint_in_layer, classes)
-            body = """Model: {} fold: {}, epoch: {} \n\n train_metric: {}, test_metric: {}\n\n\n\nnet_params={}\n\n log_path:{}""" \
-                .format(args.net, fold, epoch, train_res, test_res, net_struct, log_path)
-            send(subject, body)
-        except:
-            pass
+for epoch in range(epoch_num, epoch_num + args.epochs):
+    if args.test_only:
+        load_checkpoint(model, None, epoch, net_struct, args)
+        test_res = test_model(test_loader, None, epoch, writer, model, args, weight_balancing, sensor_locs, device)
+        val_res = val_model(test_loader, None, epoch,  writer, model, args, weight_balancing, sensor_locs, device)
+    else:
+        train_res = train_model(train_loader, optim, epoch, writer, model, args, weight_balancing, sensor_locs, device)
+        if not args.train_only:
+            test_res = test_model(test_loader, optim, epoch, writer, model, args, weight_balancing, sensor_locs, device)
+            val_res = val_model(test_loader, optim, epoch, writer, model, args, weight_balancing, sensor_locs, device)
+        # Save checkpoints each epoch
+        save_checkpoint(model, optim, epoch, net_struct, args)

@@ -169,26 +169,26 @@ def get_pooling_layer(args, g, dropout):
             mult = 4
     elif args.readout_type == 'set2set':
         pool_spd = dgl.nn.pytorch.glob.Set2Set(
-            input_dim = 2048, 
+            input_dim = args.est_hiddens, 
             n_iters = g.number_of_nodes(),
             n_layers = 2
         )
         pool_wdt = dgl.nn.pytorch.glob.Set2Set(
-            input_dim = 2048, 
+            input_dim = args.est_hiddens, 
             n_iters = g.number_of_nodes(),
             n_layers = 2
         )
         mult = 2
     elif args.readout_type == 'GlobalAttention':
         pool_spd = dgl.nn.pytorch.glob.GlobalAttentionPooling(MLP(
-            in_feature = 2048,
+            in_feature = args.est_hiddens,
             hidden_size = 1024,
             num_layers = 3,
             output_size = 1,
             dropout = dropout
         ))
         pool_wdt = dgl.nn.pytorch.glob.GlobalAttentionPooling(MLP(
-            in_feature = 2048,
+            in_feature = args.est_hiddens,
             hidden_size = 1024,
             num_layers = 3,
             output_size = 1,

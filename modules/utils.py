@@ -83,7 +83,7 @@ def print_progress_bar(
         print()
 
 
-def eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balancing, sensor_loc, device, prefix='train'):
+def eval_model(loader, optim, epoch, writer, model, args, weight_balancing, sensor_loc, device, prefix='train'):
     print_progress_bar(0,
                     len(loader),
                     prefix='Training progress:\t',
@@ -122,61 +122,15 @@ def eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balanci
         else:
             y_pred = model(x)
 
-        pred_loss = F.nll_loss(
-                        y_pred,
-                        y_true,
-                        weight=weight_balancing.detach()
-                        )
-        y_pred = torch.argmax(y_pred, dim=1)
-        with warnings.catch_warnings():
-            # Ignore the runtime errors caused by 100% correct
-            warnings.simplefilter("ignore")
-            score = cohen_kappa_score(
-                                torch.flatten(y_pred).detach().cpu().numpy(),
-                                torch.flatten(y_true).detach().cpu().numpy()
-                                )
-        if np.isnan(score):
-            # Cohen's kappa can't return 1
-            score = 1
+        pred_loss, score, false_negative, false_positive, elem = get_loss_and_metric(y_pred, y_true, weight_balancing)
+
         pred_metric_tot += score
-        false_negative_tot += torch.logical_and(y_pred==0, y_true!=0).float().sum().detach()
-        false_positive_tot += torch.logical_and(y_pred!=0, y_true==0).float().sum().detach()
-        tot_elem += y_pred.detach().numel()
+        false_negative_tot += false_negative
+        false_positive_tot += false_positive
+        tot_elem += elem
 
         if not args.no_joint_estimate:
-            est_loss = 0
-            true_width = data['width'].to(device).float().squeeze(1)
-            true_speed = data['speed'].to(device).float().squeeze(1)
-            true_x = data['alphax'].to(device).float().squeeze(1)
-            true_y = data['alphay'].to(device).float().squeeze(1)
-            true_est = torch.cat([true_width, true_speed, true_x, true_y], dim=1)
-
-            if args.end_to_end == 2:
-                # Width is from 0.05cm - 6.4cm, 130 classes
-                classes_width = torch.floor((true_width - 0.05)//0.05).long()
-                # Speed is from 1mm - 8mm, 16 classes
-                classes_speed = torch.floor((true_speed - 1) // 0.5).long()
-                # Origin estimation find closest sensor, 256 or 20 classes
-                pair_xy = torch.cat([true_x, true_y], dim=1)
-                pair_xy = pair_xy.repeat(1, sensor_loc.shape[0]).reshape(-1, 2)
-                num_exes = true_x.shape[0]
-                diff = abs(pair_xy - sensor_loc.repeat(num_exes, 1))
-                classes_origin = torch.argmin( diff.sum(1).reshape(num_exes, -1), dim=1 )
-
-            if 'nll' in args.loss_type:
-                if args.end_to_end == 2:
-                    est_loss += F.nll_loss(y_est[0], classes_origin) + \
-                        F.nll_loss(y_est[1], classes_speed.squeeze(1)) + \
-                            F.nll_loss(y_est[2], classes_width.squeeze(1))
-                    y_est = convert_classes_back(y_est, sensor_loc)
-                    if 'mse' in args.loss_type:
-                        est_loss += F.mse_loss(y_est, true_est)
-                else:
-                    raise NotImplementedError
-            elif 'mse' in args.loss_type:
-                if args.end_to_end == 2:
-                    y_est = convert_classes_back(y_est, sensor_loc)
-                est_loss += F.mse_loss(y_est, true_est)
+            y_est, true_est, est_loss = get_est_loss(data, args, y_est, sensor_loc, device)
 
             writer.add_scalar(prefix+'/diff_width_epoch_'+str(epoch), (y_est[:, 0]-true_est[:, 0]).abs().detach().sum()/y_est.shape[0], tot_batches)
             writer.add_scalar(prefix+'/diff_speed_epoch_'+str(epoch), (y_est[:, 1]-true_est[:, 1]).abs().detach().sum()/y_est.shape[0], tot_batches)
@@ -214,14 +168,14 @@ def eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balanci
 
     return res
 
-def train_model(loader, optim, epoch, epochs, writer, model, args, weight_balancing, sensor_loc, device):
-    return eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balancing, sensor_loc, device, 'train')
+def train_model(loader, optim, epoch, writer, model, args, weight_balancing, sensor_loc, device):
+    return eval_model(loader, optim, epoch, writer, model, args, weight_balancing, sensor_loc, device, 'train')
 
-def test_model(loader, optim, epoch, epochs, writer, model, args, weight_balancing, sensor_loc, device):
-    return eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balancing, sensor_loc, device, 'test')
+def test_model(loader, optim, epoch, writer, model, args, weight_balancing, sensor_loc, device):
+    return eval_model(loader, optim, epoch, writer, model, args, weight_balancing, sensor_loc, device, 'test')
 
-def val_model(loader, optim, epoch, epochs, writer, model, args, weight_balancing, sensor_loc, device):
-    return eval_model(loader, optim, epoch, epochs, writer, model, args, weight_balancing, sensor_loc, device, 'val')
+def val_model(loader, optim, epoch, writer, model, args, weight_balancing, sensor_loc, device):
+    return eval_model(loader, optim, epoch, writer, model, args, weight_balancing, sensor_loc, device, 'val')
 
 def load_sensor_loc(args):
     if args.patient == -1:
@@ -255,15 +209,97 @@ def convert_classes_back(y_est, sensor_loc):
 
 def save_checkpoint(model, optim, epoch, net_struct, args):
     if args.checkpoint_path is None:
-        name = './checkpoints/'+';'.join([key+':'+str(net_struct[key]) for key in net_struct.keys()]) 
+        lst_temp = net_struct.keys().sort()
+        name = './checkpoints/'+';'.join([key+':'+str(net_struct[key]) for key in lst_temp]) 
     else:
         name = args.checkpoint_path
 
     if not os.path.exists(name):
         os.makedirs(name)
 
-    name = name + '/epoch' + str(epoch)
+    name = name + '/epoch_' + str(epoch)
     torch.save({
         'model_state_dict': model.state_dict(),
         'optimizer_state_dict': optim.state_dict()
     }, name)
+
+def load_checkpoint(model, optim, epoch, net_struct, args):
+    if args.checkpoint_path is None:
+        lst_temp = net_struct.keys().sort()
+        name = './checkpoints/'+';'.join([key+':'+str(net_struct[key]) for key in lst_temp]) 
+    else:
+        name = args.checkpoint_path
+    if args.resume_training:
+        epoch_max = -1
+        for item in os.listdir():
+            if int(item.split('_')[1]) > epoch_max:
+                epoch_max = int(item.split('_')[1])
+        # If resuming training, return and load where last left off
+        temp_D = torch.load(name + '/epoch_' + str(epoch_max))
+        model.load_state_dict(temp_D['model_state_dict'])
+        optim.load_state_dict(temp_D['optimizer_state_dict'])
+        return epoch_max + 1
+    else: 
+        # If testing, load the first epoch.
+        temp_D = torch.load(name + '/epoch_0')
+        model.load_state_dict(temp_D['model_state_dict'])
+
+def get_est_loss(data, args, y_est, sensor_loc, device):
+    est_loss = 0
+    true_width = data['width'].to(device).float().squeeze(1)
+    true_speed = data['speed'].to(device).float().squeeze(1)
+    true_x = data['alphax'].to(device).float().squeeze(1)
+    true_y = data['alphay'].to(device).float().squeeze(1)
+    true_est = torch.cat([true_width, true_speed, true_x, true_y], dim=1)
+
+    if args.end_to_end == 2:
+        # Width is from 0.05cm - 6.4cm, 130 classes
+        classes_width = torch.floor((true_width - 0.05)//0.05).long()
+        # Speed is from 1mm - 8mm, 16 classes
+        classes_speed = torch.floor((true_speed - 1) // 0.5).long()
+        # Origin estimation find closest sensor, 256 or 20 classes
+        pair_xy = torch.cat([true_x, true_y], dim=1)
+        pair_xy = pair_xy.repeat(1, sensor_loc.shape[0]).reshape(-1, 2)
+        num_exes = true_x.shape[0]
+        diff = abs(pair_xy - sensor_loc.repeat(num_exes, 1))
+        classes_origin = torch.argmin( diff.sum(1).reshape(num_exes, -1), dim=1 )
+
+    if 'nll' in args.loss_type:
+        if args.end_to_end == 2:
+            est_loss += F.nll_loss(y_est[0], classes_origin) + \
+                F.nll_loss(y_est[1], classes_speed.squeeze(1)) + \
+                    F.nll_loss(y_est[2], classes_width.squeeze(1))
+            y_est = convert_classes_back(y_est, sensor_loc)
+            if 'mse' in args.loss_type:
+                est_loss += F.mse_loss(y_est, true_est)
+        else:
+            raise NotImplementedError
+    elif 'mse' in args.loss_type:
+        if args.end_to_end == 2:
+            y_est = convert_classes_back(y_est, sensor_loc)
+        est_loss += F.mse_loss(y_est, true_est)
+    return y_est, true_est, est_loss
+
+def get_loss_and_metric(y_pred, y_true, weight_balancing):
+    pred_loss = F.nll_loss(
+                        y_pred,
+                        y_true,
+                        weight=weight_balancing.detach()
+                        )
+    y_pred = torch.argmax(y_pred, dim=1)
+    with warnings.catch_warnings():
+        # Ignore the runtime errors caused by 100% correct
+        warnings.simplefilter("ignore")
+        score = cohen_kappa_score(
+                            torch.flatten(y_pred).detach().cpu().numpy(),
+                            torch.flatten(y_true).detach().cpu().numpy()
+                            )
+    if np.isnan(score):
+        # Cohen's kappa can't return 1
+        score = 1
+    
+    false_negative = torch.logical_and(y_pred==0, y_true!=0).float().sum().detach()
+    false_positive = torch.logical_and(y_pred!=0, y_true==0).float().sum().detach()
+    elem = y_pred.detach().numel()
+
+    return pred_loss, score, false_negative, false_positive, elem
