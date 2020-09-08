@@ -237,7 +237,7 @@ def load_checkpoint(model, optim, epoch, net_struct, args):
         name = args.checkpoint_path
     if args.resume_training:
         epoch_max = -1
-        for item in os.listdir():
+        for item in os.listdir(name):
             if int(item.split('_')[1]) > epoch_max:
                 epoch_max = int(item.split('_')[1])
         # If resuming training, return and load where last left off

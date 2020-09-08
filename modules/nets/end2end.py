@@ -1,5 +1,5 @@
 from .resnet import resnet18, resnet101, resnet152, resnet34, resnet50
-from .inception import InceptionBlock
+from .inception import InceptionTime
 from .linear import MLP_class, MLP
 from .gat import GAT
 from .gcn import GCN
@@ -67,7 +67,6 @@ class end2end_model_mk2(nn.Module):
         batch = batch + epoch
         x = x.flatten(0, 1).squeeze(3)
         g = stack_batch_graph(x, self.g)
-
         raw_feat = self.extractor(x)
 
         if batch % 4 == 0 or not self.sep_training:
@@ -216,9 +215,9 @@ def get_extractor(in_feature, dropout, args):
             out_size = 5632
         elif args.step_feat == 70:
             out_size = 1536
-    elif args.extractor_tpye == 'inception':
-        extractor = InceptionBlock(in_channels=in_feature, n_filters=args.filter_num, use_residual=args.residual)
-        out_size = 222222222 # TODO: Find this
+    elif args.extractor_type == 'inception':
+        extractor = InceptionTime(in_channels=in_feature)
+        out_size = 512
     return extractor, out_size
   
 def get_avg_d(g, device):

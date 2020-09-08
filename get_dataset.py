@@ -79,9 +79,10 @@ class DatasetCSD(Dataset):
                                 # If episodes list was left empty, just load everything
                                 self.file_dict[ep_id] = os.path.join(
                                         root, filename)
-            self.episode_lst = list(range(max(self.file_dict.keys())+1))
+            if len(self.file_dict) != 0:
+                self.episode_lst = list(range(max(self.file_dict.keys())+1))
             # If list is empty, will download dataset.
-            if len(self.file_dict) == 0:
+            else:
                 # If the required files are not present
                 print('Data not found. Downloading...')
                 filename = os.path.join(root_path, 'temp.tar')

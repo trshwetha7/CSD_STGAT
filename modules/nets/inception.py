@@ -195,3 +195,46 @@ class InceptionBlock(nn.Module):
         if self.use_residual:
             for l in self.residual:
                 l.reset_parameters()
+
+class InceptionTime(nn.Module):
+    def __init__(self, in_channels):
+        super(InceptionTime, self).__init__()
+        self.block1 = InceptionBlock(
+                        in_channels=3, 
+                        n_filters=32, 
+                        kernel_sizes=[5, 11, 23],
+                        bottleneck_channels=32,
+                        use_residual=True,
+                        activation=nn.ReLU()
+                    )
+        self.block2 = InceptionBlock(
+            in_channels=128, 
+            n_filters=64, 
+            kernel_sizes=[5, 11, 23],
+            bottleneck_channels=32,
+            use_residual=True,
+            activation=nn.ReLU()
+        )
+        self.block3 = InceptionBlock(
+            in_channels=256, 
+            n_filters=128, 
+            kernel_sizes=[5, 11, 23],
+            bottleneck_channels=32,
+            use_residual=True,
+            activation=nn.ReLU()
+        )
+        self.pool = nn.AdaptiveAvgPool1d(output_size = 1)
+
+    def reset_parameters(self):
+        self.block1.reset_parameters()
+        self.block2.reset_parameters()
+        self.block3.reset_parameters()
+        self.pool.reset_parameters()
+    
+    def forward(self,x):
+        x = torch.transpose(x, 1, 2)
+        x = self.block1(x)
+        x = self.block2(x)
+        x = self.block3(x)
+        x = self.pool(x)
+        return x.squeeze(2)

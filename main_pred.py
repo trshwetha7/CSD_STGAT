@@ -45,7 +45,7 @@ net_struct = {
     'graph_type': args.graph_type,
     'g_param': args.n_neighb if args.graph_type == 'knn' else args.g_threshold,
     'graph_net_type': args.net,
-    'extractor_type': args.extractor_type + (args.resnet_type if args.extractor_type=='resnet' else args.filter_num),
+    'extractor_type': args.extractor_type + (args.resnet_type if args.extractor_type=='resnet' else ''),
     'graph_denoising': not args.no_denoise,
     'neighb_sampling': args.use_neighb_sampling,
     'pooling': args.readout_type,

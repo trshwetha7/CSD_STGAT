@@ -56,10 +56,6 @@ def parse_main():
     # ResNet hyperparameters
     parser.add_argument('--resnet_type', type=str, default='18')
 
-    # InceptionTime hyperparameters
-    parser.add_argument('--filter_num', type=int, default=32)
-    parser.add_argument('--residual', action='store_true')
-
     # Shared hyperparameters
     parser.add_argument('--extractor_type', type=str, default='resnet')
     parser.add_argument('--pred_layers', type=int, default=2)
