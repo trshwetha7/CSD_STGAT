@@ -144,8 +144,6 @@ def eval_model(loader, optim, epoch, writer, model, args, weight_balancing, sens
             writer.add_scalar(prefix+'/diff_alphay_epoch_'+str(epoch), (y_est[:, 3]-true_est[:, 3]).abs().detach().sum()/y_est.shape[0], tot_batches)
             writer.add_scalar(prefix+'/score_epoch_'+str(epoch), score, tot_batches)
 
-            print('Haha')
-
             loss = est_loss + pred_loss
         else:
             loss = pred_loss

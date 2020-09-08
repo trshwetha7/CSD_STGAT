@@ -1,13 +1,36 @@
 #!/bin/bash
 
-# First train all networks
-sbatch experiments/trains/train_resnet18_pna_knn_20_elec_diff_neighb_globalattn_win70_sub3.sh 0
-sbatch experiments/trains/train_resnet18_pna_knn_20_elec_diff_no_neighb_globalattn_win70_sub3.sh 0
-# sbatch trains/train_resnet18_pna_knn_20_elec_no_diff_no_neighb_globalattn_win70_sub3.sh 0 Already trained
+# Epoch 0
+# sbatch experiments/trains/train_resnet18_pna_knn_20_elec_diff_neighb_globalattn_win70_sub3.sh
+# sbatch experiments/trains/train_resnet18_pna_knn_20_elec_diff_no_neighb_globalattn_win70_sub3.sh
+# sbatch trains/train_resnet18_pna_knn_20_elec_no_diff_no_neighb_globalattn_win70_sub3.sh
 
-for epoch in {1..5}
-do
-    sbatch experiments/trains/train_resnet18_pna_knn_20_elec_diff_neighb_globalattn_win70_sub3.sh $epoch
-    sbatch experiments/trains/train_resnet18_pna_knn_20_elec_diff_no_neighb_globalattn_win70_sub3.sh $epoch
-    sbatch experiments/trains/train_resnet18_pna_knn_20_elec_no_diff_no_neighb_globalattn_win70_sub3.sh $epoch
-done
+# Epoch 1
+sbatch experiments/trains/train_resnet18_pna_knn_20_elec_diff_neighb_globalattn_win70_sub3_cont.sh
+sbatch experiments/trains/train_resnet18_pna_knn_20_elec_diff_no_neighb_globalattn_win70_sub3_cont.sh
+sbatch trains/train_resnet18_pna_knn_20_elec_no_diff_no_neighb_globalattn_win70_sub3_cont.sh
+
+# Epoch 2
+# sbatch experiments/trains/train_resnet18_pna_knn_20_elec_diff_neighb_globalattn_win70_sub3_cont.sh
+# sbatch experiments/trains/train_resnet18_pna_knn_20_elec_diff_no_neighb_globalattn_win70_sub3_cont.sh
+# sbatch trains/train_resnet18_pna_knn_20_elec_no_diff_no_neighb_globalattn_win70_sub3_cont.sh
+
+# Epoch 3
+# sbatch experiments/trains/train_resnet18_pna_knn_20_elec_diff_neighb_globalattn_win70_sub3_cont.sh
+# sbatch experiments/trains/train_resnet18_pna_knn_20_elec_diff_no_neighb_globalattn_win70_sub3_cont.sh
+# sbatch trains/train_resnet18_pna_knn_20_elec_no_diff_no_neighb_globalattn_win70_sub3_cont.sh
+
+# Epoch 4
+# sbatch experiments/trains/train_resnet18_pna_knn_20_elec_diff_neighb_globalattn_win70_sub3_cont.sh
+# sbatch experiments/trains/train_resnet18_pna_knn_20_elec_diff_no_neighb_globalattn_win70_sub3_cont.sh
+# sbatch trains/train_resnet18_pna_knn_20_elec_no_diff_no_neighb_globalattn_win70_sub3_cont.sh
+
+# Epoch 5
+# sbatch experiments/trains/train_resnet18_pna_knn_20_elec_diff_neighb_globalattn_win70_sub3_cont.sh
+# sbatch experiments/trains/train_resnet18_pna_knn_20_elec_diff_no_neighb_globalattn_win70_sub3_cont.sh
+# sbatch trains/train_resnet18_pna_knn_20_elec_no_diff_no_neighb_globalattn_win70_sub3_cont.sh
+
+# Epoch 6
+# sbatch experiments/trains/train_resnet18_pna_knn_20_elec_diff_neighb_globalattn_win70_sub3_cont.sh
+# sbatch experiments/trains/train_resnet18_pna_knn_20_elec_diff_no_neighb_globalattn_win70_sub3_cont.sh
+# sbatch trains/train_resnet18_pna_knn_20_elec_no_diff_no_neighb_globalattn_win70_sub3_cont.sh

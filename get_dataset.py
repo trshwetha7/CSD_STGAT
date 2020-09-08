@@ -385,8 +385,6 @@ class DatasetCSD(Dataset):
         if args.append_diff_feat:
             dataset.append_diff_feat()
             in_feat = 3
-        if args.use_neighb_sampling:
-            assert not args.v_shuffle
 
         # dataset.summarize()
 
