@@ -108,7 +108,8 @@ else:
 
 for epoch in range(epoch_num, epoch_num + args.epochs):
     if args.test_only:
-        load_checkpoint(model, None, epoch, net_struct, args)
+        num = load_checkpoint(model, None, epoch, net_struct, args)
+        if num < 0: break # Run out of epochs
         test_res = test_model(test_loader, None, epoch, writer, model, args, weight_balancing, sensor_locs, device)
         val_res = val_model(test_loader, None, epoch,  writer, model, args, weight_balancing, sensor_locs, device)
     else:

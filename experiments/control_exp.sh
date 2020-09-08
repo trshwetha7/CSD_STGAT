@@ -10,10 +10,13 @@ for epoch in {1..5}
     sbatch trains/train_resnet18_pna_knn_20_elec_diff_no_neighb_globalattn_win70_sub3.sh $epoch
     sbatch trains/train_resnet18_pna_knn_20_elec_no_diff_no_neighb_globalattn_win70_sub3.sh $epoch
 
-# Then test networks
-array_models = ("checkpoints/res18_20" "checkpoints/res18_diff_20" "checkpoints/res18_diff_neighb_20")
+Field_Separator=$IFS
+IFS=,
 
-for checkpoint in ${array_models[*]}; 
+# Then test networks
+models = "checkpoints/res18_20, checkpoints/res18_diff_20, checkpoints/res18_diff_neighb_20"
+
+for checkpoint in $models; 
 do
     # Test on generic
     sbatch tests/test_generic.sh $checkpoint

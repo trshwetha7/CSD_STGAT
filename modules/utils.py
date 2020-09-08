@@ -86,7 +86,7 @@ def print_progress_bar(
 def eval_model(loader, optim, epoch, writer, model, args, weight_balancing, sensor_loc, device, prefix='train'):
     print_progress_bar(0,
                     len(loader),
-                    prefix='Training progress:\t',
+                    prefix= prefix+' progress:\t',
                     suffix='At epoch {}'.format(epoch),
                     length=50)
 
@@ -109,7 +109,7 @@ def eval_model(loader, optim, epoch, writer, model, args, weight_balancing, sens
     for data in loader:
         print_progress_bar(tot_batches, 
                 len(loader),
-                prefix='Training progress:\t',
+                prefix= prefix+' progress:\t',
                 suffix='Epoch {}, '.format(epoch)+str(datetime.timedelta(seconds=time_left)),
                 length=50)
 
@@ -121,6 +121,12 @@ def eval_model(loader, optim, epoch, writer, model, args, weight_balancing, sens
             y_pred, y_est = model(x, tot_batches, epoch)
         else:
             y_pred = model(x)
+        if prefix == 'test' or prefix == 'val':
+            with torch.no_grad():
+                if not args.no_joint_estimate:
+                    y_pred, y_est = model(x, tot_batches, epoch)
+                else:
+                    y_pred = model(x)
 
         pred_loss, score, false_negative, false_positive, elem = get_loss_and_metric(y_pred, y_true, weight_balancing)
 
@@ -137,6 +143,8 @@ def eval_model(loader, optim, epoch, writer, model, args, weight_balancing, sens
             writer.add_scalar(prefix+'/diff_alphax_epoch_'+str(epoch), (y_est[:, 2]-true_est[:, 2]).abs().detach().sum()/y_est.shape[0], tot_batches)
             writer.add_scalar(prefix+'/diff_alphay_epoch_'+str(epoch), (y_est[:, 3]-true_est[:, 3]).abs().detach().sum()/y_est.shape[0], tot_batches)
             writer.add_scalar(prefix+'/score_epoch_'+str(epoch), score, tot_batches)
+
+            print('Haha')
 
             loss = est_loss + pred_loss
         else:
@@ -240,9 +248,13 @@ def load_checkpoint(model, optim, epoch, net_struct, args):
         optim.load_state_dict(temp_D['optimizer_state_dict'])
         return epoch_max + 1
     else: 
-        # If testing, load the first epoch.
-        temp_D = torch.load(name + '/epoch_0')
-        model.load_state_dict(temp_D['model_state_dict'])
+        try:
+            # If testing, load the first epoch.
+            temp_D = torch.load(name + '/epoch_0')
+            model.load_state_dict(temp_D['model_state_dict'])
+        except:
+            return -1 # -1 for missing file
+        return 1 # 1 for success
 
 def get_est_loss(data, args, y_est, sensor_loc, device):
     est_loss = 0

@@ -18,13 +18,14 @@ then
                         --val_dataset generic_val_mixed_dataset_EEG_elec_20_Subject_124 \
                         --EEG_elec 20 \
                         --readout_type GlobalAttention \
+                        --epochs 10 \
                         --batch_size 40 \
                         --graph_type knn \
                         --patient -1 \
                         --test_only \
                         --subsampling 3 \
                         --step_feat 70 \
-                        --log_dir runs/res18_20_narrow_test \
+                        --log_path runs/res18_20_narrow_test \
                         --checkpoint_path checkpoints/res18_20
 elif [[$0 -eq "checkpoints/res18_diff_20"]]
     python main_pred.py --extractor_type resnet \
@@ -33,6 +34,7 @@ elif [[$0 -eq "checkpoints/res18_diff_20"]]
                         --val_dataset generic_val_mixed_dataset_EEG_elec_20_Subject_124 \
                         --EEG_elec 20 \
                         --readout_type GlobalAttention \
+                        --epochs 10 \
                         --append_diff_feat \
                         --batch_size 40 \
                         --graph_type knn \
@@ -40,7 +42,7 @@ elif [[$0 -eq "checkpoints/res18_diff_20"]]
                         --test_only \
                         --subsampling 3 \
                         --step_feat 70 \
-                        --log_dir runs/res18_diff_20_narrow_test \
+                        --log_path runs/res18_diff_20_narrow_test \
                         --checkpoint_path checkpoints/res18_diff_20
 elif [[$0 -eq "checkpoints/res18_diff_neighb_20"]]
     python main_pred.py --extractor_type resnet \
@@ -49,6 +51,7 @@ elif [[$0 -eq "checkpoints/res18_diff_neighb_20"]]
                         --val_dataset generic_val_mixed_dataset_EEG_elec_20_Subject_124 \
                         --EEG_elec 20 \
                         --readout_type GlobalAttention \
+                        --epochs 10 \
                         --append_diff_feat \
                         --use_neighb_sampling \
                         --batch_size 40 \
@@ -57,7 +60,7 @@ elif [[$0 -eq "checkpoints/res18_diff_neighb_20"]]
                         --test_only \
                         --subsampling 3 \
                         --step_feat 70 \
-                        --log_dir runs/res18_diff_neighb_20_narrow_test \
+                        --log_path runs/res18_diff_neighb_20_narrow_test \
                         --checkpoint_path checkpoints/res18_diff_neighb_20
 fi
 echo 'finished!'

@@ -22,7 +22,7 @@ then
                         --train_only \
                         --subsampling 3 \
                         --step_feat 70 \
-                        --log_dir runs/res18_20 \
+                        --log_path runs/res18_20 \
                         --checkpoint_path res18_20
 else
     python main_pred.py --extractor_type resnet \
@@ -36,7 +36,7 @@ else
                         --subsampling 3 \
                         --step_feat 70 \
                         --resume_training \
-                        --log_dir runs/res18_20 \
+                        --log_path runs/res18_20 \
                         --checkpoint_path res18_20
 fi
 echo 'finished!'
