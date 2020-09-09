@@ -23,7 +23,7 @@ class GCN(nn.Module):
         self.layers.append(GraphConv(n_hidden, n_classes))
         self.dropout = nn.Dropout(p=dropout)
 
-    def forward(self, features):
+    def forward(self, features, *args, **kwargs):
         h = features
         for i, layer in enumerate(self.layers):
             if i != 0:

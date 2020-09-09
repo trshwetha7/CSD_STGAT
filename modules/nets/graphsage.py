@@ -35,7 +35,7 @@ class GraphSAGE(nn.Module):
         else:
             self.layers.append(SAGEConv(n_hidden, n_classes, aggregator_type, feat_drop=dropout, activation=None)) # activation None
 
-    def forward(self, features, keep=-1, return_g=False):
+    def forward(self, features, *args, **kwargs):
         h = features
         if h.shape[0] != self.g.number_of_nodes():
             g = stack_batch_graph(features, self.g)
@@ -43,20 +43,8 @@ class GraphSAGE(nn.Module):
             g = self.g
         for l in range(len(self.layers)):
             h = self.layers[l](g, h)
-            if l == keep:
-                keep_layer_res = h
-
-        if keep == -1:
-            if return_g:
-                return h, g
-            else:    
-                return h
-        else: 
-            if return_g:
-                return h, keep_layer_res, g
-            else:
-                return h, keep_layer_res
-
+        return h
+    
     def reset_parameters(self):
         for layer in self.layers:
             layer.reset_parameters()

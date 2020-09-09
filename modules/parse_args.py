@@ -24,10 +24,10 @@ def parse_main():
     parser.add_argument('--no_weight_balancing', action='store_false')
     parser.add_argument('--classes', type=int, default=2)  # 2,3,4
     parser.add_argument('--net', type=str, default='pna')
-    parser.add_argument('--step_feat', type=int, default=200)
+    parser.add_argument('--step_feat', type=int, default=70)
+    parser.add_argument('--step_ahead', type=int, default=15)
     parser.add_argument('--patient', type=int, default=-1)
-    parser.add_argument('--end_to_end', type=int, default=2)
-    parser.add_argument('--sep_training', action='store_true')
+    parser.add_argument('--no_sep_training', action='store_true')
     parser.add_argument('--loss_type', type=str, default='nll,mse')
     parser.add_argument('--checkpoint_path', type=str, default=None)
     parser.add_argument('--test_dataset', type=str, default=None)
@@ -35,7 +35,7 @@ def parse_main():
     parser.add_argument('--train_only', action='store_true')
     parser.add_argument('--test_only', action='store_true')
     parser.add_argument('--resume_training', action='store_true')
-    parser.add_argument('--subsampling', type=int, default=0)
+    parser.add_argument('--subsampling', type=int, default=3)
 
     # Parameter estimation part
     parser.add_argument('--no_joint_estimate', action='store_true')

@@ -103,10 +103,10 @@ class ResNet(nn.Module):
 
         if no_MLP:
             # For end2end model
-            self.layers_lst.append(self._make_layer(block, 16, layers[0]))
-            self.layers_lst.append(self._make_layer(block, 32, layers[1])) #, stride=2)
-            self.layers_lst.append(self._make_layer(block, 64, layers[2])) #, stride=2)
-            self.layers_lst.append(self._make_layer(block, 128, layers[3])) #, stride=2)
+            self.layers_lst.append(self._make_layer(block, 32, layers[0]))
+            self.layers_lst.append(self._make_layer(block, 64, layers[1])) #, stride=2)
+            self.layers_lst.append(self._make_layer(block, 128, layers[2])) #, stride=2)
+            self.layers_lst.append(self._make_layer(block, 256, layers[3])) #, stride=2)
         else:
             for i in range(len(layers)):
                 self.layers_lst.append(self._make_layer(block,(i+1) * self.inplanes, layers[i]))    

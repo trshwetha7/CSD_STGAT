@@ -491,7 +491,7 @@ class DatasetCSD(Dataset):
     def __getitem__(self, idx):
         ep_id = self.episode_lst[idx]
         tup = self.file_dict[ep_id]
-        return {'x': tup[0],
+        res = {'x': tup[0],
                 'y': tup[1],
                 'alphax': tup[2],
                 'alphay': tup[3],
@@ -500,6 +500,10 @@ class DatasetCSD(Dataset):
                 'noise_perc': tup[6],
                 'subject': tup[7]
                 }
+        if len(tup) == 9:
+            res['prediction'] = tup[8]
+        return res
+
 
     def modify_pred_dataset(self, args, sensor_locs=None):
         new_ep_id = 0
@@ -516,20 +520,21 @@ class DatasetCSD(Dataset):
                     length=50)
             tup = old_file_dict[ep]
             labels = tup[1]
-            for t in range(labels.shape[1] - args.step_feat):
-                x_segment = tup[0][:, t:t+args.step_feat, :]
+            for t in range(labels.shape[1] - args.step_feat - args.step_ahead):
+                x_segment = tup[0][:, t:t+args.step_feat+args.step_ahead+1, :]
                 if np.isnan(x_segment.sum()):
                     # Skip if containing padding units
                     continue
                 D[new_ep_id] = (
-                    x_segment,
-                    labels[:, t+args.step_feat],
+                    x_segment[:,:args.step_feat,:],
+                    labels[:, t+args.step_feat//2],
                     tup[2],
                     tup[3],
                     tup[4],
                     tup[5],
                     tup[6],
-                    tup[7]
+                    tup[7],
+                    labels[:, t+args.step_feat+args.step_ahead]
                 )
                 new_ep_id += 1
         self.file_dict = D

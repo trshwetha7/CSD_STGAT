@@ -18,13 +18,23 @@ class end2end_model_mk2(nn.Module):
         device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
         self.g = g
         self.extractor, out_size = get_extractor(in_feature, dropout, args)
-        self.sep_training = args.sep_training
+        self.no_sep_training = args.no_sep_training
         self.no_joint_estimate = args.no_joint_estimate
         self.pool_spd, self.pool_wdt, mult = get_pooling_layer(args, g, dropout)
 
         # Prediction branch
         self.pred_layers = get_graph_layers(g, out_size, args.net, args.pred_layers, args.pred_hiddens, args.pred_hiddens, dropout, device)
         self.pred_layer_MLP = MLP(
+            in_feature = args.pred_hiddens,
+            hidden_size = args.pred_hiddens,
+            num_layers = 2,
+            output_size = 2,
+            dropout = dropout
+        )
+
+        # Classification branch
+        self.class_layers = get_graph_layers(g, out_size, args.net, args.pred_layers, args.pred_hiddens, args.pred_hiddens, dropout, device)
+        self.class_layer_MLP = MLP(
             in_feature = args.pred_hiddens,
             hidden_size = args.pred_hiddens,
             num_layers = 2,
@@ -69,16 +79,48 @@ class end2end_model_mk2(nn.Module):
         g = stack_batch_graph(x, self.g)
         raw_feat = self.extractor(x)
 
-        if batch % 4 == 0 or not self.sep_training:
+        if (batch + epoch) % 5 == 0:
+            class_h = self.class_layers(g, raw_feat, g.edata['weight'].detach())
+            res = self.class_layer_MLP(class_h)
+        elif (batch + epoch) % 5 == 1:
             pred_h = self.pred_layers(g, raw_feat, g.edata['weight'].detach())
-            pred_out = self.pred_layer_MLP(pred_h)
-        else:
-            with torch.no_grad():
+            res = self.pred_layer_MLP(pred_h)
+        elif (batch + epoch) % 5 == 2:
+            ori_h = self.ori_layers(g, raw_feat, g.edata['weight'].detach())
+            ori_out = self.ori_layer_MLP(ori_h)
+            ori_out = ori_out.reshape(-1, self.g.number_of_nodes())
+            res = F.log_softmax(ori_out, dim=1)
+        elif (batch + epoch) % 5 == 3:
+            spd_h = self.spd_layers(g, raw_feat, g.edata['weight'].detach())
+            spd_h = self.pool_spd(g, spd_h)
+            if len(spd_h.shape) == 3:
+                spd_h = spd_h.flatten(1, 2)
+            spd_out = self.spd_layer_MLP(spd_h)
+            res = F.log_softmax(spd_out, dim=1)
+        elif (batch + epoch) % 5 == 4:
+            wdt_h = self.wdt_layers(g, raw_feat, g.edata['weight'].detach())
+            wdt_h = self.pool_wdt(g, wdt_h)
+            if len(wdt_h.shape) == 3:
+                wdt_h = wdt_h.flatten(1, 2)
+            wdt_out = self.wdt_layer_MLP(wdt_h)
+            res = F.log_softmax(wdt_out, dim=1)
+
+        if self.no_sep_training:
+            if batch % 5 == 0 or self.no_sep_training:
+                class_h = self.class_layers(g, raw_feat, g.edata['weight'].detach())
+                class_out = self.class_layer_MLP(class_h)
+            else:
+                with torch.no_grad():
+                    class_h = self.class_layers(g, raw_feat, g.edata['weight'].detach())
+                    class_out = self.class_layer_MLP(class_h)
+            if batch % 5 == 1 or self.no_sep_training:
                 pred_h = self.pred_layers(g, raw_feat, g.edata['weight'].detach())
                 pred_out = self.pred_layer_MLP(pred_h)
-
-        if not self.no_joint_estimate:
-            if batch % 4 == 1 or not self.sep_training:
+            else:
+                with torch.no_grad():
+                    pred_h = self.pred_layers(g, raw_feat, g.edata['weight'].detach())
+                    pred_out = self.pred_layer_MLP(pred_h)
+            if batch % 5 == 2 or self.no_sep_training:
                 ori_h = self.ori_layers(g, raw_feat, g.edata['weight'].detach())
                 ori_out = self.ori_layer_MLP(ori_h)
                 ori_out = ori_out.reshape(-1, self.g.number_of_nodes())
@@ -90,7 +132,7 @@ class end2end_model_mk2(nn.Module):
                     ori_out = ori_out.reshape(-1, self.g.number_of_nodes())
                     ori_out = F.log_softmax(ori_out, dim=1)
 
-            if batch % 4 == 2 or not self.sep_training:
+            if batch % 5 == 3 or self.no_sep_training:
                 spd_h = self.spd_layers(g, raw_feat, g.edata['weight'].detach())
                 spd_h = self.pool_spd(g, spd_h)
                 if len(spd_h.shape) == 3:
@@ -106,7 +148,7 @@ class end2end_model_mk2(nn.Module):
                     spd_out = self.spd_layer_MLP(spd_h)
                     spd_out = F.log_softmax(spd_out, dim=1)
 
-            if batch % 4 == 3 or not self.sep_training:
+            if batch % 5 == 4 or self.no_sep_training:
                 wdt_h = self.wdt_layers(g, raw_feat, g.edata['weight'].detach())
                 wdt_h = self.pool_wdt(g, wdt_h)
                 if len(wdt_h.shape) == 3:
@@ -117,19 +159,21 @@ class end2end_model_mk2(nn.Module):
                 with torch.no_grad():
                     wdt_h = self.wdt_layers(g, raw_feat, g.edata['weight'].detach())
                     wdt_h = self.pool_wdt(g, wdt_h)
-                    if len(wdt_h.shape) == 3:
-                        wdt_h = wdt_h.flatten(1, 2)
+
                     wdt_out = self.wdt_layer_MLP(wdt_h)
                     wdt_out = F.log_softmax(wdt_out, dim=1)
-            return pred_out, (ori_out, spd_out, wdt_out)
-
-        return pred_out
+            return pred_out, class_out, (ori_out, spd_out, wdt_out)
+        return res
+    
 
     def reset_parameters(self):
         self.extractor.reset_parameters()
 
         self.pred_layers.reset_parameters()
         self.pred_layer_MLP.reset_parameters()
+
+        self.class_layers.reset_parameters()
+        self.class_layer_MLP.reset_parameters()
 
         if not self.no_joint_estimate:
             self.ori_layers.reset_parameters()
@@ -211,13 +255,16 @@ def get_extractor(in_feature, dropout, args):
         elif args.resnet_type == '50':
             res = resnet50
         extractor = res(num_classes=0, in_feat=in_feature, dropout=dropout, inplanes=64, no_MLP=True)
-        if args.step_feat == 200:
-            out_size = 5632
-        elif args.step_feat == 70:
-            out_size = 1536
+        if args.step_feat == 70:
+            out_size = 3072
+        else:
+            raise NotImplementedError
     elif args.extractor_type == 'inception':
         extractor = InceptionTime(in_channels=in_feature)
         out_size = 512
+    elif args.extractor == 'MLP':
+        extractor = MLP(in_feature, 4096, 4, 4096, dropout)
+        out_size = 4096
     return extractor, out_size
   
 def get_avg_d(g, device):

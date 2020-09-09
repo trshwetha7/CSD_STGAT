@@ -29,10 +29,9 @@ DGL_g = arg_dict['DGL_g']
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
 log_path = args.log_path
-if os.path.exists(log_path):
-    # Delete existing logs in the same directory
-    shutil.rmtree(log_path)
-os.makedirs(log_path)
+if not os.path.exists(log_path):
+    # Keep writing into existing logs
+    os.makedirs(log_path)
 writer = SummaryWriter(log_path)  # Writer for logging tensorboard
 
 net_struct = {
@@ -51,8 +50,7 @@ net_struct = {
     'pooling': args.readout_type,
     'loss_type': args.loss_type,
     'nodes': args.EEG_elec,
-    'end_to_end': args.end_to_end,
-    'sep_training': args.sep_training,
+    'sep_training': not args.no_sep_training,
     'diff_feat': args.append_diff_feat
 }
 
@@ -108,8 +106,8 @@ else:
 
 for epoch in range(epoch_num, epoch_num + args.epochs):
     if args.test_only:
-        num = load_checkpoint(model, None, epoch, net_struct, args)
-        if num < 0: break # Run out of epochs
+        success_check = load_checkpoint(model, None, epoch, net_struct, args)
+        if success_check < 0: break # Run out of epochs
         test_res = test_model(test_loader, None, epoch, writer, model, args, weight_balancing, sensor_locs, device)
         val_res = val_model(test_loader, None, epoch,  writer, model, args, weight_balancing, sensor_locs, device)
     else:

@@ -30,7 +30,7 @@ class MLP(nn.Module):
             self.bns.append( nn.BatchNorm1d(hidden_size) )
         self.lin_fin = nn.Linear( hidden_size, output_size, bias=False )
     
-    def forward(self, x):
+    def forward(self, x, *args, **kwargs):
         if len(x.shape)>2:
             if x.shape[2] == 1:
                 x = x.squeeze(2)
