@@ -27,7 +27,6 @@ def parse_main():
     parser.add_argument('--step_feat', type=int, default=70)
     parser.add_argument('--step_ahead', type=int, default=15)
     parser.add_argument('--patient', type=int, default=-1)
-    parser.add_argument('--no_sep_training', action='store_true')
     parser.add_argument('--loss_type', type=str, default='nll,mse')
     parser.add_argument('--checkpoint_path', type=str, default=None)
     parser.add_argument('--test_dataset', type=str, default=None)
@@ -37,16 +36,12 @@ def parse_main():
     parser.add_argument('--resume_training', action='store_true')
     parser.add_argument('--subsampling', type=int, default=3)
 
-    # Parameter estimation part
-    parser.add_argument('--no_joint_estimate', action='store_true')
-    parser.add_argument('--normalize_params', action='store_true')
-
     # Dataset generation specifics
     parser.add_argument('--dataset_dir_name', type=str, default='Subject_1_elec_256_speed_8.00_width_6.00_noise_perc_0.70')
     parser.add_argument('--EEG_elec', type=int, default=256)
 
     # Graph formation parameters
-    parser.add_argument('--graph_type', type=str, default='thresholded_gaussian')
+    parser.add_argument('--graph_type', type=str, default='knn')
     parser.add_argument('--g_threshold', type=float, default=30)
     parser.add_argument('--normalize', type=str, default=None)
     parser.add_argument('--hessian_param', type=float, default=None)

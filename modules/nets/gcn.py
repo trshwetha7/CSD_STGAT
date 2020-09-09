@@ -1,6 +1,7 @@
 import torch
 import torch.nn as nn
 from dgl.nn.pytorch import GraphConv
+from ..utils import stack_batch_graph
 
 class GCN(nn.Module):
     def __init__(self,
@@ -23,12 +24,12 @@ class GCN(nn.Module):
         self.layers.append(GraphConv(n_hidden, n_classes))
         self.dropout = nn.Dropout(p=dropout)
 
-    def forward(self, features, *args, **kwargs):
-        h = features
+    def forward(self, h, *args, **kwargs):
+        g = stack_batch_graph(h, self.g)
         for i, layer in enumerate(self.layers):
             if i != 0:
                 h = self.dropout(h)
-            h = layer(self.g, h)
+            h = layer(g, h)
         return h
 
     def reset_parameters(self):

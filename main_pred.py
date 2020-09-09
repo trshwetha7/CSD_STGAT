@@ -50,7 +50,6 @@ net_struct = {
     'pooling': args.readout_type,
     'loss_type': args.loss_type,
     'nodes': args.EEG_elec,
-    'sep_training': not args.no_sep_training,
     'diff_feat': args.append_diff_feat
 }
 
@@ -67,7 +66,7 @@ if not args.train_only:
     val_dataset = datasets[2]
 
 sensor_locs = load_sensor_loc(args)
-sensor_locs = train_dataset.modify_pred_dataset(args, sensor_locs)
+train_dataset.modify_pred_dataset(args, sensor_locs)
 sensor_locs = sensor_locs.to(device).float()
 if not args.train_only:
     _ = test_dataset.modify_pred_dataset(args, sensor_locs)

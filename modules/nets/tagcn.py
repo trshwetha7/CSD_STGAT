@@ -25,8 +25,7 @@ class TAGCN(nn.Module):
         self.layers.append(TAGConv(n_hidden, n_classes)) #activation=None
         self.dropout = nn.Dropout(p=dropout)
 
-    def forward(self, features, **kwargs):
-        h = features
+    def forward(self, h, **kwargs):
         for i, layer in enumerate(self.layers):
             if i != 0:
                 h = self.dropout(h)

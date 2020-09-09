@@ -20,6 +20,7 @@ class GraphSAGE(nn.Module):
         super(GraphSAGE, self).__init__()
         self.layers = nn.ModuleList()
         self.g = g
+        gcn_default_aggre = 'mean'
 
         # input layer
         if aggregator_type == 'gcn' and n_hidden != in_feats:
@@ -35,10 +36,9 @@ class GraphSAGE(nn.Module):
         else:
             self.layers.append(SAGEConv(n_hidden, n_classes, aggregator_type, feat_drop=dropout, activation=None)) # activation None
 
-    def forward(self, features, *args, **kwargs):
-        h = features
+    def forward(self, h, *args, **kwargs):
         if h.shape[0] != self.g.number_of_nodes():
-            g = stack_batch_graph(features, self.g)
+            g = stack_batch_graph(h, self.g)
         else:
             g = self.g
         for l in range(len(self.layers)):

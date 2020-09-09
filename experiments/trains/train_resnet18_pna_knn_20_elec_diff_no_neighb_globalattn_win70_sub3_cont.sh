@@ -13,14 +13,9 @@ conda activate CSD
 python main_pred.py --extractor_type resnet \
                     --dataset_dir_name full_train_mixed_dataset_EEG_elec_20_Subject_124 \
                     --EEG_elec 20 \
-                    --readout_type GlobalAttention \
                     --append_diff_feat \
                     --batch_size 40 \
-                    --graph_type knn \
-                    --patient -1 \
                     --train_only \
-                    --subsampling 3 \
-                    --step_feat 70 \
                     --resume_training \
                     --log_path runs/res18_diff_20 \
                     --checkpoint_path checkpoints/res18_diff_20

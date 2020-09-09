@@ -504,8 +504,7 @@ class DatasetCSD(Dataset):
             res['prediction'] = tup[8]
         return res
 
-
-    def modify_pred_dataset(self, args, sensor_locs=None):
+    def modify_pred_dataset(self, args):
         new_ep_id = 0
         count_ep = 0
         old_ep_list = self.episode_lst
@@ -539,37 +538,6 @@ class DatasetCSD(Dataset):
                 new_ep_id += 1
         self.file_dict = D
         self.episode_lst = list(range(new_ep_id))
-        if args.normalize_params:
-            # Create a matrix of numbers
-            mtx_temp = []
-            for ep in self.episode_lst:
-                tup = self.file_dict[ep]
-                mtx_temp.append( torch.tensor( [tup[2], tup[3], tup[4], tup[5]] ).reshape((1,4)) )
-
-            mtx_params = torch.cat(mtx_temp, dim=0)
-
-            # Create the min max scaler and scale the parameters to 0-1 range
-            T = sklearn.preprocessing.MinMaxScaler()
-            mtx_params = T.fit_transform(mtx_params)
-
-            # Put back the new modified parameters
-            for ep in self.episode_lst:
-                tup = self.file_dict[ep]
-                self.file_dict[ep] = (
-                    tup[0],
-                    tup[1],
-                    mtx_params[ep, 0],
-                    mtx_params[ep, 1],
-                    mtx_params[ep, 2],
-                    mtx_params[ep, 3],
-                    tup[6],
-                    tup[7]
-                )
-
-            if sensor_locs!=None:
-                T = sklearn.preprocessing.MinMaxScaler()
-                sensor_locs = T.fit_transform(sensor_locs)
-        return sensor_locs
 
     def weight_balance(self):
         """
