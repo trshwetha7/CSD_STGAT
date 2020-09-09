@@ -56,7 +56,7 @@ def parse_main():
     parser.add_argument('--pred_layers', type=int, default=2)
     parser.add_argument('--pred_hiddens', type=int, default=2048)
     parser.add_argument('--est_layers', type=int, default=2)
-    parser.add_argument('--est_hiddens', type=int, default=1024)
+    parser.add_argument('--est_hiddens', type=int, default=2048)
     parser.add_argument('--dropout', type=float, default=0.5)
     parser.add_argument('--readout_type', type=str, default='GlobalAttention')
 

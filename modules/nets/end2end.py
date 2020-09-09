@@ -16,8 +16,9 @@ class end2end_model_mk2(nn.Module):
     def __init__(self, g, in_feature, resnet_type, args, dropout=0.5):
         super(end2end_model_mk2, self).__init__()
         device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+        self.device = device
         self.g = g
-        self.extractor, out_size = get_extractor(in_feature, dropout, args)
+        self.extractors, out_size = get_extractor(in_feature, dropout, args)
         self.pool_spd, self.pool_wdt, mult = get_pooling_layer(args, g, dropout)
 
         # Prediction branch
@@ -70,11 +71,52 @@ class end2end_model_mk2(nn.Module):
             dropout = dropout
         )
 
+    def switch_branch(self, index):
+        if index == 0:
+            self.wdt_layers.to('cpu')
+            self.wdt_layer_MLP.to('cpu')
+            self.extractors[4].to('cpu')
+            self.class_layers.to(self.device)
+            self.class_layer_MLP.to(self.device)
+            self.extractors[0].to(self.device)
+            self.pool_wdt.to('cpu')
+        elif index == 1:
+            self.class_layers.to('cpu')
+            self.class_layer_MLP.to('cpu')
+            self.extractors[0].to('cpu')
+            self.pred_layers.to(self.device)
+            self.pred_layer_MLP.to(self.device)
+            self.extractors[1].to(self.device)
+        elif index == 2:
+            self.pred_layers.to('cpu')
+            self.pred_layer_MLP.to('cpu')
+            self.extractors[1].to('cpu')
+            self.ori_layers.to(self.device)
+            self.ori_layer_MLP.to(self.device)
+            self.extractors[2].to(self.device)
+        elif index == 3:
+            self.ori_layers.to('cpu')
+            self.ori_layer_MLP.to('cpu')
+            self.extractors[2].to('cpu')
+            self.spd_layers.to(self.device)
+            self.spd_layer_MLP.to(self.device)
+            self.extractors[3].to(self.device)
+            self.pool_spd.to(self.device)
+        else:
+            self.spd_layers.to('cpu')
+            self.spd_layer_MLP.to('cpu')
+            self.extractors[3].to('cpu')
+            self.wdt_layers.to(self.device)
+            self.wdt_layer_MLP.to(self.device)
+            self.extractors[4].to(self.device)
+            self.pool_wdt.to(self.device)
+            self.pool_spd.to('cpu')
+
     def forward(self, x, batch=0, epoch=0):
         batch = batch + epoch
         x = x.flatten(0, 1).squeeze(3)
         g = stack_batch_graph(x, self.g)
-        raw_feat = self.extractor(x)
+        raw_feat = self.extractors[(batch + epoch) % 5](x)
 
         if (batch + epoch) % 5 == 0:
             class_h = self.class_layers(g=g, h=raw_feat, e=g.edata['weight'].detach())
@@ -101,12 +143,11 @@ class end2end_model_mk2(nn.Module):
                 wdt_h = wdt_h.flatten(1, 2)
             wdt_out = self.wdt_layer_MLP(wdt_h)
             res = F.log_softmax(wdt_out, dim=1)
-
         return res
-    
 
     def reset_parameters(self):
-        self.extractor.reset_parameters()
+        for e in self.extractors:
+            e.reset_parameters()
 
         self.pred_layers.reset_parameters()
         self.pred_layer_MLP.reset_parameters()
@@ -114,15 +155,14 @@ class end2end_model_mk2(nn.Module):
         self.class_layers.reset_parameters()
         self.class_layer_MLP.reset_parameters()
 
-        if not self.no_joint_estimate:
-            self.ori_layers.reset_parameters()
-            self.ori_layer_MLP.reset_parameters()
+        self.ori_layers.reset_parameters()
+        self.ori_layer_MLP.reset_parameters()
 
-            self.spd_layers.reset_parameters()
-            self.spd_layer_MLP.reset_parameters()
+        self.spd_layers.reset_parameters()
+        self.spd_layer_MLP.reset_parameters()
 
-            self.wdt_layers.reset_parameters()
-            self.wdt_layer_MLP.reset_parameters()
+        self.wdt_layers.reset_parameters()
+        self.wdt_layer_MLP.reset_parameters()
 
 class pool_max_min_mean_std(object):
     def __init__(self, num_nodes):
@@ -135,14 +175,6 @@ class pool_max_min_mean_std(object):
         h_mean = torch.mean(h_reshaped, dim=1, keepdim=True)
         h_std = torch.std(h_reshaped, dim=1, keepdim=True)
         return torch.cat([h_max, h_min, h_mean, h_std], dim=1)
-
-def freeze_model(model):
-    for p in model.parameters():
-        p.requires_grad = False
-
-def unfreeze_model(model):
-    for p in model.parameters():
-        p.requires_grad = True
 
 def get_pooling_layer(args, g, dropout):
     if args.readout_type == 'min_max_mean_std':
@@ -182,6 +214,7 @@ def get_pooling_layer(args, g, dropout):
     return pool_spd, pool_wdt, mult
 
 def get_extractor(in_feature, dropout, args):
+    extractors = []
     if args.extractor_type == 'resnet':
         if args.resnet_type == '18':
             res = resnet18
@@ -193,19 +226,22 @@ def get_extractor(in_feature, dropout, args):
             res = resnet34
         elif args.resnet_type == '50':
             res = resnet50
-        extractor = res(num_classes=0, in_feat=in_feature, dropout=dropout, inplanes=64, no_MLP=True)
+        for _ in range(5):
+            extractors.append(res(num_classes=0, in_feat=in_feature, dropout=dropout, inplanes=64, no_MLP=True))
         if args.step_feat == 70:
             out_size = 3072
         else:
             raise NotImplementedError
     elif args.extractor_type == 'inception':
-        extractor = InceptionTime(in_channels=in_feature)
+        for _ in range(5):
+            extractors.append(InceptionTime(in_channels=in_feature))
         out_size = 512
     elif args.extractor == 'MLP':
-        extractor = MLP(in_feature, 4096, 4, 4096, dropout)
+        for _ in range(5):
+            extractors.append(MLP(in_feature, 4096, 4, 4096, dropout))
         out_size = 4096
-    return extractor, out_size
-  
+    return extractors, out_size
+
 def get_avg_d(g, device):
     A = g.adjacency_matrix(transpose=True).to_dense().to(device)
     return dict(lin=torch.mean(A),

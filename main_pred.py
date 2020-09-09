@@ -66,11 +66,12 @@ if not args.train_only:
     val_dataset = datasets[2]
 
 sensor_locs = load_sensor_loc(args)
-train_dataset.modify_pred_dataset(args, sensor_locs)
 sensor_locs = sensor_locs.to(device).float()
+if not args.test_only:
+    train_dataset.modify_pred_dataset(args)
 if not args.train_only:
-    _ = test_dataset.modify_pred_dataset(args, sensor_locs)
-    _ = val_dataset.modify_pred_dataset(args, sensor_locs)
+    test_dataset.modify_pred_dataset(args)
+    val_dataset.modify_pred_dataset(args)
 
 model = end2end_model_mk2(
                         DGL_g,
@@ -79,6 +80,7 @@ model = end2end_model_mk2(
                         args,
                         args.dropout
                         )
+model.reset_parameters()
 
 if not args.test_only:
     optim = Adam(
@@ -89,7 +91,6 @@ if not args.test_only:
 if torch.cuda.device_count() > 1:
     model = torch.nn.DataParallel(model)
 
-model.to(device)
 model.float()
 weight_balancing = arg_dict['weight_balancing'].to(device)
 train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True)

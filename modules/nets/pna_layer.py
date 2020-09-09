@@ -40,7 +40,7 @@ class PNATower(nn.Module):
         return {'e': self.pretrans(z2)}
 
     def message_func(self, edges):
-        return {'e': edges.data['e']}
+        return {'e': edges.data['e'].detach()}
 
     def reduce_func(self, nodes):
         h = nodes.mailbox['e']
@@ -250,10 +250,10 @@ class PNANet(nn.Module):
                 edge_dim=1
                 ))
 
-    def forward(self, g, x, edata):
+    def forward(self, g, h, e):
         for layer in self.layers:
-            x = layer(g, x, edata, 1)
-        return x
+            h = layer(g, h, e, 1)
+        return h
     
     def reset_parameters(self):
         for l in self.layers:

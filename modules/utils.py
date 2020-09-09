@@ -111,6 +111,7 @@ def eval_model(loader, optim, epoch, writer, model, args, weight_balancing, sens
     time_left = 999999
 
     for data in loader:
+        print(torch.cuda.memory_summary())
         print_progress_bar(tot_batches, 
                 len(loader),
                 prefix= prefix+' progress:\t',
@@ -124,6 +125,7 @@ def eval_model(loader, optim, epoch, writer, model, args, weight_balancing, sens
         y_class_true = torch.flatten(y_class_true, 0, 1)
 
         if prefix == 'train':
+            model.switch_branch( (tot_batches + epoch) % 5 )
             res = model(x, tot_batches, epoch)
         else:
             with torch.no_grad():
