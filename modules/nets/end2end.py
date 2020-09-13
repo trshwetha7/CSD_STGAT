@@ -45,7 +45,7 @@ class end2end_model_mk2(nn.Module):
         self.ori_layers = get_graph_layers(g, out_size, args.net, args.est_layers, args.est_hiddens, args.est_hiddens, dropout, device)
         self.ori_layer_MLP = MLP(
             in_feature = args.est_hiddens,
-            hidden_size = 1024,
+            hidden_size = 2048,
             num_layers = 3,
             output_size = 1,
             dropout = dropout
@@ -55,7 +55,7 @@ class end2end_model_mk2(nn.Module):
         self.spd_layers = get_graph_layers(g, out_size, args.net, args.est_layers, args.est_hiddens, args.est_hiddens, dropout, device)
         self.spd_layer_MLP = MLP(
             in_feature = mult * args.est_hiddens,
-            hidden_size = 1024,
+            hidden_size = 2048,
             num_layers = 2,
             output_size = 16,
             dropout = dropout
@@ -65,7 +65,7 @@ class end2end_model_mk2(nn.Module):
         self.wdt_layers = get_graph_layers(g, out_size, args.net, args.est_layers, args.est_hiddens, args.est_hiddens, dropout, device)
         self.wdt_layer_MLP = MLP(
             in_feature = mult * args.est_hiddens,
-            hidden_size = 1024,
+            hidden_size = 2048,
             num_layers = 2,
             output_size = 130,
             dropout = dropout

@@ -20,7 +20,7 @@ from modules.utils import print_progress_bar, stack_batch_graph
 from modules.render_CSD import VisualizerCSD
 from scipy.io import loadmat
 
-url = 'https://cmu.box.com/shared/static/g00gomp3wz0ou5vc8xr9hcm8ds9b7fks.tar'  # dataset url
+url = 'https://cmu.box.com/shared/static/r3cvkbdufe46dwlrqo29rvx8audqd0r0.tar'  # dataset url
 
 class DatasetCSD(Dataset):
     def __init__(
@@ -28,7 +28,7 @@ class DatasetCSD(Dataset):
             episode_lst=[],
             dataset_params={},
             file_dict=None,
-                   alpha=10,
+            alpha=10,
             transform='',
             max_episodes=-1,
             invalid_tail=0,
@@ -69,12 +69,10 @@ class DatasetCSD(Dataset):
                             self.adj = self.create_adj(dist_mtx, g_params)
                             self.graph_denoiser = GraphDenoiser(self.adj, alpha)
                         else:
-                            try:
-                                name_split = filename.split('.')
-                                ep_id = int(name_split[0])
-                                assert name_split[1] == 'mat'
-                            except:
-                                raise ValueError('Unrecogonized file '+filename)
+                            name_split = filename.split('.')
+                            if name_split[1] != 'mat' or len(name_split) != 2:
+                                continue
+                            ep_id = int(name_split[0])
                             if ep_id in self.episode_lst or len(self.episode_lst)==0:
                                 # If episodes list was left empty, just load everything
                                 self.file_dict[ep_id] = os.path.join(
@@ -118,65 +116,45 @@ class DatasetCSD(Dataset):
             self.episode_lst = list(file_dict.keys())
             self.file_dict = file_dict
     
-    def get_feature_mtx(self):
-        data = []
-        for ep in self.episode_lst:
-            data.append(self.file_dict[ep][0])
-        data = torch.cat(data, dim=0).numpy()
-        return data
+    def get_feature_mtx(self, ep):
+        return self.file_dict[ep][0]
 
-    def get_label_mtx(self):
-        label = []
-        for ep in self.episode_lst:
-            label.append(self.file_dict[ep][1])
-        label = torch.cat(label, dim=0).numpy()
-        return label
+    def get_label_mtx(self, ep):
+        return self.file_dict[ep][1]
 
-    def set_label_mtx(self, label):
-        N = self.electrode_num
-        for i in range(len(self.episode_lst)):
-            temp = self.file_dict[self.episode_lst[i]]
-            self.file_dict[self.episode_lst[i]] = (
-                self.file_dict[self.episode_lst[i]][0], torch.from_numpy(label[i * N:(i + 1) * N, :]),
-                temp[2],
-                temp[3],
-                temp[4],
-                temp[5],
-                temp[6],
-                temp[7]
-                )
+    def set_label_mtx(self, label, ep):
+        temp = self.file_dict[ep]
+        self.file_dict[ep] = (
+            temp[0], 
+            label,
+            temp[2],
+            temp[3],
+            temp[4],
+            temp[5],
+            temp[6],
+            temp[7]
+            )
 
-    def set_feature_mtx(self, feature):
-        N = self.electrode_num
-        if len(feature.shape) == 3:
-            for i in range(len(self.episode_lst)):
-                temp = self.file_dict[self.episode_lst[i]]
-                self.file_dict[self.episode_lst[i]] = (torch.from_numpy(
-                    feature[i * N:(i + 1) * N, :, :]).float(), self.file_dict[self.episode_lst[i]][1],
-                    temp[2],
-                    temp[3],
-                    temp[4],
-                    temp[5],
-                    temp[6],
-                    temp[7])
-        else:
-            for i in range(len(self.episode_lst)):
-                temp = self.file_dict[self.episode_lst[i]]
-                self.file_dict[self.episode_lst[i]] = (torch.from_numpy(
-                    feature[i * N:(i + 1) * N, :, :, :]).float(), self.file_dict[self.episode_lst[i]][1],
-                    temp[2],
-                    temp[3],
-                    temp[4],
-                    temp[5],
-                    temp[6],
-                    temp[7])
+    def set_feature_mtx(self, feature, ep):
+        temp = self.file_dict[ep]
+        self.file_dict[ep] = (
+            feature, 
+            temp[1],
+            temp[2],
+            temp[3],
+            temp[4],
+            temp[5],
+            temp[6],
+            temp[7])
 
     def transform_neighb_sample(self,  g_s, params, device):
         """
         """
-        data = self.get_feature_mtx()
-        new_data = g_s.batch_neighb_feat(data, params['aggre'], device)
-        self.set_feature_mtx(new_data)
+        for ep in self.episode_lst:
+            data = self.get_feature_mtx(ep)
+            data = data.numpy()
+            new_data = g_s.batch_neighb_feat(data, params['aggre'], device)
+            self.set_feature_mtx(torch.tensor(new_data), ep)
 
     def fit_neighb_sample(self, params):
         g_s = GraphSampler(self, params['top_eig'], params['neighb_size'], params['neighb_GFT'])
@@ -186,61 +164,46 @@ class DatasetCSD(Dataset):
         """ Transform the datasets using
             statistics of training set
         """
-        # First construct the data matrix
-        data_train = self.get_feature_mtx()
-        if test_set is not None:
-            data_val = val_set.get_feature_mtx()
-            data_test = test_set.get_feature_mtx()
-
-        dim_3 = data_train.shape[2]
-        dim_4 = data_train.shape[3]
-
-        # Carry out transformations in order
-        # Transform self, then use its stats to transform test and val
-        # Store the transformations
-        if 'power' in self.transform:
-            for dim_imagine in range(dim_4):
-                for dim in range(dim_3):
-                    tr_train = sklearn.preprocessing.PowerTransformer(
-                        standardize=False)
-                    tr_train.fit(data_train[:, :, dim, dim_imagine])
-                    data_train[:, :, dim, dim_imagine] = tr_train.transform(
-                        data_train[:, :, dim, dim_imagine])
-
-                    if test_set is not None:
-                        tr_test = sklearn.preprocessing.PowerTransformer(
-                            standardize=False)
-                        tr_test.fit(data_test[:, :, dim, dim_imagine])
-                        data_test[:, :, dim, dim_imagine] = tr_test.transform(data_test[:, :, dim, dim_imagine])
-
-                        tr_val = sklearn.preprocessing.PowerTransformer(
-                            standardize=False)
-                        tr_val.fit(data_val[:, :, dim, dim_imagine])
-                        data_val[:, :, dim, dim_imagine] = tr_val.transform(data_val[:, :, dim, dim_imagine])
-
         transforms = []
         if 'standard' in self.transform:
             transforms.append(sklearn.preprocessing.StandardScaler())
         if 'normal' in self.transform:
             transforms.append(sklearn.preprocessing.MinMaxScaler())
 
-        for tr in transforms:
-            for dim_imagine in range(dim_4):
-                for dim in range(dim_3):
-                    tr.fit(data_train[:, :, dim, dim_imagine].reshape(-1, 1))
-                    data_train[:, :, dim, dim_imagine] = tr.transform(
-                        data_train[:, :, dim, dim_imagine].reshape(-1, 1)).reshape(data_train.shape[0], data_train.shape[1])
-                    if test_set is not None:
-                        data_test[:, :, dim, dim_imagine] = tr.transform(
-                            data_test[:, :, dim, dim_imagine].reshape(-1, 1)).reshape(data_test.shape[0], data_test.shape[1])
-                        data_val[:, :, dim, dim_imagine] = tr.transform(
-                            data_val[:, :, dim, dim_imagine].reshape(-1, 1)).reshape(data_val.shape[0], data_val.shape[1])
+        for ep in self.episode_lst:
+            data_train = self.get_feature_mtx(ep).numpy()
+            dim_3 = data_train.shape[2]
+            dim_4 = data_train.shape[3]
+            for tr in transforms:
+                for dim_imagine in range(dim_4):
+                    for dim in range(dim_3):
+                        tr.partial_fit(data_train[:, :, dim, dim_imagine].reshape(-1, 1))
 
-        self.set_feature_mtx(data_train)
+        for ep in self.episode_lst:
+            data_train = self.get_feature_mtx(ep).numpy()
+            dim_3 = data_train.shape[2]
+            dim_4 = data_train.shape[3]
+            data_train[:, :, dim, dim_imagine] = tr.transform(
+                data_train[:, :, dim, dim_imagine].reshape(-1, 1)).reshape(data_train.shape[0], data_train.shape[1])
+            data_train = torch.tensor(data_train)
+            self.set_feature_mtx(data_train, ep)
+            
         if test_set is not None:
-            test_set.set_feature_mtx(data_test)
-            val_set.set_feature_mtx(data_val)
+            for ep in test_set.episode_lst:
+                data_test = test_set.get_feature_mtx(ep).numpy()
+                data_test[:, :, dim, dim_imagine] = tr.transform(
+                    data_test[:, :, dim, dim_imagine].reshape(-1, 1)).reshape(data_test.shape[0], data_test.shape[1])
+                data_test = torch.tensor(data_test)
+                test_set.set_feature_mtx(data_test, ep)
 
+        if val_set is not None:
+            for ep in val_set.episode_lst:
+                data_val = val_set.get_feature_mtx(ep).numpy()
+                data_val[:, :, dim, dim_imagine] = tr.transform(
+                    data_val[:, :, dim, dim_imagine].reshape(-1, 1)).reshape(data_val.shape[0], data_val.shape[1])
+                data_val = torch.tensor(data_val)
+                val_set.set_feature_mtx(data_val, ep)
+                
     def get_adj(self):
         return self.adj
 
@@ -314,9 +277,9 @@ class DatasetCSD(Dataset):
             adj: the DGL graph of the dataset.
         """
         A = nx.from_numpy_array(self.adj)
-        g = dgl.from_networkx(A)
+        g = dgl.DGLGraph()
+        g.from_networkx(A)
 
-        g = g.to(device)
         pairs = g.all_edges('all')
         g.edata['weight'] = torch.zeros((g.number_of_edges(), 1), device=device)
         for i in range(len(pairs[2])):
@@ -331,11 +294,12 @@ class DatasetCSD(Dataset):
                 into 1.
         """
         self.classes = classes
-        labels = self.get_label_mtx()
-        labels[labels == 3] = 1
-        if classes == 2:
-            labels[labels == 2] = 1
-        self.set_label_mtx(labels)
+        for ep in self.episode_lst:
+            labels = self.get_label_mtx(ep)
+            labels[labels == 3] = 1
+            if classes == 2:
+                labels[labels == 2] = 1
+            self.set_label_mtx(labels, ep)
 
     def split(self, lst):
         """ Creates a subset of the dataset.
@@ -415,7 +379,7 @@ class DatasetCSD(Dataset):
     def read(self):
         for ep in self.episode_lst:
             file_mat = loadmat(self.file_dict[ep])
-            x = torch.tensor(file_mat['readings'])
+            x = torch.tensor(file_mat['readings'], dtype=torch.float)
             y = torch.tensor(file_mat['labels'], dtype=torch.long)
             print_progress_bar(ep + 1,
                                len(self.episode_lst),
@@ -425,12 +389,12 @@ class DatasetCSD(Dataset):
             self.file_dict[ep] = (
                 x[:, :-1 * self.invalid_tail: self.subsampling].unsqueeze(2).unsqueeze(2), 
                 y[:, :-1 * self.invalid_tail: self.subsampling],
-                file_mat['alphax'],
-                file_mat['alphay'],
-                file_mat['speed_CSD'],
-                file_mat['width'],
-                file_mat['noise_perc'],
-                file_mat['subject_id'],
+                torch.tensor(file_mat['alphax'], dtype=torch.float),
+                torch.tensor(file_mat['alphay'], dtype=torch.float),
+                torch.tensor(file_mat['speed_CSD'], dtype=torch.float),
+                torch.tensor(file_mat['width'], dtype=torch.float),
+                torch.tensor(file_mat['noise_perc'], dtype=torch.float),
+                torch.tensor(file_mat['subject_id'], dtype=torch.int32),
                 )
         self.check_and_pad()
         return self
@@ -452,7 +416,7 @@ class DatasetCSD(Dataset):
 
                 x_fill = np.empty((temp[0].shape[0],length_fill))
                 x_fill.fill(np.nan)
-                x_fill = torch.tensor(x_fill).unsqueeze(2).unsqueeze(2)
+                x_fill = torch.tensor(x_fill, dtype=torch.float).unsqueeze(2).unsqueeze(2)
 
                 y_fill = np.empty((temp[0].shape[0],length_fill))
                 y_fill.fill(np.nan)
@@ -479,11 +443,9 @@ class DatasetCSD(Dataset):
             new_x = x.squeeze(2).squeeze(2).numpy()
             for deg in degs:
                 diff_new = np.diff(new_x, deg)
-                diffs.append(np.expand_dims(np.concatenate(
-                    [diff_new, np.zeros((self.electrode_num, deg))], axis=1), 2))
-                # Pad zeros at the end
+                diffs.append(np.expand_dims(diff_new[:,max(degs)-deg:], 2))
             new_x = np.expand_dims(new_x, 2)
-            new_x = np.concatenate([new_x, *diffs], axis=2)
+            new_x = np.concatenate([new_x[:,max(degs):,:], *diffs], axis=2)
             new_x = torch.tensor(new_x)
             new_x = new_x.unsqueeze(3)
             self.file_dict[ep] = (new_x, y, temp1, temp2, temp3, temp4, temp5, temp6)
@@ -519,23 +481,44 @@ class DatasetCSD(Dataset):
                     length=50)
             tup = old_file_dict[ep]
             labels = tup[1]
-            for t in range(labels.shape[1] - args.step_feat - args.step_ahead):
-                x_segment = tup[0][:, t:t+args.step_feat+args.step_ahead+1, :]
-                if np.isnan(x_segment.sum()):
-                    # Skip if containing padding units
-                    continue
-                D[new_ep_id] = (
-                    x_segment[:,:args.step_feat,:],
-                    labels[:, t+args.step_feat//2],
-                    tup[2],
-                    tup[3],
-                    tup[4],
-                    tup[5],
-                    tup[6],
-                    tup[7],
-                    labels[:, t+args.step_feat+args.step_ahead]
-                )
-                new_ep_id += 1
+            if args.overlap_window:
+                for t in range(labels.shape[1] - args.step_feat - args.step_ahead):
+                    x_segment = tup[0][:, t:t+args.step_feat+args.step_ahead+1, :]
+                    if np.isnan(x_segment.sum()):
+                        # Skip if containing padding units
+                        break
+                    D[new_ep_id] = (
+                        x_segment[:,:args.step_feat,:],
+                        labels[:, t+args.step_feat//2],
+                        tup[2],
+                        tup[3],
+                        tup[4],
+                        tup[5],
+                        tup[6],
+                        tup[7],
+                        labels[:, t+args.step_feat+args.step_ahead]
+                    )
+                    new_ep_id += 1
+            else:
+                t = 0
+                while t < labels.shape[1] - args.step_feat - args.step_ahead:
+                    x_segment = tup[0][:, t:t+args.step_feat+args.step_ahead+1, :]
+                    if np.isnan(x_segment.sum()):
+                        # Skip if containing padding units
+                        break
+                    D[new_ep_id] = (
+                        x_segment[:,:args.step_feat,:],
+                        labels[:, t+args.step_feat//2],
+                        tup[2],
+                        tup[3],
+                        tup[4],
+                        tup[5],
+                        tup[6],
+                        tup[7],
+                        labels[:, t+args.step_feat+args.step_ahead]
+                    )
+                    new_ep_id += 1
+                    t += args.step_feat
         self.file_dict = D
         self.episode_lst = list(range(new_ep_id))
 

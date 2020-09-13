@@ -98,6 +98,8 @@ def eval_model(loader, optim, epoch, writer, model, args, weight_balancing, sens
     class_loss_tot = 0
     est_loss_tot = 0
     pred_metric_tot = 0
+    correct_class_tot = 0
+    correct_pred_tot = 0
     pred_false_negative_tot = 0
     pred_false_positive_tot = 0
     class_metric_tot = 0
@@ -106,12 +108,14 @@ def eval_model(loader, optim, epoch, writer, model, args, weight_balancing, sens
     tot_batches = 0
     tot_elem_class = 0
     tot_elem_pred = 0
+    metric = []
+    metric_2 = []
 
     start_time = time.time()
-    time_left = 999999
+    time_left = 9999
 
     for data in loader:
-        print(torch.cuda.memory_summary())
+        index = (tot_batches + epoch) % 5 if args.task==-1 else args.task
         print_progress_bar(tot_batches, 
                 len(loader),
                 prefix= prefix+' progress:\t',
@@ -119,45 +123,60 @@ def eval_model(loader, optim, epoch, writer, model, args, weight_balancing, sens
                 length=50)
 
         x = data['x'].to(device).float()
-        y_pred_true = data['prediction'].to(device).long()
-        y_class_true = data['y'].to(device).long()
-        y_pred_true = torch.flatten(y_pred_true, 0, 1)
-        y_class_true = torch.flatten(y_class_true, 0, 1)
+        if args.task == -1 or args.task == 1:
+            y_pred_true = data['prediction'].to(device).long()
+            y_pred_true = torch.flatten(y_pred_true, 0, 1)
+        if args.task == -1 or args.task == 0:
+            y_class_true = data['y'].to(device).long()
+            y_class_true = torch.flatten(y_class_true, 0, 1)
 
         if prefix == 'train':
-            model.switch_branch( (tot_batches + epoch) % 5 )
+            if args.task == -1:
+                model.switch_branch( index )
             res = model(x, tot_batches, epoch)
         else:
             with torch.no_grad():
                 res = model(x, tot_batches, epoch)
-        if (tot_batches + epoch) % 5 == 0:
-            loss, class_score, class_false_negative, class_false_positive, elem = get_loss_and_metric(res, y_class_true, weight_balancing)
+
+        if index == 0:
+            loss, class_score, class_false_negative, class_false_positive, correct, elem = get_loss_and_metric(res, y_class_true, weight_balancing)
             class_loss_tot += loss.detach().item()
             class_metric_tot += class_score
+            correct_class_tot += correct
             class_false_negative_tot += class_false_negative.detach()
             class_false_positive_tot += class_false_positive.detach()
             tot_elem_class += elem
-            writer.add_scalar(prefix+'/class_score_epoch_'+str(epoch), class_score, tot_batches)
+            if args.task != -1:
+                metric.append(class_score)
 
-        elif (tot_batches + epoch) % 5 == 1:
-            loss, pred_score, pred_false_negative, pred_false_positive, elem = get_loss_and_metric(res, y_pred_true, weight_balancing)
+        elif index == 1:
+            loss, pred_score, pred_false_negative, pred_false_positive, correct, elem = get_loss_and_metric(res, y_pred_true, weight_balancing)
             pred_loss_tot += loss.detach().item()
             pred_metric_tot += pred_score
+            correct_pred_tot += correct
             pred_false_negative_tot += pred_false_negative.detach()
             pred_false_positive_tot += pred_false_positive.detach()
             tot_elem_pred += elem            
-            writer.add_scalar(prefix+'/pred_score_epoch_'+str(epoch), pred_score, tot_batches)
-    
-        elif (tot_batches + epoch) % 5 > 1:
-            y_est, true_est, loss = get_est_loss(data, args, res, sensor_loc.detach(), device, (tot_batches + epoch) % 5)
+            if args.task != -1:
+                metric.append(pred_score)
+
+        elif index > 1:
+            y_est, true_est, loss = get_est_loss(data, args, res, sensor_loc.detach(), device, index)
             est_loss_tot += loss.detach().item()
-            if (tot_batches + epoch) % 5 == 2: # Origin
-                writer.add_scalar(prefix+'/diff_alphax_epoch_'+str(epoch), (y_est[:, 0]-true_est[:, 0]).abs().detach().sum()/y_est.shape[0], tot_batches)
-                writer.add_scalar(prefix+'/diff_alphay_epoch_'+str(epoch), (y_est[:, 1]-true_est[:, 1]).abs().detach().sum()/y_est.shape[0], tot_batches)
-            elif (tot_batches + epoch) % 5 == 3: # Speed
-                writer.add_scalar(prefix+'/diff_speed_epoch_'+str(epoch), (y_est-true_est).abs().detach().sum()/y_est.shape[0], tot_batches)
-            elif (tot_batches + epoch) % 5 == 4: # Width
-                writer.add_scalar(prefix+'/diff_width_epoch_'+str(epoch), (y_est-true_est).abs().detach().sum()/y_est.shape[0], tot_batches)
+            if index == 2: # Origin
+                x_mse = (y_est[:, 0]-true_est[:, 0]).abs().detach().sum()/y_est.shape[0]
+                y_mse = (y_est[:, 1]-true_est[:, 1]).abs().detach().sum()/y_est.shape[0]
+                if args.task != -1:
+                    metric.append(x_mse)
+                    metric_2.append(y_mse)
+            elif index == 3: # Speed
+                est_mse = (y_est-true_est).abs().detach().sum()/y_est.shape[0]
+                if args.task != -1:
+                    metric.append(est_mse)
+            elif index == 4: # Width
+                est_mse = (y_est-true_est).abs().detach().sum()/y_est.shape[0]
+                if args.task != -1:
+                    metric.append(est_mse)
 
         if prefix == 'train':
             loss = loss / args.step_feat
@@ -170,18 +189,34 @@ def eval_model(loader, optim, epoch, writer, model, args, weight_balancing, sens
         time_left = time_batch * (len(loader) - tot_batches) / tot_batches
 
     res = {}
-    writer.add_scalar(prefix+'/pred_loss', pred_loss_tot/tot_batches, epoch)
-    writer.add_scalar(prefix+'/class_loss', class_loss_tot/tot_batches, epoch)
-    writer.add_scalar(prefix+'/est_loss', est_loss_tot/tot_batches, epoch)
-    writer.add_scalar(prefix+'/pred_metric', pred_metric_tot/tot_batches, epoch)
-    writer.add_scalar(prefix+'/pred_false_neg', pred_false_negative_tot/tot_elem_pred, epoch)
-    writer.add_scalar(prefix+'/pred_false_pos', pred_false_positive_tot/tot_elem_pred, epoch)
-    writer.add_scalar(prefix+'/class_metric', class_metric_tot/tot_batches, epoch)
-    writer.add_scalar(prefix+'/class_false_neg', class_false_negative_tot/tot_elem_class, epoch)
-    writer.add_scalar(prefix+'/class_false_pos', class_false_positive_tot/tot_elem_class, epoch)
-    res['avg_est_loss'] = est_loss_tot/tot_batches
-    res['avg_pred_metric'] = pred_metric_tot/tot_batches
-    res['avg_class_metric'] = class_metric_tot/tot_batches
+    if args.task == 1 or args.task == -1:
+        writer.add_scalar(prefix+'/pred_loss', pred_loss_tot/tot_batches, epoch)
+        writer.add_scalar(prefix+'/pred_metric', pred_metric_tot/tot_batches, epoch)
+        writer.add_scalar(prefix+'/pred_false_neg', pred_false_negative_tot/tot_elem_pred, epoch)
+        writer.add_scalar(prefix+'/pred_false_pos', pred_false_positive_tot/tot_elem_pred, epoch)
+        writer.add_scalar(prefix+'/accuracy', correct_pred_tot/tot_elem_pred, epoch)
+        res['avg_pred_metric'] = pred_metric_tot/tot_batches
+
+    if args.task == 0 or args.task == -1:
+        writer.add_scalar(prefix+'/class_loss', class_loss_tot/tot_batches, epoch)
+        writer.add_scalar(prefix+'/class_metric', class_metric_tot/tot_batches, epoch)
+        writer.add_scalar(prefix+'/class_false_neg', class_false_negative_tot/tot_elem_class, epoch)
+        writer.add_scalar(prefix+'/class_false_pos', class_false_positive_tot/tot_elem_class, epoch)
+        writer.add_scalar(prefix+'/accuracy', correct_class_tot/tot_elem_class, epoch)
+        res['avg_class_metric'] = class_metric_tot/tot_batches
+
+    if args.task != -1:
+        writer.add_scalar(prefix+'/metric_std', torch.tensor(metric).std(), epoch)
+        if args.task == 2:
+            writer.add_scalar(prefix+'/metric_2_std', torch.tensor(metric).std(), epoch)
+    
+    if args.task > 1 or args.task == -1:
+        writer.add_scalar(prefix+'/est_loss', est_loss_tot/tot_batches, epoch)
+        writer.add_scalar(prefix+'/est_avg_loss', torch.tensor(metric).mean(), epoch)
+        if args.task == 2:
+            writer.add_scalar(prefix+'/est_avg_loss_2', torch.tensor(metric_2).mean(), epoch)
+
+        res['avg_est_loss'] = est_loss_tot/tot_batches
     return res
 
 def train_model(loader, optim, epoch, writer, model, args, weight_balancing, sensor_loc, device):
@@ -259,7 +294,7 @@ def load_checkpoint(model, optim, epoch, net_struct, args):
     else: 
         try:
             # If testing, load the first epoch.
-            temp_D = torch.load(name + '/epoch_0')
+            temp_D = torch.load(name + '/epoch_' + str(epoch))
             model.load_state_dict(temp_D['model_state_dict'])
         except:
             return -1 # -1 for missing file
@@ -332,6 +367,7 @@ def get_loss_and_metric(y_pred, y_true, weight_balancing):
     
     false_negative = torch.logical_and(y_pred==0, y_true!=0).float().sum().detach()
     false_positive = torch.logical_and(y_pred!=0, y_true==0).float().sum().detach()
+    correct = (y_pred==y_true).float().sum().detach()
     elem = y_pred.detach().numel()
 
-    return pred_loss, score, false_negative, false_positive, elem
+    return pred_loss, score, false_negative, false_positive, correct, elem

@@ -15,6 +15,7 @@ from modules.parse_args import parse_main
 import time
 
 from modules.nets.end2end import end2end_model_mk2
+from modules.nets.sep_nets import end2end_single_task
 
 os.nice(20)
 
@@ -73,13 +74,23 @@ if not args.train_only:
     test_dataset.modify_pred_dataset(args)
     val_dataset.modify_pred_dataset(args)
 
-model = end2end_model_mk2(
-                        DGL_g,
-                        arg_dict['in_feat'],
-                        args.resnet_type,
-                        args,
-                        args.dropout
-                        )
+if args.task == -1:
+    model = end2end_model_mk2(
+                            DGL_g,
+                            arg_dict['in_feat'],
+                            args.resnet_type,
+                            args,
+                            args.dropout
+                            )
+else:
+    model = end2end_single_task(
+                            DGL_g,
+                            arg_dict['in_feat'],
+                            args.resnet_type,
+                            args,
+                            args.dropout
+                            )
+    model.to(device)
 model.reset_parameters()
 
 if not args.test_only:
@@ -111,6 +122,11 @@ for epoch in range(epoch_num, epoch_num + args.epochs):
         test_res = test_model(test_loader, None, epoch, writer, model, args, weight_balancing, sensor_locs, device)
         val_res = val_model(test_loader, None, epoch,  writer, model, args, weight_balancing, sensor_locs, device)
     else:
+        # Learning rate decay
+        if epoch != 0 and epoch % args.lr_decay_step_size == 0:
+                for param_group in optim.param_groups:
+                    param_group['lr'] = args.lr_decay_factor * param_group['lr']
+
         train_res = train_model(train_loader, optim, epoch, writer, model, args, weight_balancing, sensor_locs, device)
         if not args.train_only:
             test_res = test_model(test_loader, optim, epoch, writer, model, args, weight_balancing, sensor_locs, device)

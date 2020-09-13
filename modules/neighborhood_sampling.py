@@ -201,13 +201,3 @@ class GraphSampler(object):
                 res_bat.append(r.unsqueeze(0))
             res.append(torch.cat(res_bat, dim=0).cpu().numpy())
         return np.concatenate(res, axis=0)
-
-if __name__ == '__main__':
-    # Simple test
-    from get_dataset import CSD_dataset
-    from torch.utils.data import DataLoader
-
-    dataset = CSD_dataset(episode_lst=[0])
-    sampler = GraphSampler(dataset)
-
-    sampler.stats_graphs()

@@ -18,7 +18,9 @@ def parse_main():
     parser.add_argument('--folds', type=int, default=4)  # note: folds >= 3
     parser.add_argument('--epochs', type=int, default=1)  # Cap
     parser.add_argument('--batch_size', type=int, default=128)
-    parser.add_argument('--lr', type=float, default=0.000000025)
+    parser.add_argument('--lr', type=float, default=0.00025)
+    parser.add_argument('--lr_decay_step_size', type=float, default=10) 
+    parser.add_argument('--lr_decay_factor', type=float, default=0.5) 
     parser.add_argument('--weight_decay', type=float, default=0.0005)
     parser.add_argument('--dataset_size', type=int, default=-1)
     parser.add_argument('--no_weight_balancing', action='store_false')
@@ -27,6 +29,7 @@ def parse_main():
     parser.add_argument('--step_feat', type=int, default=70)
     parser.add_argument('--step_ahead', type=int, default=15)
     parser.add_argument('--patient', type=int, default=-1)
+    parser.add_argument('--task', type=int, default=-1)
     parser.add_argument('--loss_type', type=str, default='nll,mse')
     parser.add_argument('--checkpoint_path', type=str, default=None)
     parser.add_argument('--test_dataset', type=str, default=None)
@@ -35,6 +38,7 @@ def parse_main():
     parser.add_argument('--test_only', action='store_true')
     parser.add_argument('--resume_training', action='store_true')
     parser.add_argument('--subsampling', type=int, default=3)
+    parser.add_argument('--overlap_window', action='store_true')
 
     # Dataset generation specifics
     parser.add_argument('--dataset_dir_name', type=str, default='Subject_1_elec_256_speed_8.00_width_6.00_noise_perc_0.70')
@@ -54,9 +58,9 @@ def parse_main():
     # Shared hyperparameters
     parser.add_argument('--extractor_type', type=str, default='resnet')
     parser.add_argument('--pred_layers', type=int, default=2)
-    parser.add_argument('--pred_hiddens', type=int, default=2048)
+    parser.add_argument('--pred_hiddens', type=int, default=4096)
     parser.add_argument('--est_layers', type=int, default=2)
-    parser.add_argument('--est_hiddens', type=int, default=2048)
+    parser.add_argument('--est_hiddens', type=int, default=4096)
     parser.add_argument('--dropout', type=float, default=0.5)
     parser.add_argument('--readout_type', type=str, default='GlobalAttention')
 
