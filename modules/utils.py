@@ -208,7 +208,7 @@ def eval_model(loader, optim, epoch, writer, model, args, weight_balancing, sens
     if args.task != -1:
         writer.add_scalar(prefix+'/metric_std', torch.tensor(metric).std(), epoch)
         if args.task == 2:
-            writer.add_scalar(prefix+'/metric_2_std', torch.tensor(metric).std(), epoch)
+            writer.add_scalar(prefix+'/metric_2_std', torch.tensor(metric_2).std(), epoch)
     
     if args.task > 1 or args.task == -1:
         writer.add_scalar(prefix+'/est_loss', est_loss_tot/tot_batches, epoch)

@@ -183,26 +183,35 @@ class DatasetCSD(Dataset):
             data_train = self.get_feature_mtx(ep).numpy()
             dim_3 = data_train.shape[2]
             dim_4 = data_train.shape[3]
-            data_train[:, :, dim, dim_imagine] = tr.transform(
-                data_train[:, :, dim, dim_imagine].reshape(-1, 1)).reshape(data_train.shape[0], data_train.shape[1])
+            for tr in transforms:
+                for dim_imagine in range(dim_4):
+                    for dim in range(dim_3):
+                        data_train[:, :, dim, dim_imagine] = tr.transform(
+                            data_train[:, :, dim, dim_imagine].reshape(-1, 1)).reshape(data_train.shape[0], data_train.shape[1])
             data_train = torch.tensor(data_train)
             self.set_feature_mtx(data_train, ep)
             
         if test_set is not None:
             for ep in test_set.episode_lst:
                 data_test = test_set.get_feature_mtx(ep).numpy()
-                data_test[:, :, dim, dim_imagine] = tr.transform(
-                    data_test[:, :, dim, dim_imagine].reshape(-1, 1)).reshape(data_test.shape[0], data_test.shape[1])
+                for tr in transforms:
+                    for dim_imagine in range(dim_4):
+                        for dim in range(dim_3):
+                            data_test[:, :, dim, dim_imagine] = tr.transform(
+                                data_test[:, :, dim, dim_imagine].reshape(-1, 1)).reshape(data_test.shape[0], data_test.shape[1])
                 data_test = torch.tensor(data_test)
                 test_set.set_feature_mtx(data_test, ep)
 
         if val_set is not None:
             for ep in val_set.episode_lst:
                 data_val = val_set.get_feature_mtx(ep).numpy()
-                data_val[:, :, dim, dim_imagine] = tr.transform(
-                    data_val[:, :, dim, dim_imagine].reshape(-1, 1)).reshape(data_val.shape[0], data_val.shape[1])
-                data_val = torch.tensor(data_val)
-                val_set.set_feature_mtx(data_val, ep)
+                for tr in transforms:
+                    for dim_imagine in range(dim_4):
+                        for dim in range(dim_3):
+                            data_val[:, :, dim, dim_imagine] = tr.transform(
+                                data_val[:, :, dim, dim_imagine].reshape(-1, 1)).reshape(data_val.shape[0], data_val.shape[1])
+                    data_val = torch.tensor(data_val)
+                    val_set.set_feature_mtx(data_val, ep)
                 
     def get_adj(self):
         return self.adj

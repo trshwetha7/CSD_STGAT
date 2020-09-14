@@ -131,5 +131,6 @@ for epoch in range(epoch_num, epoch_num + args.epochs):
         if not args.train_only:
             test_res = test_model(test_loader, optim, epoch, writer, model, args, weight_balancing, sensor_locs, device)
             val_res = val_model(test_loader, optim, epoch, writer, model, args, weight_balancing, sensor_locs, device)
-        # Save checkpoints each epoch
-        save_checkpoint(model, optim, epoch, net_struct, args)
+        if not args.no_save:    
+            # Save checkpoints each epoch
+            save_checkpoint(model, optim, epoch, net_struct, args)
