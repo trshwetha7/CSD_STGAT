@@ -307,7 +307,6 @@ def get_est_loss(data, args, y_est, sensor_loc, device, index):
         true_x = data['alphax'].to(device).float().squeeze(1)
         true_y = data['alphay'].to(device).float().squeeze(1)
         true_xy = torch.cat([true_x, true_y], dim=1)
-        # Origin estimation find closest sensor, 256 or 20 classes
         pair_xy = true_xy.repeat(1, sensor_loc.shape[0]).reshape(-1, 2)
         num_exes = true_x.shape[0]
         diff = abs(pair_xy - sensor_loc.repeat(num_exes, 1))

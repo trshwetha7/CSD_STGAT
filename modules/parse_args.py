@@ -70,7 +70,7 @@ def parse_main():
     parser.add_argument('--no_denoise', action='store_false')
     # Tuning parameter for graph denoising
     parser.add_argument('--alpha', type=float, default=1.0)
-    parser.add_argument('--transform', type=str, default='standard,normal')
+    parser.add_argument('--transform', type=str, default='normal')
     parser.add_argument('--append_diff_feat', action='store_true')
 
     # Neighborhood sampling hyperparameters
