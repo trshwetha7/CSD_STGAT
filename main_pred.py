@@ -135,10 +135,3 @@ for epoch in range(epoch_num, epoch_num + args.epochs):
             # Save checkpoints each epoch
             save_checkpoint(model, optim, epoch, net_struct, args)
 writer.close()
-
-
-
-
-
-
-mv OASIS_5_128_sensor_locs_alphax_alphay.mat sensor_locs_alphax_alphay_5_128.mat
