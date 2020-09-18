@@ -210,8 +210,8 @@ class DatasetCSD(Dataset):
                         for dim in range(dim_3):
                             data_val[:, :, dim, dim_imagine] = tr.transform(
                                 data_val[:, :, dim, dim_imagine].reshape(-1, 1)).reshape(data_val.shape[0], data_val.shape[1])
-                    data_val = torch.tensor(data_val)
-                    val_set.set_feature_mtx(data_val, ep)
+                data_val = torch.tensor(data_val)
+                val_set.set_feature_mtx(data_val, ep)
                 
     def get_adj(self):
         return self.adj

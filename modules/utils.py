@@ -91,6 +91,7 @@ def eval_model(loader, optim, epoch, writer, model, args, weight_balancing, sens
 
     if prefix == 'train':
         model.train()
+        sensor_loc.requires_grad = True
     else:
         model.eval()
 
@@ -109,7 +110,6 @@ def eval_model(loader, optim, epoch, writer, model, args, weight_balancing, sens
     tot_elem_class = 0
     tot_elem_pred = 0
     metric = []
-    metric_2 = []
 
     start_time = time.time()
     time_left = 9999
@@ -161,22 +161,11 @@ def eval_model(loader, optim, epoch, writer, model, args, weight_balancing, sens
                 metric.append(pred_score)
 
         elif index > 1:
-            y_est, true_est, loss = get_est_loss(data, args, res, sensor_loc.detach(), device, index)
+            y_est, true_est, loss = get_est_loss(data, args, res, sensor_loc, device, index)
             est_loss_tot += loss.detach().item()
-            if index == 2: # Origin
-                x_mse = (y_est[:, 0]-true_est[:, 0]).abs().detach().sum()/y_est.shape[0]
-                y_mse = (y_est[:, 1]-true_est[:, 1]).abs().detach().sum()/y_est.shape[0]
-                if args.task != -1:
-                    metric.append(x_mse)
-                    metric_2.append(y_mse)
-            elif index == 3: # Speed
-                est_mse = (y_est-true_est).abs().detach().sum()/y_est.shape[0]
-                if args.task != -1:
-                    metric.append(est_mse)
-            elif index == 4: # Width
-                est_mse = (y_est-true_est).abs().detach().sum()/y_est.shape[0]
-                if args.task != -1:
-                    metric.append(est_mse)
+            est_mse = (y_est-true_est).abs().detach().sum()/y_est.shape[0]
+            if args.task != -1:
+                metric.append(est_mse)
 
         if prefix == 'train':
             loss = loss / args.step_feat
@@ -188,6 +177,8 @@ def eval_model(loader, optim, epoch, writer, model, args, weight_balancing, sens
         time_batch = time.time() - start_time
         time_left = time_batch * (len(loader) - tot_batches) / tot_batches
 
+    metric = torch.tensor(metric, device=device)
+
     res = {}
     if args.task == 1 or args.task == -1:
         writer.add_scalar(prefix+'/pred_loss', pred_loss_tot/tot_batches, epoch)
@@ -195,7 +186,9 @@ def eval_model(loader, optim, epoch, writer, model, args, weight_balancing, sens
         writer.add_scalar(prefix+'/pred_false_neg', pred_false_negative_tot/tot_elem_pred, epoch)
         writer.add_scalar(prefix+'/pred_false_pos', pred_false_positive_tot/tot_elem_pred, epoch)
         writer.add_scalar(prefix+'/accuracy', correct_pred_tot/tot_elem_pred, epoch)
-        res['avg_pred_metric'] = pred_metric_tot/tot_batches
+        res['loss'] = pred_loss_tot/tot_batches
+        res['false_neg'] = pred_false_negative_tot/tot_elem_pred
+        res['false_pos'] = pred_false_positive_tot/tot_elem_pred
 
     if args.task == 0 or args.task == -1:
         writer.add_scalar(prefix+'/class_loss', class_loss_tot/tot_batches, epoch)
@@ -203,20 +196,21 @@ def eval_model(loader, optim, epoch, writer, model, args, weight_balancing, sens
         writer.add_scalar(prefix+'/class_false_neg', class_false_negative_tot/tot_elem_class, epoch)
         writer.add_scalar(prefix+'/class_false_pos', class_false_positive_tot/tot_elem_class, epoch)
         writer.add_scalar(prefix+'/accuracy', correct_class_tot/tot_elem_class, epoch)
-        res['avg_class_metric'] = class_metric_tot/tot_batches
+        res['loss'] = class_loss_tot/tot_batches
+        res['false_neg'] = class_false_negative_tot/tot_elem_class
+        res['false_pos'] = class_false_positive_tot/tot_elem_class
 
     if args.task != -1:
-        writer.add_scalar(prefix+'/metric_std', torch.tensor(metric).std(), epoch)
-        if args.task == 2:
-            writer.add_scalar(prefix+'/metric_2_std', torch.tensor(metric_2).std(), epoch)
-    
-    if args.task > 1 or args.task == -1:
-        writer.add_scalar(prefix+'/est_loss', est_loss_tot/tot_batches, epoch)
-        writer.add_scalar(prefix+'/est_avg_loss', torch.tensor(metric).mean(), epoch)
-        if args.task == 2:
-            writer.add_scalar(prefix+'/est_avg_loss_2', torch.tensor(metric_2).mean(), epoch)
+        writer.add_scalar(prefix+'/metric_std', metric.std(), epoch)
 
-        res['avg_est_loss'] = est_loss_tot/tot_batches
+    if args.task > 1 or args.task == -1:
+        res['loss'] = est_loss_tot/tot_batches
+        writer.add_scalar(prefix+'/est_loss', est_loss_tot/tot_batches, epoch)
+        writer.add_scalar(prefix+'/est_avg_loss', metric.mean(), epoch)
+
+    res['avg_metric'] = metric.mean()
+    res['std_metric'] = metric.std()
+
     return res
 
 def train_model(loader, optim, epoch, writer, model, args, weight_balancing, sensor_loc, device):
@@ -247,16 +241,23 @@ def load_sensor_loc(args):
     return res
 
 def convert_classes_back(y_est, sensor_loc, index): 
+    """
+    Compute a weighted average based on the score
+    """
     assert index > 1
+    y_est = torch.exp(y_est)
     if index == 2:
-        classes_origin = y_est.reshape(-1, sensor_loc.shape[0]).argmax(1, keepdim=True)
-        res = sensor_loc[classes_origin, :].squeeze(1).float()
+        x = sensor_loc[:,0].unsqueeze(0)
+        res = (y_est * x.repeat(y_est.shape[0], 1)).sum(dim=1, keepdim=True)
     elif index == 3:
-        classes_speed = y_est.argmax(1, keepdim=True)
-        res = 1.0 + classes_speed.float() * 0.5
+        y = sensor_loc[:,1].unsqueeze(0)
+        res = (y_est * y.repeat(y_est.shape[0], 1)).sum(dim=1, keepdim=True)
     elif index == 4:
-        classes_width = y_est.argmax(1, keepdim=True)
-        res = 0.05 + classes_width.float() * 0.05
+        classes_real = torch.arange(start=1.0, end=9.0, step=0.5, device=y_est.device).repeat(y_est.shape[0],1)
+        res = (y_est * classes_real).sum(dim=1, keepdim=True)
+    elif index == 5:
+        classes_real = torch.arange(start=0.05, end=6.55, step=0.05, device=y_est.device).repeat(y_est.shape[0],1)
+        res = (y_est * classes_real).sum(dim=1, keepdim=True)
     return res
 
 def save_checkpoint(model, optim, epoch, net_struct, args):
@@ -304,46 +305,34 @@ def get_est_loss(data, args, y_est, sensor_loc, device, index):
     assert index > 1
     loss = 0
     if index == 2:
-        true_x = data['alphax'].to(device).float().squeeze(1)
-        true_y = data['alphay'].to(device).float().squeeze(1)
-        true_xy = torch.cat([true_x, true_y], dim=1)
-        pair_xy = true_xy.repeat(1, sensor_loc.shape[0]).reshape(-1, 2)
-        num_exes = true_x.shape[0]
-        diff = abs(pair_xy - sensor_loc.repeat(num_exes, 1))
-        classes_origin = torch.argmin( diff.sum(1).reshape(num_exes, -1), dim=1 )
-        if 'nll' in args.loss_type:
-            loss += F.nll_loss(y_est, classes_origin) 
-            y_est = convert_classes_back(y_est, sensor_loc, index)
-            if 'mse' in args.loss_type:
-                loss += F.mse_loss(y_est, true_xy)
-        elif 'mse' in args.loss_type:
-            y_est = convert_classes_back(y_est, sensor_loc, index)
-            loss += F.mse_loss(y_est, true_xy)
-        true_est = true_xy
+        true_x = data['alphax'].to(device).float().squeeze(2)
+        diff = abs(sensor_loc[:,0].unsqueeze(0).repeat(y_est.shape[0],1) - true_x.repeat(1, sensor_loc.shape[0]))
+        true_est = true_x
+        true_classes_est = torch.argmax(diff, dim=1)
     elif index == 3:
+        true_y = data['alphay'].to(device).float().squeeze(2)
+        diff = abs(sensor_loc[:,1].unsqueeze(0).repeat(y_est.shape[0],1) - true_y.repeat(1, sensor_loc.shape[0]))
+        true_est = true_y
+        true_classes_est = torch.argmax(diff, dim=1)
+    elif index == 4:
         true_speed = data['speed'].to(device).float().squeeze(1)
         classes_speed = torch.floor((true_speed - 1) // 0.5).long()
-        if 'nll' in args.loss_type:
-            loss += F.nll_loss(y_est, classes_speed.squeeze(1)) 
-            y_est = convert_classes_back(y_est, sensor_loc, index)
-            if 'mse' in args.loss_type:
-                loss += F.mse_loss(y_est, true_speed)
-        elif 'mse' in args.loss_type:
-            y_est = convert_classes_back(y_est, sensor_loc, index)
-            loss += F.mse_loss(y_est, true_speed)
         true_est = true_speed
-    elif index == 4:
+        true_classes_est = classes_speed.squeeze(1)
+    elif index == 5:
         true_width = data['width'].to(device).float().squeeze(1)
         classes_width = torch.floor((true_width - 0.05)//0.05).long()
-        if 'nll' in args.loss_type:
-            loss += F.nll_loss(y_est, classes_width.squeeze(1)) 
-            y_est = convert_classes_back(y_est, sensor_loc, index)
-            if 'mse' in args.loss_type:
-                loss += F.mse_loss(y_est, true_width)
-        elif 'mse' in args.loss_type:
-            y_est = convert_classes_back(y_est, sensor_loc, index)
-            loss += F.mse_loss(y_est, true_width)
         true_est = true_width
+        true_classes_est = classes_width.squeeze(1)
+
+    if 'nll' in args.loss_type:
+        loss += F.nll_loss(y_est, true_classes_est) 
+        y_est = convert_classes_back(y_est, sensor_loc, index)
+        if 'mse' in args.loss_type:
+            loss = (1-args.mse_lambda) * loss + args.mse_lambda * F.mse_loss(y_est, true_est)
+    elif 'mse' in args.loss_type:
+        y_est = convert_classes_back(y_est, sensor_loc, index)
+        loss += F.mse_loss(y_est, true_est)
     return y_est, true_est, loss 
 
 def get_loss_and_metric(y_pred, y_true, weight_balancing):

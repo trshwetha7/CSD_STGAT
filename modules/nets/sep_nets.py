@@ -21,7 +21,7 @@ class end2end_single_task(nn.Module):
 
         device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
-        if args.task >= 3:
+        if args.task >= 4:
             self.pool, mult = get_pooling_layer(args, g, dropout)
         if args.task <= 1:
             self.g_layers = get_graph_layers(g, out_size, args.net, args.pred_layers, args.pred_hiddens, args.pred_hiddens, dropout, device)
@@ -32,7 +32,7 @@ class end2end_single_task(nn.Module):
                 output_size = 2,
                 dropout = dropout
         )
-        elif args.task == 2:
+        elif args.task == 2 or args.task == 3:
             # Origin estimation branch
             self.g_layers = get_graph_layers(g, out_size, args.net, args.est_layers, args.est_hiddens, args.est_hiddens, dropout, device)
             self.res_MLP = MLP(
@@ -42,7 +42,7 @@ class end2end_single_task(nn.Module):
                 output_size = 1,
                 dropout = dropout
             )
-        elif args.task == 3:
+        elif args.task == 4:
             # Speed estimation branch, 1mm-8mm, 16 classes
             self.g_layers = get_graph_layers(g, out_size, args.net, args.est_layers, args.est_hiddens, args.est_hiddens, dropout, device)
             self.res_MLP = MLP(
@@ -52,7 +52,7 @@ class end2end_single_task(nn.Module):
                 output_size = 16,
                 dropout = dropout
             )
-        elif args.task == 4:
+        elif args.task == 5:
             # Width estimation branch, 0.05cm - 6.4cm, 130 classes
             self.g_layers = get_graph_layers(g, out_size, args.net, args.est_layers, args.est_hiddens, args.est_hiddens, dropout, device)
             self.res_MLP = MLP(
@@ -70,11 +70,11 @@ class end2end_single_task(nn.Module):
         if self.task <= 1 :
             h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'].detach())
             res = self.res_MLP(h)
-        elif self.task == 2:
+        elif self.task == 2 or self.task == 3:
             h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'].detach())
             out = self.res_MLP(h)
             res = out.reshape(-1, self.g.number_of_nodes())
-        elif self.task >= 3:
+        elif self.task >= 4:
             h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'].detach())
             h = self.pool(g, h)
             if len(h.shape) == 3:

@@ -34,8 +34,14 @@ if not os.path.exists(log_path):
     # Keep writing into existing logs
     os.makedirs(log_path)
 writer = SummaryWriter(log_path)  # Writer for logging tensorboard
+if args.task <= 1:
+    writer_all = SummaryWriter('runs/all') 
+else:
+    writer_all = SummaryWriter('runs/all_est') 
 
 net_struct = {
+    'task': args.task,
+    'lr': args.lr,
     'pred_layers': args.pred_layers,
     'pred_hiddens': args.pred_hiddens,
     'est_layers': args.est_layers,
@@ -48,11 +54,27 @@ net_struct = {
     'extractor_type': args.extractor_type + (args.resnet_type if args.extractor_type=='resnet' else ''),
     'graph_denoising': not args.no_denoise,
     'neighb_sampling': args.use_neighb_sampling,
-    'pooling': args.readout_type,
-    'loss_type': args.loss_type,
     'nodes': args.EEG_elec,
     'diff_feat': args.append_diff_feat
 }
+
+if args.task > 1:
+    if args.loss_type == 'mse':
+        l = 1
+    elif 'nll' in args.loss_type and 'mse' in args.loss_type:
+        l = 2
+        net_struct['mse_lambda'] = args.mse_lambda
+    elif args.loss_type == 'nll':
+        l = 3
+    net_struct['loss_type'] = l
+if args.task > 3:
+    if args.readout_type == 'GlobalAttention':
+        l = 1
+    elif args.readout_type == 'set2set':
+        l = 2
+    elif args.readout_type == 'min_max_mean_std':
+        l = 3
+    net_struct['pooling'] = args.readout_type
 
 print("start running net with config {}".format(net_struct))
 write_config_file = log_path + '/configs/config_' + args.net + "_"  + time.strftime('%Hh%Mm%Ss_on_%b_%d_%Y')
@@ -115,6 +137,9 @@ if args.resume_training:
 else:
     epoch_num = 0
 
+if not args.train_only:
+    min_val, res_D = np.inf, None
+
 for epoch in range(epoch_num, epoch_num + args.epochs):
     if args.test_only:
         success_check = load_checkpoint(model, None, epoch, net_struct, args)
@@ -131,7 +156,15 @@ for epoch in range(epoch_num, epoch_num + args.epochs):
         if not args.train_only:
             test_res = test_model(test_loader, optim, epoch, writer, model, args, weight_balancing, sensor_locs, device)
             val_res = val_model(test_loader, optim, epoch, writer, model, args, weight_balancing, sensor_locs, device)
+            if val_res['loss'] <= min_val:
+                min_val = val_res['loss']
+                res_D = test_res
         if not args.no_save:    
             # Save checkpoints each epoch
             save_checkpoint(model, optim, epoch, net_struct, args)
+writer_all.add_hparams(
+    net_struct,
+    res_D
+)
+writer_all.close()
 writer.close()

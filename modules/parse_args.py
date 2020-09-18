@@ -40,6 +40,7 @@ def parse_main():
     parser.add_argument('--subsampling', type=int, default=3)
     parser.add_argument('--overlap_window', action='store_true')
     parser.add_argument('--no_save', action='store_true')
+    parser.add_argument('--mse_lambda', type=float, default=0.5)
 
     # Dataset generation specifics
     parser.add_argument('--dataset_dir_name', type=str, default='Subject_1_elec_256_speed_8.00_width_6.00_noise_perc_0.70')
