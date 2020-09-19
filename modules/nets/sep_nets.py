@@ -21,7 +21,7 @@ class end2end_single_task(nn.Module):
 
         device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
-        if args.task >= 4:
+        if args.task >= 2:
             self.pool, mult = get_pooling_layer(args, g, dropout)
         if args.task <= 1:
             self.g_layers = get_graph_layers(g, out_size, args.net, args.pred_layers, args.pred_hiddens, args.pred_hiddens, dropout, device)
@@ -36,30 +36,30 @@ class end2end_single_task(nn.Module):
             # Origin estimation branch
             self.g_layers = get_graph_layers(g, out_size, args.net, args.est_layers, args.est_hiddens, args.est_hiddens, dropout, device)
             self.res_MLP = MLP(
-                in_feature = args.est_hiddens,
+                in_feature = mult * args.est_hiddens,
                 hidden_size = 2048,
                 num_layers = 3,
-                output_size = 1,
+                output_size = args.origin_support_size,
                 dropout = dropout
             )
         elif args.task == 4:
-            # Speed estimation branch, 1mm-8mm, 16 classes
+            # Speed estimation branch, 1mm-8mm
             self.g_layers = get_graph_layers(g, out_size, args.net, args.est_layers, args.est_hiddens, args.est_hiddens, dropout, device)
             self.res_MLP = MLP(
                 in_feature = mult * args.est_hiddens,
                 hidden_size = 2048,
                 num_layers = 2,
-                output_size = 16,
+                output_size = args.speed_support_size,
                 dropout = dropout
             )
         elif args.task == 5:
-            # Width estimation branch, 0.05cm - 6.4cm, 130 classes
+            # Width estimation branch, 0.05cm - 6.4cm
             self.g_layers = get_graph_layers(g, out_size, args.net, args.est_layers, args.est_hiddens, args.est_hiddens, dropout, device)
             self.res_MLP = MLP(
                 in_feature = mult * args.est_hiddens,
                 hidden_size = 2048,
                 num_layers = 2,
-                output_size = 130,
+                output_size = args.width_support_size,
                 dropout = dropout
             )
 
@@ -70,11 +70,7 @@ class end2end_single_task(nn.Module):
         if self.task <= 1 :
             h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'].detach())
             res = self.res_MLP(h)
-        elif self.task == 2 or self.task == 3:
-            h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'].detach())
-            out = self.res_MLP(h)
-            res = out.reshape(-1, self.g.number_of_nodes())
-        elif self.task >= 4:
+        else:
             h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'].detach())
             h = self.pool(g, h)
             if len(h.shape) == 3:
@@ -112,6 +108,13 @@ def get_pooling_layer(args, g, dropout):
         mult = 2
     elif args.readout_type == 'GlobalAttention':
         pool = dgl.nn.pytorch.glob.GlobalAttentionPooling(MLP(
+            in_feature = args.est_hiddens,
+            hidden_size = 1024,
+            num_layers = 3,
+            output_size = 1,
+            dropout = dropout
+        ),
+        MLP(
             in_feature = args.est_hiddens,
             hidden_size = 1024,
             num_layers = 3,

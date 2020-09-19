@@ -30,7 +30,6 @@ def parse_main():
     parser.add_argument('--step_ahead', type=int, default=15)
     parser.add_argument('--patient', type=int, default=-1)
     parser.add_argument('--task', type=int, default=-1)
-    parser.add_argument('--loss_type', type=str, default='nll,mse')
     parser.add_argument('--checkpoint_path', type=str, default=None)
     parser.add_argument('--test_dataset', type=str, default=None)
     parser.add_argument('--val_dataset', type=str, default=None)
@@ -40,7 +39,8 @@ def parse_main():
     parser.add_argument('--subsampling', type=int, default=3)
     parser.add_argument('--overlap_window', action='store_true')
     parser.add_argument('--no_save', action='store_true')
-    parser.add_argument('--mse_lambda', type=float, default=0.5)
+    parser.add_argument('--origin_support', type=str, default='sensor_loc')
+    parser.add_argument('--origin_support_size', type=int, default=20)
 
     # Dataset generation specifics
     parser.add_argument('--dataset_dir_name', type=str, default='Subject_1_elec_256_speed_8.00_width_6.00_noise_perc_0.70')

@@ -14,7 +14,6 @@ from modules.utils import print_progress_bar, train_model, test_model, val_model
 from modules.parse_args import parse_main
 import time
 
-from modules.nets.end2end import end2end_model_mk2
 from modules.nets.sep_nets import end2end_single_task
 
 os.nice(20)
@@ -57,16 +56,9 @@ net_struct = {
     'nodes': args.EEG_elec,
     'diff_feat': args.append_diff_feat
 }
-
-if args.task > 1:
-    if args.loss_type == 'mse':
-        l = 1
-    elif 'nll' in args.loss_type and 'mse' in args.loss_type:
-        l = 2
-        net_struct['mse_lambda'] = args.mse_lambda
-    elif args.loss_type == 'nll':
-        l = 3
-    net_struct['loss_type'] = l
+if args.task == 2 or args.task == 3:
+    net_struct['origin_support'] = args.origin_support
+    net_struct['origin_support_size'] = args.origin_support_size
 if args.task > 3:
     if args.readout_type == 'GlobalAttention':
         l = 1
@@ -96,23 +88,14 @@ if not args.train_only:
     test_dataset.modify_pred_dataset(args)
     val_dataset.modify_pred_dataset(args)
 
-if args.task == -1:
-    model = end2end_model_mk2(
-                            DGL_g,
-                            arg_dict['in_feat'],
-                            args.resnet_type,
-                            args,
-                            args.dropout
-                            )
-else:
-    model = end2end_single_task(
-                            DGL_g,
-                            arg_dict['in_feat'],
-                            args.resnet_type,
-                            args,
-                            args.dropout
-                            )
-    model.to(device)
+model = end2end_single_task(
+                        DGL_g,
+                        arg_dict['in_feat'],
+                        args.resnet_type,
+                        args,
+                        args.dropout
+                        )
+model.to(device)
 model.reset_parameters()
 
 if not args.test_only:
