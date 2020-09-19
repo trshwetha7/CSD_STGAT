@@ -1,7 +1,7 @@
 #!/bin/bash
 
 elec=20
-batch=60
+batch=50
 
 # Train est
 for net in pna MLP
@@ -10,7 +10,7 @@ do
     do
         for task in 2 3 4 5
         do
-            echo array_ele: $elec task: $task support: $support_size net: $net
+            echo array_ele: $elec task: $task loss: $loss net: $net
             python main_pred.py --extractor_type resnet \
                                 --resnet_type 34        \
                                 --dataset_dir_name full_training_dataset_EEG_elec_${elec}_Subject_124    \
@@ -20,7 +20,7 @@ do
                                 --EEG_elec $elec      \
                                 --task $task    \
                                 --batch_size $batch  \
-                                --epochs 10  \
+                                --epochs 30  \
                                 --no_save   \
                                 --transform  standard,normal \
                                 --support_size $support_size \
@@ -28,3 +28,18 @@ do
         done
     done
 done
+
+python main_pred.py --extractor_type resnet \
+                    --resnet_type 34        \
+                    --dataset_dir_name full_training_dataset_EEG_elec_20_Subject_124    \
+                    --log_path runs/res34_task2_batch_70_20_80_pna   \
+                    --test_dataset generic_perf_test_dataset_EEG_elec_20_Subject_124   \
+                    --val_dataset generic_val_mixed_dataset_EEG_elec_20_Subject_124  \
+                    --EEG_elec 20      \
+                    --task 2    \
+                    --batch_size 70  \
+                    --epochs 30  \
+                    --no_save   \
+                    --transform  standard,normal \
+                    --support_size 200 \
+                    --net pna

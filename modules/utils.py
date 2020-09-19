@@ -83,11 +83,11 @@ def print_progress_bar(
         print()
 
 def get_width_support(args, device):
-    support = torch.arange(start=0.0, end=7, steps=args.support_size, device=device).unsqueeze(0)
+    support = torch.linspace(start=0.0, end=7.0, steps=args.support_size, device=device).unsqueeze(0)
     return support
 
 def get_speed_support(args, device):
-    support = torch.arange(start=0.0, end=9, steps=args.support_size, device=device).unsqueeze(0)
+    support = torch.linspace(start=0.0, end=9.0, steps=args.support_size, device=device).unsqueeze(0)
     return support
 
 def get_origin_support(args, sensor_loc, device):
