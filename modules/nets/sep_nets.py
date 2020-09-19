@@ -39,7 +39,7 @@ class end2end_single_task(nn.Module):
                 in_feature = mult * args.est_hiddens,
                 hidden_size = 2048,
                 num_layers = 3,
-                output_size = args.origin_support_size,
+                output_size = args.support_size,
                 dropout = dropout
             )
         elif args.task == 4:
@@ -49,7 +49,7 @@ class end2end_single_task(nn.Module):
                 in_feature = mult * args.est_hiddens,
                 hidden_size = 2048,
                 num_layers = 2,
-                output_size = args.speed_support_size,
+                output_size = args.support_size,
                 dropout = dropout
             )
         elif args.task == 5:
@@ -59,7 +59,7 @@ class end2end_single_task(nn.Module):
                 in_feature = mult * args.est_hiddens,
                 hidden_size = 2048,
                 num_layers = 2,
-                output_size = args.width_support_size,
+                output_size = args.support_size,
                 dropout = dropout
             )
 
@@ -116,9 +116,9 @@ def get_pooling_layer(args, g, dropout):
         ),
         MLP(
             in_feature = args.est_hiddens,
-            hidden_size = 1024,
+            hidden_size = 4096,
             num_layers = 3,
-            output_size = 1,
+            output_size = args.est_hiddens,
             dropout = dropout
         ))
         mult = 1

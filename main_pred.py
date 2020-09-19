@@ -56,9 +56,8 @@ net_struct = {
     'nodes': args.EEG_elec,
     'diff_feat': args.append_diff_feat
 }
-if args.task == 2 or args.task == 3:
-    net_struct['origin_support'] = args.origin_support
-    net_struct['origin_support_size'] = args.origin_support_size
+if args.task > 1:
+    net_struct['support_size'] = args.support_size
 if args.task > 3:
     if args.readout_type == 'GlobalAttention':
         l = 1

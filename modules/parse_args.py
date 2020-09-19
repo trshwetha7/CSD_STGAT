@@ -39,8 +39,8 @@ def parse_main():
     parser.add_argument('--subsampling', type=int, default=3)
     parser.add_argument('--overlap_window', action='store_true')
     parser.add_argument('--no_save', action='store_true')
-    parser.add_argument('--origin_support', type=str, default='sensor_loc')
-    parser.add_argument('--origin_support_size', type=int, default=20)
+    parser.add_argument('--use_sensor_loc_support', action='store_true')
+    parser.add_argument('--support_size', type=int, default=20)
 
     # Dataset generation specifics
     parser.add_argument('--dataset_dir_name', type=str, default='Subject_1_elec_256_speed_8.00_width_6.00_noise_perc_0.70')

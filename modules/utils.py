@@ -82,17 +82,23 @@ def print_progress_bar(
     if iteration == total:
         print()
 
+def get_width_support(args, device):
+    support = torch.arange(start=0.0, end=7, steps=args.support_size, device=device).unsqueeze(0)
+    return support
+
+def get_speed_support(args, device):
+    support = torch.arange(start=0.0, end=9, steps=args.support_size, device=device).unsqueeze(0)
+    return support
+
 def get_origin_support(args, sensor_loc, device):
-    if args.origin_support == 'sensor_loc':
-            origin_support = sensor_loc
-    else:
-        if args.origin_support_size == -1:
-            steps = sensor_loc.shape[0]
+    if args.use_sensor_loc_support:
+        assert args.support_size == sensor_loc.shape[0]
+        if args.task == 2:
+            origin_support = sensor_loc[:, 0].unsqueeze(0)
         else:
-            steps = args.origin_support_size
-        origin_support_x = torch.linspace(-50, 50, step=steps, device=device).unsqueeze(1)
-        origin_support_y = torch.linspace(-50, 50, step=steps, device=device).unsqueeze(1)
-        origin_support = torch.cat([origin_support_x, origin_support_y], dim=1)
+            origin_support = sensor_loc[:, 1].unsqueeze(0)
+    else:
+        origin_support = torch.linspace(-50, 50, steps=args.support_size, device=device).unsqueeze(0)
     return origin_support
 
 def eval_model(loader, optim, epoch, writer, model, args, weight_balancing, sensor_loc, device, prefix='train'):
@@ -102,14 +108,14 @@ def eval_model(loader, optim, epoch, writer, model, args, weight_balancing, sens
                     suffix='At epoch {}'.format(epoch),
                     length=50)
     if args.task == 2 or args.task == 3:
-        origin_support = get_origin_support(args, sensor_loc, device)
+        support = get_origin_support(args, sensor_loc, device)
     elif args.task == 4:
-        speed_support = get_speed_support(args, device)
+        support = get_speed_support(args, device)
     elif args.task == 5:
-        width_support = get_speed_support(args, device)
+        support = get_speed_support(args, device)
     if prefix == 'train':
         model.train()
-        origin_support.requires_grad = True
+        support.requires_grad = True
     else:
         model.eval()
 
@@ -135,11 +141,12 @@ def eval_model(loader, optim, epoch, writer, model, args, weight_balancing, sens
                 length=50)
 
         x = data['x'].to(device).float()
-        if args.task == 1:
-            y_true = data['prediction'].to(device).long()
-        elif args.task == 0:
-            y_true = data['y'].to(device).long()
-        y_true = torch.flatten(y_true, 0, 1)
+        if args.task <= 1:
+            if args.task == 1:
+                y_true = data['prediction'].to(device).long()
+            elif args.task == 0:
+                y_true = data['y'].to(device).long()
+            y_true = torch.flatten(y_true, 0, 1)
 
         if prefix == 'train':
             res = model(x, tot_batches, epoch)
@@ -159,7 +166,7 @@ def eval_model(loader, optim, epoch, writer, model, args, weight_balancing, sens
                 metric.append(score)
 
         elif index > 1:
-            y_est, true_est, loss = get_est_loss(data, args, res, origin_support, device, index)
+            y_est, true_est, loss = get_est_loss(data, args, res, support, device, index)
             est_loss_tot += loss.detach().item()
             est_mse = (y_est-true_est).abs().detach().sum()/y_est.shape[0]
             if args.task != -1:
@@ -227,22 +234,13 @@ def load_sensor_loc(args):
     res = torch.tensor(np.concatenate([temp_x, temp_y], axis=1))
     return res
 
-def convert_classes_back(args, y_est, origin_support, index): 
+def convert_classes_back(args, y_est, support, index): 
     """
     Compute a weighted average based on the score
     """
     assert index > 1
     y_est = torch.exp(y_est)
-    if index == 2:
-        res = (y_est * origin_support[:,0].unsqueeze(1).repeat(y_est.shape[0], 1)).sum(dim=1, keepdim=True)
-    elif index == 3:
-        res = (y_est * origin_support[:,1].unsqueeze(1).repeat(y_est.shape[0], 1)).sum(dim=1, keepdim=True)
-    elif index == 4:
-        classes_real = torch.arange(start=1.0, end=9.0, step=0.5, device=y_est.device).repeat(y_est.shape[0],1)
-        res = (y_est * classes_real).sum(dim=1, keepdim=True)
-    elif index == 5:
-        classes_real = torch.arange(start=0.05, end=6.55, step=0.05, device=y_est.device).repeat(y_est.shape[0],1)
-        res = (y_est * classes_real).sum(dim=1, keepdim=True)
+    res = (y_est * support.repeat(y_est.shape[0], 1)).sum(dim=1, keepdim=True)
     return res
 
 def save_checkpoint(model, optim, epoch, net_struct, args):
@@ -286,7 +284,7 @@ def load_checkpoint(model, optim, epoch, net_struct, args):
             return -1 # -1 for missing file
         return 1 # 1 for success
 
-def get_est_loss(data, args, y_est, origin_support, device, index):
+def get_est_loss(data, args, y_est, support, device, index):
     assert index > 1
     loss = 0
     if index == 2:
@@ -298,7 +296,7 @@ def get_est_loss(data, args, y_est, origin_support, device, index):
     elif index == 5:
         true_est = data['width'].to(device).float().squeeze(1)
 
-    y_est = convert_classes_back(args, y_est, origin_support, index)
+    y_est = convert_classes_back(args, y_est, support, index)
     loss += F.mse_loss(y_est, true_est)
     return y_est, true_est, loss 
 
