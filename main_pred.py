@@ -85,7 +85,8 @@ if not args.test_only:
     train_dataset.modify_pred_dataset(args)
 if not args.train_only:
     test_dataset.modify_pred_dataset(args)
-    val_dataset.modify_pred_dataset(args)
+    if val_dataset is not None:
+        val_dataset.modify_pred_dataset(args)
 
 model = end2end_single_task(
                         DGL_g,
@@ -108,26 +109,26 @@ if torch.cuda.device_count() > 1:
 
 model.float()
 weight_balancing = arg_dict['weight_balancing'].to(device)
-train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True)
 
+if not args.test_only:
+    train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True)
 if not args.train_only:
+    min_val, res_D = np.inf, None
     test_loader = DataLoader(test_dataset, batch_size=args.batch_size, shuffle=True)
-    val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False)
-
+    if val_dataset is not None:
+        val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False)
 if args.resume_training:
     epoch_num = load_checkpoint(model, optim, None, net_struct, args)
 else:
     epoch_num = 0
-
-if not args.train_only:
-    min_val, res_D = np.inf, None
 
 for epoch in range(epoch_num, epoch_num + args.epochs):
     if args.test_only:
         success_check = load_checkpoint(model, None, epoch, net_struct, args)
         if success_check < 0: break # Run out of epochs
         test_res = test_model(test_loader, None, epoch, writer, model, args, weight_balancing, sensor_locs, device)
-        val_res = val_model(test_loader, None, epoch,  writer, model, args, weight_balancing, sensor_locs, device)
+        if val_dataset is not None:
+            val_res = val_model(val_loader, None, epoch,  writer, model, args, weight_balancing, sensor_locs, device)
     else:
         # Learning rate decay
         if epoch != 0 and epoch % args.lr_decay_step_size == 0:
@@ -137,7 +138,7 @@ for epoch in range(epoch_num, epoch_num + args.epochs):
         train_res = train_model(train_loader, optim, epoch, writer, model, args, weight_balancing, sensor_locs, device)
         if not args.train_only:
             test_res = test_model(test_loader, optim, epoch, writer, model, args, weight_balancing, sensor_locs, device)
-            val_res = val_model(test_loader, optim, epoch, writer, model, args, weight_balancing, sensor_locs, device)
+            val_res = val_model(val_loader, optim, epoch, writer, model, args, weight_balancing, sensor_locs, device)
             if val_res['loss'] <= min_val:
                 min_val = val_res['loss']
                 res_D = test_res

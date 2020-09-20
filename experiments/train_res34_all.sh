@@ -31,15 +31,12 @@ done
 
 python main_pred.py --extractor_type resnet \
                     --resnet_type 34        \
-                    --dataset_dir_name full_training_dataset_EEG_elec_20_Subject_124    \
-                    --log_path runs/res34_task2_batch_70_20_80_pna   \
                     --test_dataset generic_perf_test_dataset_EEG_elec_20_Subject_124   \
                     --val_dataset generic_val_mixed_dataset_EEG_elec_20_Subject_124  \
+                    --log_path runs/res34_task3_batch_50_20_80_pna   \
+                    --test_only     \
                     --EEG_elec 20      \
-                    --task 2    \
-                    --batch_size 70  \
+                    --task 0    \
+                    --batch_size 50  \
                     --epochs 30  \
-                    --no_save   \
-                    --transform  standard,normal \
-                    --support_size 200 \
-                    --net pna
+                    --no_save   

@@ -41,6 +41,7 @@ def parse_main():
     parser.add_argument('--no_save', action='store_true')
     parser.add_argument('--use_sensor_loc_support', action='store_true')
     parser.add_argument('--support_size', type=int, default=20)
+    parser.add_argument('--custom_sensor_loc', type=str, default=None)
 
     # Dataset generation specifics
     parser.add_argument('--dataset_dir_name', type=str, default='Subject_1_elec_256_speed_8.00_width_6.00_noise_perc_0.70')
@@ -119,7 +120,6 @@ def parse_main():
 
     if args.train_only and args.test_only:
         raise ValueError
-    # Only one of these can be true
 
     if (args.test_dataset is None and args.val_dataset is None) or (args.train_only):
         dataset = DatasetCSD(episode_lst=episodes,
@@ -156,14 +156,17 @@ def parse_main():
                             g_params=g_params)
         _, _, _, _, _, _, _ = test_dataset.process_arguments(args)
 
-        dataset_params['dataset_dir'] = args.val_dataset
-        val_dataset = DatasetCSD(episode_lst=episodes,
-                            dataset_params=dataset_params,
-                            alpha=args.alpha,
-                            invalid_tail=invalid_tail,
-                            transform=args.transform,
-                            g_params=g_params)
-        _, _, _, _, _, _, _ = val_dataset.process_arguments(args)
+        if args.val_dataset is not None:
+            dataset_params['dataset_dir'] = args.val_dataset
+            val_dataset = DatasetCSD(episode_lst=episodes,
+                                dataset_params=dataset_params,
+                                alpha=args.alpha,
+                                invalid_tail=invalid_tail,
+                                transform=args.transform,
+                                g_params=g_params)
+            _, _, _, _, _, _, _ = val_dataset.process_arguments(args)
+        else:
+            val_dataset = None
 
     train_dataset.transform_dataset(test_dataset, val_dataset)
     datasets = (train_dataset, test_dataset, val_dataset)
