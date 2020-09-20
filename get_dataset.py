@@ -15,7 +15,6 @@ import scipy
 import sklearn
 import networkx as nx
 from numpy.linalg import norm
-from modules.neighborhood_sampling import GraphSampler
 from modules.utils import print_progress_bar, stack_batch_graph
 from modules.render_CSD import VisualizerCSD
 from scipy.io import loadmat
@@ -48,7 +47,6 @@ class DatasetCSD(Dataset):
         self.perm = None
         self.root_path = root_path
         self.episode_lst = episode_lst
-        self.classes = 4
         self.invalid_tail = invalid_tail
 
         if 'EEG_elec' in dataset_params.keys():
@@ -146,19 +144,6 @@ class DatasetCSD(Dataset):
             temp[5],
             temp[6],
             temp[7])
-
-    def transform_neighb_sample(self,  g_s, params, device):
-        """
-        """
-        for ep in self.episode_lst:
-            data = self.get_feature_mtx(ep)
-            data = data.numpy()
-            new_data = g_s.batch_neighb_feat(data, params['aggre'], device)
-            self.set_feature_mtx(torch.tensor(new_data), ep)
-
-    def fit_neighb_sample(self, params):
-        g_s = GraphSampler(self, params['top_eig'], params['neighb_size'], params['neighb_GFT'])
-        return g_s
 
     def transform_dataset(self, test_set, val_set):
         """ Transform the datasets using
@@ -295,21 +280,6 @@ class DatasetCSD(Dataset):
             g.edata['weight'][pairs[2]] = self.adj[pairs[0][i], pairs[1][i]]
         return g
 
-    def shrink_class(self, classes):
-        """ Shrinks the classes into 2 or 3
-        Args:
-            classes: The target class number to shrink to. If 3,
-                will shrink class 3 into class 2. If 2, will shrink 2 and 3
-                into 1.
-        """
-        self.classes = classes
-        for ep in self.episode_lst:
-            labels = self.get_label_mtx(ep)
-            labels[labels == 3] = 1
-            if classes == 2:
-                labels[labels == 2] = 1
-            self.set_label_mtx(labels, ep)
-
     def split(self, lst):
         """ Creates a subset of the dataset.
         Args:
@@ -333,7 +303,6 @@ class DatasetCSD(Dataset):
             transform=self.transform)
         new.electrode_num = self.electrode_num
         new.adj = self.adj
-        new.classes = self.classes
         if hasattr(self, 'graph_denoiser'):
             new.graph_denoiser = self.graph_denoiser
         return new
@@ -347,7 +316,6 @@ class DatasetCSD(Dataset):
 
     def process_arguments(self, args):
         in_feat = 1
-        classes = 4
         mult = 1
 
         dataset = self
@@ -359,31 +327,17 @@ class DatasetCSD(Dataset):
         if args.append_diff_feat:
             dataset.append_diff_feat()
             in_feat = 3
-
-        # dataset.summarize()
-
-        if args.classes != 4:
-            classes = args.classes
-            dataset.shrink_class(args.classes)
-        if args.dft:
-            mult = 2
-        if args.use_neighb_sampling:
-            if not args.no_neighb_GFT:
-                mult = 2
-            if args.top_eig:
-                mult = mult * args.top_eig
-
         if not args.no_weight_balancing:
             weight_balancing = dataset.weight_balance()
         else:
-            weight_balancing = torch.tensor([1.0] * classes)
+            weight_balancing = torch.tensor([1.0] * 2)
 
         device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
         DGL_g = dataset.get_dgl_graph(device)
         g = dataset.get_adj()
         V = VisualizerCSD()
 
-        return in_feat, classes, mult, weight_balancing, DGL_g, g, V
+        return in_feat, mult, weight_balancing, DGL_g, g, V
 
     def read(self):
         for ep in self.episode_lst:
@@ -537,10 +491,10 @@ class DatasetCSD(Dataset):
         For details see https://towardsdatascience.com/handling-imbalanced-datasets-in-deep-learning-f48407a0e758
         :return: weights for each class
         """
-        counts = [0] * self.classes
+        counts = [0] * 2
         for _, v in self.file_dict.items():
             (_, y) = v
-            for i in range(self.classes):
+            for i in range(2):
                 counts[i] += (y == i).sum().item()
         M = max(counts)
         l = [M / i for i in counts]

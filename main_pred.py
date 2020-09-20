@@ -23,7 +23,6 @@ Parse input and load the dataset
 """
 datasets, arg_dict = parse_main()
 args = arg_dict['args']
-classes = arg_dict['classes']
 DGL_g = arg_dict['DGL_g']
 
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')

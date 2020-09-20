@@ -22,17 +22,12 @@ def parse_main():
     parser.add_argument('--lr_decay_step_size', type=float, default=10) 
     parser.add_argument('--lr_decay_factor', type=float, default=0.5) 
     parser.add_argument('--weight_decay', type=float, default=0.0005)
-    parser.add_argument('--dataset_size', type=int, default=-1)
-    parser.add_argument('--no_weight_balancing', action='store_false')
-    parser.add_argument('--classes', type=int, default=2)  # 2,3,4
     parser.add_argument('--net', type=str, default='pna')
     parser.add_argument('--step_feat', type=int, default=70)
     parser.add_argument('--step_ahead', type=int, default=15)
     parser.add_argument('--patient', type=int, default=-1)
     parser.add_argument('--task', type=int, default=-1)
     parser.add_argument('--checkpoint_path', type=str, default=None)
-    parser.add_argument('--test_dataset', type=str, default=None)
-    parser.add_argument('--val_dataset', type=str, default=None)
     parser.add_argument('--train_only', action='store_true')
     parser.add_argument('--test_only', action='store_true')
     parser.add_argument('--resume_training', action='store_true')
@@ -41,11 +36,15 @@ def parse_main():
     parser.add_argument('--no_save', action='store_true')
     parser.add_argument('--use_sensor_loc_support', action='store_true')
     parser.add_argument('--support_size', type=int, default=20)
-    parser.add_argument('--custom_sensor_loc', type=str, default=None)
 
     # Dataset generation specifics
-    parser.add_argument('--dataset_dir_name', type=str, default='Subject_1_elec_256_speed_8.00_width_6.00_noise_perc_0.70')
-    parser.add_argument('--EEG_elec', type=int, default=256)
+    parser.add_argument('--dataset_dir_name', type=str, default='full_training_dataset_EEG_elec_20_Subject_124')
+    parser.add_argument('--EEG_elec', type=int, default=20)
+    parser.add_argument('--custom_sensor_loc', type=str, default=None)
+    parser.add_argument('--test_dataset', type=str, default=None)
+    parser.add_argument('--val_dataset', type=str, default=None)
+    parser.add_argument('--dataset_size', type=int, default=-1)
+    parser.add_argument('--no_weight_balancing', action='store_false')
 
     # Graph formation parameters
     parser.add_argument('--graph_type', type=str, default='knn')
@@ -68,19 +67,12 @@ def parse_main():
     parser.add_argument('--readout_type', type=str, default='GlobalAttention')
 
     # Pre-processing options
-    parser.add_argument('--dft', action='store_true')
     parser.add_argument('--no_denoise', action='store_false')
     # Tuning parameter for graph denoising
     parser.add_argument('--alpha', type=float, default=1.0)
-    parser.add_argument('--transform', type=str, default='normal')
+    parser.add_argument('--transform', type=str, default='normal,standard')
     parser.add_argument('--append_diff_feat', action='store_true')
 
-    # Neighborhood sampling hyperparameters
-    parser.add_argument('--use_neighb_sampling', action='store_true')
-    parser.add_argument('--top_eig', type=int, default=2)
-    parser.add_argument('--neighb_size', type=int, default=2)
-    parser.add_argument('--no_neighb_GFT', action='store_true')
-    parser.add_argument('--neighb_aggre', type=str, default='top_eig')
     args = parser.parse_args()
 
     invalid_tail = 80
@@ -129,7 +121,7 @@ def parse_main():
                             transform=args.transform,
                             g_params=g_params)
         # If don't want to unload all 50 episodes, specify 'max_episodes = 20' for dataset init call, e.g.
-        in_feat, classes, mult, weight_balancing, DGL_g, g, V = dataset.process_arguments(args)
+        in_feat, mult, weight_balancing, DGL_g, g, V = dataset.process_arguments(args)
         if not args.train_only:
             train_dataset, test_dataset, val_dataset = k_fold(dataset, args.folds, args.fold)
         else:
@@ -145,7 +137,7 @@ def parse_main():
                             transform=args.transform,
                             g_params=g_params)
         # If don't want to unload all 50 episodes, specify 'max_episodes = 20' for dataset init call, e.g.
-        in_feat, classes, mult, weight_balancing, DGL_g, g, V = train_dataset.process_arguments(args)
+        in_feat, mult, weight_balancing, DGL_g, g, V = train_dataset.process_arguments(args)
 
         dataset_params['dataset_dir'] = args.test_dataset
         test_dataset = DatasetCSD(episode_lst=episodes,
@@ -174,7 +166,6 @@ def parse_main():
     args_dict = {
         'args': args,
         'in_feat': in_feat,
-        'classes': classes,
         'mult': mult,
         'weight_balancing': weight_balancing,
         'DGL_g': DGL_g,
