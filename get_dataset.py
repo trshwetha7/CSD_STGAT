@@ -6,7 +6,6 @@ import numpy as np
 import torch
 from torch.utils.data.dataset import Dataset
 from os import walk
-from modules.denoise import GraphDenoiser
 import os
 import urllib.request
 import tarfile
@@ -16,7 +15,6 @@ import sklearn
 import networkx as nx
 from numpy.linalg import norm
 from modules.utils import print_progress_bar, stack_batch_graph
-from modules.render_CSD import VisualizerCSD
 from scipy.io import loadmat
 
 url = 'https://cmu.box.com/shared/static/r3cvkbdufe46dwlrqo29rvx8audqd0r0.tar'  # dataset url
@@ -27,7 +25,6 @@ class DatasetCSD(Dataset):
             episode_lst=[],
             dataset_params={},
             file_dict=None,
-            alpha=10,
             transform='',
             max_episodes=-1,
             invalid_tail=0,
@@ -65,7 +62,6 @@ class DatasetCSD(Dataset):
                         if 'dist' in filename:
                             dist_mtx = get_dist_mtx(os.path.join(root, filename))
                             self.adj = self.create_adj(dist_mtx, g_params)
-                            self.graph_denoiser = GraphDenoiser(self.adj, alpha)
                         else:
                             name_split = filename.split('.')
                             if name_split[1] != 'mat' or len(name_split) != 2:
@@ -100,7 +96,6 @@ class DatasetCSD(Dataset):
                 self.__init__(
                     episode_lst=episode_lst,
                     file_dict=None,
-                    alpha=alpha,
                     transform=transform,
                     max_episodes=max_episodes,
                     invalid_tail=invalid_tail,
@@ -252,19 +247,6 @@ class DatasetCSD(Dataset):
 
         return new
 
-    def denoise(self, x=None):
-        """ Denoises the dataset's observations
-        Args:
-            x: matrix of shape [N, *]. Optional. If not provided,
-                will denoise the observations in the dataset.
-        """
-        if x is None:
-            for (k, v) in self.file_dict.items():
-                x_new = self.graph_denoiser.denoise(v[0])
-                self.file_dict[k] = (x_new, v[1])
-        else:
-            return self.graph_denoiser.denoise(x)
-
     def get_dgl_graph(self, device):
         """ Returns the DGL graph
         Returns:
@@ -303,8 +285,6 @@ class DatasetCSD(Dataset):
             transform=self.transform)
         new.electrode_num = self.electrode_num
         new.adj = self.adj
-        if hasattr(self, 'graph_denoiser'):
-            new.graph_denoiser = self.graph_denoiser
         return new
 
     def __len__(self):
@@ -322,8 +302,6 @@ class DatasetCSD(Dataset):
     
         # If complex features are involved, the real and imaginary parts are treated
         # as separate features
-        if not args.no_denoise:
-            dataset.denoise()
         if args.append_diff_feat:
             dataset.append_diff_feat()
             in_feat = 3
