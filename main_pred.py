@@ -50,7 +50,6 @@ net_struct = {
     'g_param': args.n_neighb if args.graph_type == 'knn' else args.g_threshold,
     'graph_net_type': args.net,
     'extractor_type': args.extractor_type + (args.resnet_type if args.extractor_type=='resnet' else ''),
-    'neighb_sampling': args.use_neighb_sampling,
     'nodes': args.EEG_elec,
     'diff_feat': args.append_diff_feat
 }

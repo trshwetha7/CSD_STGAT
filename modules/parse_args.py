@@ -72,6 +72,8 @@ def parse_main():
     """
     parser.add_argument('--dataset_dir_name', type=str, default='full_training_dataset_EEG_elec_20_Subject_124')
     # The name of the directory that contains the training data in Data/ready_data/.
+    # Even if you are not training, still need to include since need to use training
+    # data statistics to transform test or val set.
     parser.add_argument('--EEG_elec', type=int, default=20)
     # The electrode numbers in this dataset
     parser.add_argument('--custom_sensor_loc', type=str, default=None)
@@ -164,7 +166,7 @@ def parse_main():
                             transform=args.transform,
                             g_params=g_params)
         # If don't want to unload all 50 episodes, specify 'max_episodes = 20' for dataset init call, e.g.
-        in_feat, mult, weight_balancing, DGL_g, g, V = dataset.process_arguments(args)
+        in_feat, mult, weight_balancing, DGL_g, g = dataset.process_arguments(args)
         if not args.train_only:
             train_dataset, test_dataset, val_dataset = k_fold(dataset, args.folds, args.fold)
         else:
@@ -179,7 +181,7 @@ def parse_main():
                             transform=args.transform,
                             g_params=g_params)
         # If don't want to unload all 50 episodes, specify 'max_episodes = 20' for dataset init call, e.g.
-        in_feat, mult, weight_balancing, DGL_g, g, V = train_dataset.process_arguments(args)
+        in_feat, mult, weight_balancing, DGL_g, g = train_dataset.process_arguments(args)
 
         dataset_params['dataset_dir'] = args.test_dataset
         test_dataset = DatasetCSD(episode_lst=episodes,
@@ -187,7 +189,7 @@ def parse_main():
                             invalid_tail=invalid_tail,
                             transform=args.transform,
                             g_params=g_params)
-        _, _, _, _, _, _, _ = test_dataset.process_arguments(args)
+        _, _, _, _, _ = test_dataset.process_arguments(args)
 
         if args.val_dataset is not None:
             dataset_params['dataset_dir'] = args.val_dataset
@@ -196,7 +198,7 @@ def parse_main():
                                 invalid_tail=invalid_tail,
                                 transform=args.transform,
                                 g_params=g_params)
-            _, _, _, _, _, _, _ = val_dataset.process_arguments(args)
+            _, _, _, _, _ = val_dataset.process_arguments(args)
         else:
             val_dataset = None
 
@@ -209,7 +211,6 @@ def parse_main():
         'mult': mult,
         'weight_balancing': weight_balancing,
         'DGL_g': DGL_g,
-        'g': g,
-        'V': V
+        'g': g
     }
     return datasets, args_dict

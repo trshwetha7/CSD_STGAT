@@ -115,7 +115,8 @@ def eval_model(loader, optim, epoch, writer, model, args, weight_balancing, sens
         support = get_speed_support(args, device)
     if prefix == 'train':
         model.train()
-        support.requires_grad = True
+        if args.task > 1:
+            support.requires_grad = True
     else:
         model.eval()
 

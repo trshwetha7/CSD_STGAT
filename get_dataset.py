@@ -313,9 +313,8 @@ class DatasetCSD(Dataset):
         device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
         DGL_g = dataset.get_dgl_graph(device)
         g = dataset.get_adj()
-        V = VisualizerCSD()
 
-        return in_feat, mult, weight_balancing, DGL_g, g, V
+        return in_feat, mult, weight_balancing, DGL_g, g
 
     def read(self):
         for ep in self.episode_lst:
