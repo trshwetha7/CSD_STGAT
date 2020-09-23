@@ -38,11 +38,9 @@ class GAT(nn.Module):
             num_hidden * heads, num_classes, heads,
             feat_drop, attn_drop, negative_slope, residual, None))
 
-    def forward(self, h, *args, **kwargs):
-        if h.shape[0] != self.g.number_of_nodes():
-            g = stack_batch_graph(h, self.g)
-        else:
-            g = self.g
+    def forward(self, h, g, *args, **kwargs):
+        if h.shape[0] != g.number_of_nodes():
+            g = stack_batch_graph(h, g)
         for l in range(self.num_layers):
             h = self.gat_layers[l](g, h).flatten(1)
         # output projection

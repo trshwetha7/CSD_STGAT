@@ -1,7 +1,7 @@
 import torch
 import torch.nn as nn
 from dgl.nn.pytorch.conv import TAGConv
-
+from modules.utils import stack_batch_graph
 
 class TAGCN(nn.Module):
     def __init__(self,
@@ -25,11 +25,12 @@ class TAGCN(nn.Module):
         self.layers.append(TAGConv(n_hidden, n_classes)) #activation=None
         self.dropout = nn.Dropout(p=dropout)
 
-    def forward(self, h, **kwargs):
+    def forward(self, h, g, **kwargs):
+        g = stack_batch_graph(h, g)
         for i, layer in enumerate(self.layers):
             if i != 0:
                 h = self.dropout(h)
-            h = layer(self.g, h)
+            h = layer(g, h)
         return h
     
     def reset_parameters(self):

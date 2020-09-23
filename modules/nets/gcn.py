@@ -24,8 +24,8 @@ class GCN(nn.Module):
         self.layers.append(GraphConv(n_hidden, n_classes))
         self.dropout = nn.Dropout(p=dropout)
 
-    def forward(self, h, *args, **kwargs):
-        g = stack_batch_graph(h, self.g)
+    def forward(self, h, g, *args, **kwargs):
+        g = stack_batch_graph(h, g)
         for i, layer in enumerate(self.layers):
             if i != 0:
                 h = self.dropout(h)
