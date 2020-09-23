@@ -87,7 +87,7 @@ class Bottleneck(nn.Module):
         self.bn3.reset_parameters()
 
 class ResNet(nn.Module):
-    def __init__(self, block, layers, num_classes, in_feat, dropout, inplanes, no_MLP=False):
+    def __init__(self, block, layers, num_classes, in_feat, dropout, inplanes, no_MLP=False, half_size=False):
         super(ResNet, self).__init__()
 
         self.inplanes = inplanes
@@ -103,10 +103,14 @@ class ResNet(nn.Module):
 
         if no_MLP:
             # For end2end model
-            self.layers_lst.append(self._make_layer(block, 32, layers[0]))
-            self.layers_lst.append(self._make_layer(block, 64, layers[1])) #, stride=2)
-            self.layers_lst.append(self._make_layer(block, 128, layers[2])) #, stride=2)
-            self.layers_lst.append(self._make_layer(block, 256, layers[3])) #, stride=2)
+            if half_size:
+                temp = 32
+            else:
+                temp = 64
+            self.layers_lst.append(self._make_layer(block, temp, layers[0]))
+            self.layers_lst.append(self._make_layer(block, 2*temp, layers[1])) #, stride=2)
+            self.layers_lst.append(self._make_layer(block, 4*temp, layers[2])) #, stride=2)
+            self.layers_lst.append(self._make_layer(block, 8*temp, layers[3])) #, stride=2)
         else:
             for i in range(len(layers)):
                 self.layers_lst.append(self._make_layer(block,(i+1) * self.inplanes, layers[i]))    

@@ -67,6 +67,7 @@ class end2end_single_task(nn.Module):
         x = x.flatten(0, 1).squeeze(3)
         g = stack_batch_graph(x, self.g)
         raw_feat = self.extractor(x)
+        print(raw_feat.shape)
         if self.task <= 1 :
             h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'].detach())
             res = self.res_MLP(h)
@@ -82,6 +83,10 @@ class end2end_single_task(nn.Module):
         self.extractor.reset_parameters()
         self.g_layers.reset_parameters()
         self.res_MLP.reset_parameters()
+    
+    def update_avg_d(self, g, device):
+        avg_d = get_avg_d(g, device)
+        self.g_layers.update_avg_d(avg_d)
 
 class pool_max_min_mean_std(object):
     def __init__(self, num_nodes):
@@ -138,11 +143,12 @@ def get_extractor(in_feature, dropout, args):
             res = resnet34
         elif args.resnet_type == '50':
             res = resnet50
-        extractor = res(num_classes=0, in_feat=in_feature, dropout=dropout, inplanes=64, no_MLP=True)
+        extractor = res(num_classes=0, in_feat=in_feature, dropout=dropout, inplanes=64, no_MLP=True, half_size=args.half_size)
         if args.step_feat == 70:
-            out_size = 3072
-        elif args.step_feat == 140:
-            out_size = 7424
+            if args.half_size:
+                out_size = 3072
+            else:
+                out_size = 6144
         else:
             raise NotImplementedError
     elif args.extractor_type == 'inception':

@@ -49,7 +49,7 @@ net_struct = {
     'graph_type': args.graph_type,
     'g_param': args.n_neighb if args.graph_type == 'knn' else args.g_threshold,
     'graph_net_type': args.net,
-    'extractor_type': args.extractor_type + (args.resnet_type if args.extractor_type=='resnet' else ''),
+    'extractor_type': args.resnet_type,
     'nodes': args.EEG_elec,
     'diff_feat': args.append_diff_feat
 }
@@ -115,13 +115,13 @@ if not args.train_only:
     if val_dataset is not None:
         val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False)
 if args.resume_training:
-    epoch_num = load_checkpoint(model, optim, None, net_struct, args)
+    epoch_num = load_checkpoint(model, optim, None, net_struct, args, DGL_g, device)
 else:
     epoch_num = 0
 
 for epoch in range(epoch_num, epoch_num + args.epochs):
     if args.test_only:
-        success_check = load_checkpoint(model, None, epoch, net_struct, args)
+        success_check = load_checkpoint(model, None, epoch, net_struct, args, DGL_g, device)
         if success_check < 0: break # Run out of epochs
         test_res = test_model(test_loader, None, epoch, writer, model, args, weight_balancing, sensor_locs, device)
         if val_dataset is not None:

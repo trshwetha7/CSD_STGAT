@@ -265,7 +265,7 @@ def save_checkpoint(model, optim, epoch, net_struct, args):
         'optimizer_state_dict': optim.state_dict()
     }, name)
 
-def load_checkpoint(model, optim, epoch, net_struct, args):
+def load_checkpoint(model, optim, epoch, net_struct, args, g, device):
     if args.checkpoint_path is None:
         lst_temp = net_struct.keys().sort()
         name = './checkpoints/'+';'.join([key+':'+str(net_struct[key]) for key in lst_temp]) 
@@ -280,12 +280,16 @@ def load_checkpoint(model, optim, epoch, net_struct, args):
         temp_D = torch.load(name + '/epoch_' + str(epoch_max))
         model.load_state_dict(temp_D['model_state_dict'])
         optim.load_state_dict(temp_D['optimizer_state_dict'])
+        if args.net == 'pna' and args.update_avg_d:
+            model.update_avg_d(g, device)
         return epoch_max + 1
     else: 
         try:
             # If testing, load the first epoch.
             temp_D = torch.load(name + '/epoch_' + str(epoch))
             model.load_state_dict(temp_D['model_state_dict'])
+            if args.net == 'pna' and args.update_avg_d:
+                model.update_avg_d(g, device)
         except:
             return -1 # -1 for missing file
         return 1 # 1 for success

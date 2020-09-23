@@ -31,6 +31,9 @@ class PNATower(nn.Module):
         self.posttrans = MLP(in_size=(len(aggregators) * len(scalers) + 1) * in_dim, hidden_size=out_dim,
                              out_size=out_dim, layers=posttrans_layers, mid_activation='relu', last_activation='none')
         self.avg_d = avg_d
+    
+    def update_avg_d(self, avg_d):
+        self.avg_d = avg_d
 
     def pretrans_edges(self, edges):
         if self.edge_features:

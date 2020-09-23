@@ -296,8 +296,6 @@ class DatasetCSD(Dataset):
 
     def process_arguments(self, args):
         in_feat = 1
-        mult = 1
-
         dataset = self
     
         # If complex features are involved, the real and imaginary parts are treated
@@ -314,7 +312,7 @@ class DatasetCSD(Dataset):
         DGL_g = dataset.get_dgl_graph(device)
         g = dataset.get_adj()
 
-        return in_feat, mult, weight_balancing, DGL_g, g
+        return in_feat, weight_balancing, DGL_g, g
 
     def read(self):
         for ep in self.episode_lst:
