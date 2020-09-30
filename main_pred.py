@@ -32,10 +32,12 @@ if not os.path.exists(log_path):
     # Keep writing into existing logs
     os.makedirs(log_path)
 writer = SummaryWriter(log_path)  # Writer for logging tensorboard
-if args.task <= 1:
-    writer_all = SummaryWriter('runs/all') 
-else:
-    writer_all = SummaryWriter('runs/all_est') 
+
+if not args.train_only:
+    if args.task <= 1:
+        writer_all = SummaryWriter('runs/all') 
+    else:
+        writer_all = SummaryWriter('runs/all_est') 
 
 """
     # Probably not going to vary these for now
@@ -66,13 +68,8 @@ if args.task > 3:
     elif args.readout_type == 'min_max_mean_std':
         l = 3
     net_struct['pooling'] = args.readout_type
-
-print("start running net with config {}".format(net_struct))
-write_config_file = log_path + '/configs/config_' + args.net + "_"  + time.strftime('%Hh%Mm%Ss_on_%b_%d_%Y')
-if not os.path.exists(log_path + '/configs'):
-    os.makedirs(log_path + '/configs')
-with open(write_config_file + '.txt', 'w') as f:
-    f.write("""Model: {}\n\nparams={}\n\n\n""".format(args.net, net_struct))
+if args.original_density != -1:
+    net_struct['original_density'] = args.original_density
 
 train_dataset = datasets[0]
 if not args.train_only:
@@ -148,9 +145,10 @@ try:
 except:
     print("Stopped at epoch ",epoch)
 res_D['val_loss'] = min_val
-writer_all.add_hparams(
-    net_struct,
-    res_D
-)
-writer_all.close()
+if not args.train_only:
+    writer_all.add_hparams(
+        net_struct,
+        res_D
+    )
+    writer_all.close()
 writer.close()

@@ -5,14 +5,14 @@ for original_density in 20 32 64
 do
     for trial_density in 20 32 64
     do
-        if [[ $original_density == $trial_density ]]; then
+        if [ $original_density -eq $trial_density ]; then
             continue
         fi
         for net in pna MLP
         do
             for task in 2 3 4 5
             do
-                echo array_ele: $elec task: $task net: $net
+                echo source_elec: $original_density trial_elec: $trial_density task: $task net: $net
                 python main_pred.py --extractor_type resnet \
                                     --resnet_type 34        \
                                     --dataset_dir_name full_training_mixed_dataset_EEG_elec_${trial_density}     \
