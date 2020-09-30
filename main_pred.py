@@ -1,6 +1,7 @@
 import torch
 import numpy as np
 import random
+import copy
 import argparse
 from torch.utils.data import DataLoader
 from torch.optim import Adam
@@ -35,19 +36,8 @@ writer = SummaryWriter(log_path)  # Writer for logging tensorboard
 
 if not args.train_only:
     if args.task <= 1:
-        writer_all = SummaryWriter('runs/all') 
-    else:
-        writer_all = SummaryWriter('runs/all_est') 
+        writer_all = SummaryWriter('runs/task_'+str(args.task)+'_elec_'+str(args.EEG_elec))
 
-"""
-    # Probably not going to vary these for now
-    'pred_layers': args.pred_layers,
-    'pred_hiddens': args.pred_hiddens,
-    'est_layers': args.est_layers,
-    'est_hiddens': args.est_hiddens,
-    'step_feat': args.step_feat,
-    'subsampling': args.subsampling,
-"""
 net_struct = {
     'batch_size': args.batch_size,
     'task': args.task,
@@ -139,13 +129,15 @@ try:
                 if val_res['loss'] <= min_val:
                     min_val = val_res['loss']
                     res_D = test_res
-            if not args.no_save:
-                # Save checkpoints each epoch
-                save_checkpoint(model, optim, epoch, net_struct, args)
+                    model_best = copy.deepcopy(model)
+                    model_best.to('cpu')
 except:
     print("Stopped at epoch ",epoch)
-res_D['val_loss'] = min_val
+if not args.no_save:
+    # Save model after finishing training
+    save_checkpoint(model_best, None, epoch, net_struct, args)
 if not args.train_only:
+    res_D['val_loss'] = min_val
     writer_all.add_hparams(
         net_struct,
         res_D

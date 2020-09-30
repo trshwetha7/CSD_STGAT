@@ -258,12 +258,13 @@ def save_checkpoint(model, optim, epoch, net_struct, args):
 
     if not os.path.exists(name):
         os.makedirs(name)
-
+    save_D = {
+        'model_state_dict': model.state_dict()
+    }
+    if optim is not None:
+        save_D['optimizer_state_dict'] = optim.state_dict()
     name = name + '/epoch_' + str(epoch)
-    torch.save({
-        'model_state_dict': model.state_dict(),
-        'optimizer_state_dict': optim.state_dict()
-    }, name)
+    torch.save(save_D, name)
 
 def load_checkpoint(model, optim, epoch, net_struct, args, g, device):
     if args.checkpoint_path is None:

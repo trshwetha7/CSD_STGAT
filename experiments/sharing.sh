@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Sharing exp
-for original_density in 20 32 64
+for original_density in 20 32
 do
     for trial_density in 20 32 64
     do
@@ -19,7 +19,7 @@ do
                                     --log_path runs/res34_task${task}_batch_${batch}_${original_density}_to_${trial_density}_${net}   \
                                     --test_dataset generic_perf_mixed_dataset_EEG_elec_${trial_density}   \
                                     --val_dataset generic_val_mixed_dataset_EEG_elec_${trial_density} \
-                                    --checkpoint_path checkpoints/res34_task${task}_batch_${batch}_EEG_elec_${original_density}_${net}  \
+                                    --checkpoint_path checkpoints/res_task${task}_batch_${batch}_EEG_elec_${original_density}_${net}  \
                                     --test_only \
                                     --EEG_elec $trial_density      \
                                     --task $task    \
