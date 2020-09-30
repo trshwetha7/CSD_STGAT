@@ -37,21 +37,24 @@ if args.task <= 1:
 else:
     writer_all = SummaryWriter('runs/all_est') 
 
-net_struct = {
-    'task': args.task,
-    'lr': args.lr,
+"""
+    # Probably not going to vary these for now
     'pred_layers': args.pred_layers,
     'pred_hiddens': args.pred_hiddens,
     'est_layers': args.est_layers,
     'est_hiddens': args.est_hiddens,
     'step_feat': args.step_feat,
     'subsampling': args.subsampling,
-    'graph_type': args.graph_type,
-    'g_param': args.n_neighb if args.graph_type == 'knn' else args.g_threshold,
-    'graph_net_type': args.net,
+"""
+net_struct = {
+    'batch_size': args.batch_size,
+    'task': args.task,
+    'lr': args.lr,
+    'graph_net_type': 0 if args.net=='pna' else 1, # 0 is pna, 1 is MLP
     'extractor_type': args.resnet_type,
+    'half_size': int(args.half_size),
     'nodes': args.EEG_elec,
-    'diff_feat': args.append_diff_feat
+    'diff_feat': int(args.append_diff_feat)
 }
 if args.task > 1:
     net_struct['support_size'] = args.support_size
@@ -118,30 +121,33 @@ if args.resume_training:
     epoch_num = load_checkpoint(model, optim, None, net_struct, args, DGL_g, device)
 else:
     epoch_num = 0
+try:
+    for epoch in range(epoch_num, epoch_num + args.epochs):
+        if args.test_only:
+            success_check = load_checkpoint(model, None, epoch, net_struct, args, DGL_g, device)
+            if success_check < 0: break # Run out of epochs
+            test_res = test_model(test_loader, None, epoch, writer, model, args, weight_balancing, sensor_locs, device)
+            if val_dataset is not None:
+                val_res = val_model(val_loader, None, epoch,  writer, model, args, weight_balancing, sensor_locs, device)
+        else:
+            # Learning rate decay
+            if epoch != 0 and epoch % args.lr_decay_step_size == 0:
+                    for param_group in optim.param_groups:
+                        param_group['lr'] = args.lr_decay_factor * param_group['lr']
 
-for epoch in range(epoch_num, epoch_num + args.epochs):
-    if args.test_only:
-        success_check = load_checkpoint(model, None, epoch, net_struct, args, DGL_g, device)
-        if success_check < 0: break # Run out of epochs
-        test_res = test_model(test_loader, None, epoch, writer, model, args, weight_balancing, sensor_locs, device)
-        if val_dataset is not None:
-            val_res = val_model(val_loader, None, epoch,  writer, model, args, weight_balancing, sensor_locs, device)
-    else:
-        # Learning rate decay
-        if epoch != 0 and epoch % args.lr_decay_step_size == 0:
-                for param_group in optim.param_groups:
-                    param_group['lr'] = args.lr_decay_factor * param_group['lr']
-
-        train_res = train_model(train_loader, optim, epoch, writer, model, args, weight_balancing, sensor_locs, device)
-        if not args.train_only:
-            test_res = test_model(test_loader, optim, epoch, writer, model, args, weight_balancing, sensor_locs, device)
-            val_res = val_model(val_loader, optim, epoch, writer, model, args, weight_balancing, sensor_locs, device)
-            if val_res['loss'] <= min_val:
-                min_val = val_res['loss']
-                res_D = test_res
-        if not args.no_save:    
-            # Save checkpoints each epoch
-            save_checkpoint(model, optim, epoch, net_struct, args)
+            train_res = train_model(train_loader, optim, epoch, writer, model, args, weight_balancing, sensor_locs, device)
+            if not args.train_only:
+                test_res = test_model(test_loader, optim, epoch, writer, model, args, weight_balancing, sensor_locs, device)
+                val_res = val_model(val_loader, optim, epoch, writer, model, args, weight_balancing, sensor_locs, device)
+                if val_res['loss'] <= min_val:
+                    min_val = val_res['loss']
+                    res_D = test_res
+            if not args.no_save:
+                # Save checkpoints each epoch
+                save_checkpoint(model, optim, epoch, net_struct, args)
+except:
+    print("Stopped at epoch ",epoch)
+res_D['val_loss'] = min_val
 writer_all.add_hparams(
     net_struct,
     res_D

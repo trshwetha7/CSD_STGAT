@@ -17,7 +17,9 @@ from numpy.linalg import norm
 from modules.utils import print_progress_bar, stack_batch_graph
 from scipy.io import loadmat
 
-url = 'https://cmu.box.com/shared/static/r3cvkbdufe46dwlrqo29rvx8audqd0r0.tar'  # dataset url
+url_lst = ['https://cmu.box.com/shared/static/aynuwosa6wsm5f2fvrrtughw7xpdpr0t.tar',
+            'https://cmu.box.com/shared/static/1w8brbboxnj4pjsjfrmc3yrb3arfrvww.tar',
+            'https://cmu.box.com/shared/static/84ss5nvy5tl2iz7j991m3b2a6e15xrve.tar']
 
 class DatasetCSD(Dataset):
     def __init__(
@@ -71,26 +73,28 @@ class DatasetCSD(Dataset):
                                 # If episodes list was left empty, just load everything
                                 self.file_dict[ep_id] = os.path.join(
                                         root, filename)
+
             if len(self.file_dict) != 0:
                 self.episode_lst = list(range(max(self.file_dict.keys())+1))
             # If list is empty, will download dataset.
             else:
                 # If the required files are not present
                 print('Data not found. Downloading...')
-                filename = os.path.join(root_path, 'temp.tar')
-                urllib.request.urlretrieve(url, filename)
-                print('Finished downloading to ' + filename)
+                for file_id in range(len(url_lst)):
+                    filename = os.path.join(root_path, 'temp{}.tar'.format(file_id))
+                    urllib.request.urlretrieve(url_lst[file_id], filename)
+                    print('Finished downloading to ' + filename)
 
-                # Downloaded file will be an archive file. Need to unpack it
-                # first.
-                print('Unpacking archive...')
-                tar_temp = tarfile.open(filename)
-                tar_temp.extractall(root_path)
-                tar_temp.close()
-                print('Finished unpacking.')
+                    # Downloaded file will be an archive file. Need to unpack it
+                    # first.
+                    print('Unpacking archive...')
+                    tar_temp = tarfile.open(filename)
+                    tar_temp.extractall(root_path)
+                    tar_temp.close()
+                    print('Finished unpacking.')
 
-                # After finishing with unpacking, will delete the archive file.
-                os.remove(filename)
+                    # After finishing with unpacking, will delete the archive file.
+                    os.remove(filename)
 
                 # Init call again
                 self.__init__(
@@ -315,6 +319,7 @@ class DatasetCSD(Dataset):
         return in_feat, weight_balancing, DGL_g, g
 
     def read(self):
+        # temp_D = dict()
         for ep in self.episode_lst:
             file_mat = loadmat(self.file_dict[ep])
             x = torch.tensor(file_mat['readings'], dtype=torch.float)
@@ -334,7 +339,13 @@ class DatasetCSD(Dataset):
                 torch.tensor(file_mat['noise_perc'], dtype=torch.float),
                 torch.tensor(file_mat['subject_id'], dtype=torch.int32),
                 )
+            # if file_mat['alphax'].item() not in temp_D.keys():
+            #     temp_D[file_mat['alphax'].item()] = 1
+            # else:
+            #     temp_D[file_mat['alphax'].item()] = temp_D[file_mat['alphax'].item()] + 1
         self.check_and_pad()
+        # print(len(temp_D.keys()))
+        # print(temp_D)
         return self
 
     def check_and_pad(self):

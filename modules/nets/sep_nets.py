@@ -67,7 +67,6 @@ class end2end_single_task(nn.Module):
         x = x.flatten(0, 1).squeeze(3)
         g = stack_batch_graph(x, self.g)
         raw_feat = self.extractor(x)
-        print(raw_feat.shape)
         if self.task <= 1 :
             h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'].detach())
             res = self.res_MLP(h)
