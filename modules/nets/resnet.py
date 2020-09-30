@@ -197,6 +197,15 @@ def resnet18(pretrained=False, **kwargs):
 
     return model
 
+def resnet_shallow_baseline(pretrained=False, **kwargs):
+    """Constructs a ResNet-18 model.
+    Args:
+        pretrained (bool): If True, returns a model pre-trained on ImageNet
+    """
+    model = ResNet(BasicBlock, [2], **kwargs)
+
+    return model
+
 def resnet34(pretrained=False, **kwargs):
     """Constructs a ResNet-34 model.
     Args:

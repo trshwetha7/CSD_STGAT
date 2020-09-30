@@ -3,11 +3,26 @@
 elec=20
 batch=50
 
-# Train est
-for net in pna MLP
+for elec in 20 32 64
 do
-    for lr in 0.00025 0.000125
+    if [ $elec -eq 20 ]
+    then 
+    batch=50
+    elif [ $elec -eq 32 ]
+    then 
+    batch=40
+    else
+    batch=20
+    fi
+    # Train est
+    for net in pna MLP
     do
+        if [ "$net" == "MLP" ]
+        then
+        lr=0.000125
+        else
+        lr=0.00025
+        fi
         for task in 0 1
         do
             echo array_ele: $elec task: $task lr: $lr net: $net
@@ -28,12 +43,9 @@ do
                                 --net $net
         done
     done
-done
 
-# Train est
-for net in pna MLP
-do
-    for support_size in 80 100 200
+    # Train est
+    for net in pna MLP
     do
         for task in 2 3 4 5
         do
@@ -56,13 +68,6 @@ do
         done
     done
 done
-
-
-# Then do shallow vs. deep test. Choose the best deep and choose a corresponding shallow
-
-# Then do density improvement test. Vary num of electrodes
-
-# Then do density sharing test. Choose the best deep and vary electrodes and test.
 
 # Then do patient generalization test. 
 
