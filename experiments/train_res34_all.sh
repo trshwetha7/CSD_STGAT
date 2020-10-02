@@ -9,8 +9,9 @@ do
     then 
     batch=35
     else
-    batch=20
+    batch=20 # Not true!
     fi
+
     # Train est
     for net in pna MLP
     do
@@ -48,7 +49,7 @@ do
     then 
     batch=25
     else
-    batch=20
+    batch=20 # Not true!
     fi
     # Train est
     for net in pna MLP

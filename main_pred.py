@@ -35,8 +35,7 @@ if not os.path.exists(log_path):
 writer = SummaryWriter(log_path)  # Writer for logging tensorboard
 
 if not args.train_only:
-    if args.task <= 1:
-        writer_all = SummaryWriter('runs/task_'+str(args.task)+'_elec_'+str(args.EEG_elec))
+    writer_all = SummaryWriter('runs/task_'+str(args.task)+'_elec_'+str(args.EEG_elec))
 
 net_struct = {
     'batch_size': args.batch_size,

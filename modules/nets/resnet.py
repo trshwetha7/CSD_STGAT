@@ -101,7 +101,7 @@ class ResNet(nn.Module):
 
         self.layers_lst = nn.ModuleList()
 
-        if no_MLP:
+        if no_MLP and len(layers)==4:
             # For end2end model
             if half_size:
                 temp = 32
