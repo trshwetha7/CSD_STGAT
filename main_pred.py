@@ -96,12 +96,12 @@ model.float()
 weight_balancing = arg_dict['weight_balancing'].to(device)
 
 if not args.test_only:
-    train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True)
+    train_loader = DataLoader(train_dataset, batch_size=args.batch_size, shuffle=True, drop_last=True)
 if not args.train_only:
     min_val, res_D = np.inf, None
-    test_loader = DataLoader(test_dataset, batch_size=args.batch_size, shuffle=True)
+    test_loader = DataLoader(test_dataset, batch_size=args.batch_size, shuffle=True, drop_last=True)
     if val_dataset is not None:
-        val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False)
+        val_loader = DataLoader(val_dataset, batch_size=args.batch_size, shuffle=False, drop_last=True)
 if args.resume_training:
     epoch_num = load_checkpoint(model, optim, None, net_struct, args, DGL_g, device)
 else:
