@@ -216,28 +216,32 @@ def test_model(loader, optim, epoch, writer, model, args, weight_balancing, sens
 def val_model(loader, optim, epoch, writer, model, args, weight_balancing, sensor_loc, device):
     return eval_model(loader, optim, epoch, writer, model, args, weight_balancing, sensor_loc, device, 'val')
 
-def load_sensor_loc(args):
-    if args.custom_sensor_loc is None:
-        if args.patient == -1:
-            temp_x = np.zeros((args.EEG_elec, 1))
-            temp_y = np.zeros((args.EEG_elec, 1))
-            patient_list = [1, 2, 4]
-            for patient_id in patient_list:
-                temp = loadmat73('./Data/matlab_data_generation/sensor_locs_alphax_alphay_{}_{}.mat'.format(patient_id, args.EEG_elec))
-                temp_x += np.expand_dims(temp['Alpha_x'], 1)
-                temp_y += np.expand_dims(temp['Alpha_y'], 1)
-            temp_x = temp_x / len(patient_list)
-            temp_y = temp_y / len(patient_list)
+def load_sensor_loc(args, device):
+    if args.use_sensor_loc_support:
+        if args.custom_sensor_loc is None:
+            if args.patient == -1:
+                temp_x = np.zeros((args.EEG_elec, 1))
+                temp_y = np.zeros((args.EEG_elec, 1))
+                patient_list = [1, 2, 4]
+                for patient_id in patient_list:
+                    temp = loadmat73('./Data/matlab_data_generation/sensor_locs_alphax_alphay_{}_{}.mat'.format(patient_id, args.EEG_elec))
+                    temp_x += np.expand_dims(temp['Alpha_x'], 1)
+                    temp_y += np.expand_dims(temp['Alpha_y'], 1)
+                temp_x = temp_x / len(patient_list)
+                temp_y = temp_y / len(patient_list)
+            else:
+                temp = loadmat73('./Data/matlab_data_generation/sensor_locs_alphax_alphay_{}_{}.mat'.format(args.patient, args.EEG_elec))
+                temp_x = np.expand_dims(temp['Alpha_x'], 1)
+                temp_y = np.expand_dims(temp['Alpha_y'], 1)
+            res = torch.tensor(np.concatenate([temp_x, temp_y], axis=1))
         else:
-            temp = loadmat73('./Data/matlab_data_generation/sensor_locs_alphax_alphay_{}_{}.mat'.format(args.patient, args.EEG_elec))
+            temp = loadmat73(args.custom_sensor_loc)
             temp_x = np.expand_dims(temp['Alpha_x'], 1)
             temp_y = np.expand_dims(temp['Alpha_y'], 1)
-        res = torch.tensor(np.concatenate([temp_x, temp_y], axis=1))
+            res = torch.tensor(np.concatenate([temp_x, temp_y], axis=1))
+        res = res.to(device).float()
     else:
-        temp = loadmat73(args.custom_sensor_loc)
-        temp_x = np.expand_dims(temp['Alpha_x'], 1)
-        temp_y = np.expand_dims(temp['Alpha_y'], 1)
-        res = torch.tensor(np.concatenate([temp_x, temp_y], axis=1))
+        res = None
     return res
 
 def convert_classes_back(args, y_est, support, index): 

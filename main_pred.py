@@ -65,8 +65,7 @@ if not args.train_only:
     test_dataset = datasets[1]
     val_dataset = datasets[2]
 
-sensor_locs = load_sensor_loc(args)
-sensor_locs = sensor_locs.to(device).float()
+sensor_locs = load_sensor_loc(args, device)
 if not args.test_only:
     train_dataset.modify_pred_dataset(args)
 if not args.train_only:
@@ -107,31 +106,31 @@ if args.resume_training:
     epoch_num = load_checkpoint(model, optim, None, net_struct, args, DGL_g, device)
 else:
     epoch_num = 0
-try:
-    for epoch in range(epoch_num, epoch_num + args.epochs):
-        if args.test_only:
-            success_check = load_checkpoint(model, None, epoch, net_struct, args, DGL_g, device)
-            if success_check < 0: break # Run out of epochs
-            test_res = test_model(test_loader, None, epoch, writer, model, args, weight_balancing, sensor_locs, device)
-            if val_dataset is not None:
-                val_res = val_model(val_loader, None, epoch,  writer, model, args, weight_balancing, sensor_locs, device)
-        else:
-            # Learning rate decay
-            if epoch != 0 and epoch % args.lr_decay_step_size == 0:
-                    for param_group in optim.param_groups:
-                        param_group['lr'] = args.lr_decay_factor * param_group['lr']
+# try:
+for epoch in range(epoch_num, epoch_num + args.epochs):
+    if args.test_only:
+        success_check = load_checkpoint(model, None, epoch, net_struct, args, DGL_g, device)
+        if success_check < 0: break # Run out of epochs
+        test_res = test_model(test_loader, None, epoch, writer, model, args, weight_balancing, sensor_locs, device)
+        if val_dataset is not None:
+            val_res = val_model(val_loader, None, epoch,  writer, model, args, weight_balancing, sensor_locs, device)
+    else:
+        # Learning rate decay
+        if epoch != 0 and epoch % args.lr_decay_step_size == 0:
+                for param_group in optim.param_groups:
+                    param_group['lr'] = args.lr_decay_factor * param_group['lr']
 
-            train_res = train_model(train_loader, optim, epoch, writer, model, args, weight_balancing, sensor_locs, device)
-            if not args.train_only:
-                test_res = test_model(test_loader, optim, epoch, writer, model, args, weight_balancing, sensor_locs, device)
-                val_res = val_model(val_loader, optim, epoch, writer, model, args, weight_balancing, sensor_locs, device)
-                if val_res['loss'] <= min_val:
-                    min_val = val_res['loss']
-                    res_D = test_res
-                    model_best = copy.deepcopy(model)
-                    model_best.to('cpu')
-except:
-    print("Stopped at epoch ",epoch)
+        train_res = train_model(train_loader, optim, epoch, writer, model, args, weight_balancing, sensor_locs, device)
+        if not args.train_only:
+            test_res = test_model(test_loader, optim, epoch, writer, model, args, weight_balancing, sensor_locs, device)
+            val_res = val_model(val_loader, optim, epoch, writer, model, args, weight_balancing, sensor_locs, device)
+            if val_res['loss'] <= min_val:
+                min_val = val_res['loss']
+                res_D = test_res
+                model_best = copy.deepcopy(model)
+                model_best.to('cpu')
+# except:
+#     print("Stopped at epoch ",epoch)
 if not args.no_save:
     # Save model after finishing training
     save_checkpoint(model_best, None, epoch, net_struct, args)

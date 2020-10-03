@@ -66,7 +66,13 @@ class end2end_single_task(nn.Module):
     def forward(self, x, placeholder1, placeholder2):
         x = x.flatten(0, 1).squeeze(3)
         g = stack_batch_graph(x, self.g)
-        raw_feat = self.extractor(x)
+        raw_feat = []
+        micro_batch = 50
+        for i in range(x.shape[0]//micro_batch+1):
+            upper = x.shape[0]
+            choose = [upper, (i+1)*50]
+            raw_feat.append(self.extractor(x[i*50:min(choose), :, :] ))
+        raw_feat = torch.cat(raw_feat, dim=0)
         if self.task <= 1 :
             h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'].detach())
             res = self.res_MLP(h)

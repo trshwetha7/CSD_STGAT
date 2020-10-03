@@ -258,7 +258,8 @@ class DatasetCSD(Dataset):
         """
         A = nx.from_numpy_array(self.adj)
         g = dgl.DGLGraph()
-        g.from_networkx(A)
+        g = dgl.from_networkx(A)
+        g = g.to(device)
 
         pairs = g.all_edges('all')
         g.edata['weight'] = torch.zeros((g.number_of_edges(), 1), device=device)
@@ -319,7 +320,6 @@ class DatasetCSD(Dataset):
         return in_feat, weight_balancing, DGL_g, g
 
     def read(self):
-        # temp_D = dict()
         for ep in self.episode_lst:
             file_mat = loadmat(self.file_dict[ep])
             x = torch.tensor(file_mat['readings'], dtype=torch.float)
@@ -339,13 +339,7 @@ class DatasetCSD(Dataset):
                 torch.tensor(file_mat['noise_perc'], dtype=torch.float),
                 torch.tensor(file_mat['subject_id'], dtype=torch.int32),
                 )
-            # if file_mat['alphax'].item() not in temp_D.keys():
-            #     temp_D[file_mat['alphax'].item()] = 1
-            # else:
-            #     temp_D[file_mat['alphax'].item()] = temp_D[file_mat['alphax'].item()] + 1
         self.check_and_pad()
-        # print(len(temp_D.keys()))
-        # print(temp_D)
         return self
 
     def check_and_pad(self):
@@ -474,7 +468,6 @@ class DatasetCSD(Dataset):
     def weight_balance(self):
         """
         weight balancing for unbalanced classification problem
-        For details see https://towardsdatascience.com/handling-imbalanced-datasets-in-deep-learning-f48407a0e758
         :return: weights for each class
         """
         counts = [0] * 2
@@ -485,7 +478,6 @@ class DatasetCSD(Dataset):
         M = max(counts)
         l = [M / i for i in counts]
         return torch.tensor(l)
-
 
 def get_dist_mtx(path_dist):
     mtx = loadmat(path_dist)['dist_mtx']
