@@ -17,12 +17,13 @@ python main_lightning.py --extractor_type resnet \
                     --dataset_dir_name full_training_mixed_dataset_EEG_elec_64     \
                     --test_dataset generic_perf_mixed_dataset_EEG_elec_64   \
                     --val_dataset generic_val_mixed_dataset_EEG_elec_64 \
-                    --gpus 2    \
                     --task 4    \
-                    --max_epochs 20  \
                     --transform  standard,normal \
-                    --logger True \
-                    --support_size 40 \
-                    --auto_scale_batch_size power 
+                    --support_size 40   \
+                    --gpus 2    \
+                    --nodes 1   \
+                    --batch_size 50  \
+                    --auto_find_batch_size \
+                    --dataset_size 10
 
 exit

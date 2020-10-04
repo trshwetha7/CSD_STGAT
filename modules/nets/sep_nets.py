@@ -14,7 +14,7 @@ import warnings
 from sklearn.metrics import cohen_kappa_score
 
 class end2end_single_task(pl.LightningModule):
-    def __init__(self, g, args, weight_balancing, train_loader, val_loader):
+    def __init__(self, g, args, weight_balancing, train_loader, val_loader, test_loader):
         super(end2end_single_task, self).__init__()
 
         self.save_hyperparameters(args)
@@ -29,14 +29,15 @@ class end2end_single_task(pl.LightningModule):
         self.weight_decay = args.weight_decay
         self.train_loader = train_loader
         self.val_loader = val_loader
+        self.test_loader = test_loader
 
         if args.task > 1:
             self.support = get_support(args)
 
         self.intermediate_linear = MLP(
                 in_feature = out_size,
-                hidden_size = (args.hiddens + out_size)//2,
-                num_layers = 2,
+                hidden_size = args.hiddens,
+                num_layers = 1,
                 output_size = args.hiddens,
                 dropout = dropout
         )
@@ -69,15 +70,22 @@ class end2end_single_task(pl.LightningModule):
     def val_dataloader(self):
         return self.val_loader
 
+    def test_dataloader(self):
+        return self.test_loader
+
     def training_step(self, batch, batch_idx):
         x, y = batch
         y_hat = self(x)
         y = y.flatten(0, 1)
+        y = y.to(self.device)
+        self.weight_balancing = self.weight_balancing.to(self.device)
+        self.support = self.support.to(self.device)
         if self.task <= 1:
             loss, metric, _, _ = get_loss_and_metric(y_hat, y, self.weight_balancing)
         else:
             _, _, loss, metric = get_est_loss(y, self.args, y_hat, self.support)
-        return {'loss': loss, 'metric': metric}
+        pbar = {'metric': metric}
+        return {'loss': loss, 'progress_bar': pbar}
 
     def validation_step(self, batch, batch_idx):
         d = self.training_step(batch, batch_idx)
@@ -85,7 +93,7 @@ class end2end_single_task(pl.LightningModule):
 
     def test_step(self, batch, batch_idx):
         d = self.training_step(batch, batch_idx)
-        return {'test_loss': d['loss'], 'test_metric': d['metric']}
+        return {'test_loss': d['loss'], 'progress_bar': d['progress_bar']}
 
     def configure_optimizers(self):
         optim = Adam(
@@ -98,11 +106,13 @@ class end2end_single_task(pl.LightningModule):
         x = x.flatten(0, 1)
         g = stack_batch_graph(x, self.g)
         raw_feat = []
-        micro_batch = 50
+        micro_batch = 100
         for i in range(x.shape[0]//micro_batch+1):
             upper = x.shape[0]
-            choose = [upper, (i+1)*50]
-            raw_feat.append(self.extractor(x[i*50:min(choose), :]))
+            choose = [upper, (i+1)*micro_batch]
+            if i*micro_batch == upper:
+                break
+            raw_feat.append(self.extractor(x[i*micro_batch:min(choose), :]))
         raw_feat = torch.cat(raw_feat, dim=0)
         raw_feat = self.intermediate_linear(raw_feat)
         if self.task <= 1:
@@ -148,14 +158,14 @@ def get_pooling_layer(args, g, dropout):
         pool = dn.pytorch.glob.GlobalAttentionPooling(MLP(
             in_feature = args.hiddens,
             hidden_size = 1024,
-            num_layers = 3,
+            num_layers = 2,
             output_size = 1,
             dropout = dropout
         ),
         MLP(
             in_feature = args.hiddens,
             hidden_size = 1024,
-            num_layers = 3,
+            num_layers = 2,
             output_size = args.hiddens,
             dropout = dropout
         ))

@@ -4,6 +4,7 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader
 
+
 def stack_batch_graph(x, adj):
     if isinstance(adj, np.ndarray):
         N = adj.shape[0]
@@ -21,6 +22,7 @@ def stack_batch_graph(x, adj):
         batched_adj = dgl.batch(graph_lst)
 
     return batched_adj
+
 
 def print_progress_bar(
         iteration,
@@ -53,6 +55,7 @@ def print_progress_bar(
     if iteration == total:
         print()
 
+
 def get_support(args):
     if args.task == 2 or args.task == 3:
         start = -50
@@ -63,8 +66,11 @@ def get_support(args):
     else:
         start = 0.0
         end = 9.0
-    support = torch.linspace(start=start, end=end, steps=args.support_size).unsqueeze(0)
+    support = torch.linspace(start=start,
+                             end=end,
+                             steps=args.support_size).unsqueeze(0)
     return support
+
 
 def get_loaders(args, datasets):
     train_dataset = datasets[0]
@@ -73,7 +79,10 @@ def get_loaders(args, datasets):
         dataset = datasets[dataset_id]
         if dataset is not None:
             datasets[dataset_id] = dataset.modify_pred_dataset(args)
-            loaders.append(DataLoader(dataset, batch_size=args.batch_size, shuffle=(dataset_id == 0)))
+            loaders.append(DataLoader(dataset,
+                                      batch_size=args.batch_size,
+                                      shuffle=(dataset_id == 0),
+                                      pin_memory=True))
         else:
             loaders.append(None)
     return loaders[0], loaders[1], loaders[2]

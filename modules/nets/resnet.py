@@ -34,7 +34,7 @@ class BasicBlock(nn.Module):
         out = self.relu(out)
 
         return out
-    
+
     def reset_parameters(self):
         self.conv1.reset_parameters()
         self.bn1.reset_parameters()
@@ -44,13 +44,13 @@ class BasicBlock(nn.Module):
 class Bottleneck(nn.Module):
     expansion = 4
 
-    def __init__(self, inplanes, planes, stride=1, downsample=None, kernel_size=3):
+    def __init__(self, inplanes, planes, stride=1, downsample=None):
         super(Bottleneck, self).__init__()
-        self.conv1 = nn.Conv1d(inplanes, planes, kernel_size=1, padding=1, stride=stride, bias=False)
+        self.conv1 = nn.Conv1d(inplanes, planes, kernel_size=1, padding=0, stride=stride, bias=False)
         self.bn1 = nn.BatchNorm1d(planes)
-        self.conv2 = nn.Conv1d(planes, planes, kernel_size=kernel_size, padding=kernel_size//2, stride=stride, bias=False)
+        self.conv2 = nn.Conv1d(planes, planes, kernel_size=1, padding=0, stride=stride, bias=False)
         self.bn2 = nn.BatchNorm1d(planes)
-        self.conv3 = nn.Conv1d(planes, planes * 4, kernel_size=1, padding=1, stride=stride, bias=False)
+        self.conv3 = nn.Conv1d(planes, planes * 4, kernel_size=1, padding=0, stride=stride, bias=False)
         self.bn3 = nn.BatchNorm1d(planes * 4)
         self.relu = nn.ReLU(inplace=True)
         self.downsample = downsample
@@ -60,12 +60,12 @@ class Bottleneck(nn.Module):
         residual = x
 
         out = self.conv1(x)
-        out = self.relu(out)
         out = self.bn1(out)
+        out = self.relu(out)
 
         out = self.conv2(out)
-        out = self.relu(out)
         out = self.bn2(out)
+        out = self.relu(out)
 
         out = self.conv3(out)
         out = self.bn3(out)
@@ -92,35 +92,28 @@ class ResNet(nn.Module):
 
         self.inplanes = inplanes
         self.dropout = dropout
+        self.block = 'BottleNeck' if block == Bottleneck else 'Basic'
 
-        self.conv1 = nn.Conv1d(in_feat, self.inplanes, kernel_size=7, stride=2, padding=3,
+        self.conv1 = nn.Conv1d(in_feat,
+                               self.inplanes,
+                               kernel_size=7,
+                               stride=2,
+                               padding=3,
                                bias=False)
         self.bn1 = nn.BatchNorm1d(self.inplanes)
         self.relu = nn.ReLU(inplace=True)
         self.maxpool = nn.MaxPool1d(kernel_size=3, stride=2, padding=1)
 
         self.layers_lst = nn.ModuleList()
+        self.layers_lst.append(self._make_layer(block, 64, layers[0]))
+        self.layers_lst.append(self._make_layer(block, 128, layers[1])) #, stride=2)
+        self.layers_lst.append(self._make_layer(block, 256, layers[2])) #, stride=2)
+        self.layers_lst.append(self._make_layer(block, 512, layers[3])) #, stride=2)
 
-        if no_MLP and len(layers)==4:
-            # For end2end model
-            temp = 64
-            self.layers_lst.append(self._make_layer(block, temp, layers[0]))
-            self.layers_lst.append(self._make_layer(block, 2*temp, layers[1])) #, stride=2)
-            self.layers_lst.append(self._make_layer(block, 4*temp, layers[2])) #, stride=2)
-            self.layers_lst.append(self._make_layer(block, 8*temp, layers[3])) #, stride=2)
-        else:
-            for i in range(len(layers)):
-                self.layers_lst.append(self._make_layer(block,(i+1) * self.inplanes, layers[i]))    
+        if self.block == 'BottleNeck':
+            self.reduce_layer = nn.Conv1d(2048, 1024, 1, padding=0)
 
-        self.avgpool = nn.AvgPool1d(7, stride=1)
-        if len(layers) == 3:
-            mult = 264
-        elif len(layers) == 4:
-            mult = 264
-
-        self.no_MLP = no_MLP
-        if not no_MLP:
-            self.fc = nn.Linear(mult * inplanes, num_classes)
+        self.avgpool = nn.AvgPool1d(7, stride=2)
 
         for m in self.modules():
             if isinstance(m, nn.Conv1d):
@@ -149,33 +142,33 @@ class ResNet(nn.Module):
 
     def forward(self, x):
         x = x.unsqueeze(1)
-        #Shape: [Batch, feature(1), sequence]
+        # Shape: [Batch, feature(1), sequence]
 
         x = self.conv1(x)
         x = self.relu(x)
         x = self.bn1(x)
+
         x = self.maxpool(x)
 
         for l in self.layers_lst:
             x = l(x)
 
+        print(x.shape)
+
+        if self.block == 'BottleNeck':
+            x = self.reduce_layer(x)
         x = self.avgpool(x)
         x = x.view(x.size(0), -1)
-
-        if not self.no_MLP:
-            x = self.fc(x)
-            x = F.log_softmax(x, dim=-1)
 
         return x
 
     def reset_parameters(self):
         self.conv1.reset_parameters()
         self.bn1.reset_parameters()
+        self.reduce_layer.reset_parameters()
         for l in self.layers_lst:
             for ll in l:
                 ll.reset_parameters()
-        if not self.no_MLP:
-            self.fc.reset_parameters()
 
 def make_resnet(block, layers, classes, in_feat, dropout, kernel_size, inplanes):
     if block == 'basic':

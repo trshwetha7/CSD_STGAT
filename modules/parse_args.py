@@ -12,12 +12,16 @@ def parse_main():
     """
     General setup of problem
     """
+    parser.add_argument('--epochs', type=int, default=30)
+    parser.add_argument('--gpus', type=int, default=1)
+    parser.add_argument('--nodes', type=int, default=1)
+    parser.add_argument('--fast_dev_run', action='store_true')
     parser.add_argument('--seed', type=int, default=555)
     # The random see to use, for reproducibility
-    parser.add_argument('--log_path', type=str, default='runs/')
+    parser.add_argument('--log_path', type=str, default='runs/default_log')
     # The path to store the tensorboardx log.
     parser.add_argument('--net', type=str, default='gcn')
-    # The graph network to use after feature extraction. 
+    # The graph network to use after feature extraction.
     # Could be one of: gcn, gat, MLP (Does not use graph).
     parser.add_argument('--step_feat', type=int, default=70)
     # The number of time steps to include as input
@@ -36,8 +40,9 @@ def parse_main():
     General hyper-parameters
     """
     parser.add_argument('--learning_rate', type=float, default=0.00025)
-    parser.add_argument('--batch_size', type=int, default=128)
+    parser.add_argument('--batch_size', type=int, default=50)
     # Duh
+    parser.add_argument('--auto_find_batch_size', action='store_true')
     parser.add_argument('--weight_decay', type=float, default=0.0005)
     parser.add_argument('--subsampling', type=int, default=3)
     # The ratio to subsample the raw data when preprocessing.
@@ -92,11 +97,6 @@ def parse_main():
     """
     parser.add_argument('--transform', type=str, default='normal,standard')
 
-    """
-    Pytorch Lightning args
-    """
-    parser = pl.Trainer.add_argparse_args(parent_parser=parser)
-
     args = parser.parse_args()
     invalid_tail = 80
 
@@ -130,16 +130,18 @@ def parse_main():
                         invalid_tail=invalid_tail,
                         transform=args.transform,
                         g_params=g_params)
-    # If don't want to unload all 50 episodes, specify 'max_episodes = 20' for dataset init call, e.g.
     weight_balancing, DGL_g, g = train_dataset.process_arguments(args)
 
-    dataset_params['dataset_dir'] = args.test_dataset
-    test_dataset = DatasetCSD(episode_lst=episodes,
-                        dataset_params=dataset_params,
-                        invalid_tail=invalid_tail,
-                        transform=args.transform,
-                        g_params=g_params)
-    _, _, _ = test_dataset.process_arguments(args)
+    if args.test_dataset is not None:
+        dataset_params['dataset_dir'] = args.test_dataset
+        test_dataset = DatasetCSD(episode_lst=episodes,
+                            dataset_params=dataset_params,
+                            invalid_tail=invalid_tail,
+                            transform=args.transform,
+                            g_params=g_params)
+        _, _, _ = test_dataset.process_arguments(args)
+    else:
+        test_dataset = None
 
     if args.val_dataset is not None:
         dataset_params['dataset_dir'] = args.val_dataset

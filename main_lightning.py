@@ -11,12 +11,16 @@ model = end2end_single_task(
                     args,
                     weight_balancing,
                     train_loader,
-                    val_loader
+                    val_loader,
+                    test_loader
                     )
 
-trainer = pl.Trainer(args)
-trainer.fit(model,
-            train_dataloader=train_loader,
-            val_dataloaders=val_loader
-            )
-trainer.test(test_dataloader=test_loader)
+trainer = pl.Trainer(auto_scale_batch_size='power' if args.auto_find_batch_size else False,
+                     default_root_dir=args.log_path,
+                     fast_dev_run=args.fast_dev_run,
+                     gpus=args.gpus,
+                     num_nodes=args.nodes,
+                     max_epochs=args.epochs,
+                     distributed_backend='ddp')
+trainer.fit(model)
+trainer.test(model)
