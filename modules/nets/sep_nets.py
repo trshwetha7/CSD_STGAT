@@ -14,18 +14,21 @@ import warnings
 from sklearn.metrics import cohen_kappa_score
 
 class end2end_single_task(pl.LightningModule):
-    def __init__(self, g, dict_args):
+    def __init__(self, g, args, weight_balancing, train_loader, val_loader):
         super(end2end_single_task, self).__init__()
-        args = dict_args['args']
-        dropout = args.dropout
 
+        self.save_hyperparameters(args)
+
+        dropout = args.dropout
         self.args = args
         self.g = g
         self.task = args.task
         self.extractor, out_size = get_extractor(dropout, args)
-        self.weight_balancing = dict_args['weight_balancing']
-        self.lr = dict_args['lr']
-        self.weight_decay = dict_args['weight_decay']
+        self.weight_balancing = weight_balancing
+        self.lr = args.learning_rate
+        self.weight_decay = args.weight_decay
+        self.train_loader = train_loader
+        self.val_loader = val_loader
 
         if args.task > 1:
             self.support = get_support(args)
@@ -59,6 +62,12 @@ class end2end_single_task(pl.LightningModule):
                 output_size = args.support_size,
                 dropout = dropout
             )
+
+    def train_dataloader(self):
+        return self.train_loader
+
+    def val_dataloader(self):
+        return self.val_loader
 
     def training_step(self, batch, batch_idx):
         x, y = batch

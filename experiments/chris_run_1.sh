@@ -19,9 +19,10 @@ python main_lightning.py --extractor_type resnet \
                     --val_dataset generic_val_mixed_dataset_EEG_elec_64 \
                     --gpus 2    \
                     --task 4    \
-                    --max_steps 20  \
+                    --max_epochs 20  \
                     --transform  standard,normal \
+                    --logger True \
                     --support_size 40 \
-                    --auto_scale_batch_size power
+                    --auto_scale_batch_size power 
 
 exit

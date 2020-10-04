@@ -3,7 +3,6 @@ import torch
 import numpy as np
 import random
 from get_dataset import DatasetCSD
-from modules.utils import k_fold
 import pytorch_lightning as pl
 from pytorch_lightning import seed_everything
 
@@ -13,7 +12,6 @@ def parse_main():
     """
     General setup of problem
     """
-    parser = pl.Trainer.add_argparse_args(parser)
     parser.add_argument('--seed', type=int, default=555)
     # The random see to use, for reproducibility
     parser.add_argument('--log_path', type=str, default='runs/')
@@ -37,10 +35,9 @@ def parse_main():
     """
     General hyper-parameters
     """
+    parser.add_argument('--learning_rate', type=float, default=0.00025)
     parser.add_argument('--batch_size', type=int, default=128)
     # Duh
-    parser.add_argument('--lr', type=float, default=0.00025)
-    # Learning rate
     parser.add_argument('--weight_decay', type=float, default=0.0005)
     parser.add_argument('--subsampling', type=int, default=3)
     # The ratio to subsample the raw data when preprocessing.
@@ -94,6 +91,11 @@ def parse_main():
     Pre-processing options
     """
     parser.add_argument('--transform', type=str, default='normal,standard')
+
+    """
+    Pytorch Lightning args
+    """
+    parser = pl.Trainer.add_argparse_args(parent_parser=parser)
 
     args = parser.parse_args()
     invalid_tail = 80
@@ -153,12 +155,4 @@ def parse_main():
     train_dataset.transform_dataset(test_dataset, val_dataset)
     datasets = [train_dataset, test_dataset, val_dataset]
 
-    args_dict = {
-        'args': args,
-        'weight_balancing': weight_balancing,
-        'DGL_g': DGL_g,
-        'g': g,
-        'lr': args.lr,
-        'weight_decay': args.weight_decay
-    }
-    return datasets, args_dict
+    return datasets, args, DGL_g, weight_balancing
