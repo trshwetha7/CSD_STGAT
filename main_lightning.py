@@ -11,9 +11,9 @@ model = end2end_single_task(
                     DGL_g,
                     arg_dict
                     )
-
-trainer = pl.Trainer(fast_dev_run=True)
+trainer = pl.Trainer(arg_dict['args'])
 trainer.fit(model,
             train_dataloader=train_loader,
             val_dataloaders=val_loader
             )
+trainer.test(test_dataloader=test_loader)

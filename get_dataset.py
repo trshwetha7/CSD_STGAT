@@ -48,8 +48,6 @@ class DatasetCSD(Dataset):
         self.episode_lst = episode_lst
         self.invalid_tail = invalid_tail
 
-        if 'EEG_elec' in dataset_params.keys():
-            self.electrode_num = dataset_params['EEG_elec']
         if 'subsampling' in dataset_params.keys():
             self.subsampling = dataset_params['subsampling']
         if file_dict is None:
@@ -206,7 +204,7 @@ class DatasetCSD(Dataset):
             new[dist_mtx > threshold] = 0
 
             # Remove the diagonal 1's
-            new[np.arange(self.electrode_num), np.arange(self.electrode_num)] = 0
+            new[np.arange(dist_mtx.shape[0]), np.arange(dist_mtx.shape[0])] = 0
 
             # Normalize largest eigenvalue to 1
             eig, _ = np.linalg.eigh(new)
@@ -235,7 +233,7 @@ class DatasetCSD(Dataset):
                 new = nx.linalg.bethehessianmatrix.bethe_hessian_matrix(G, r).toarray()
 
         if params['self_loop']:
-            new[np.arange(self.electrode_num), np.arange(self.electrode_num)] = 1
+            new[np.arange(dist_mtx.shape[0]), np.arange(dist_mtx.shape[0])] = 1
 
         return new
 
@@ -275,7 +273,6 @@ class DatasetCSD(Dataset):
             new_episode_lst,
             file_dict=new_file_dict,
             transform=self.transform)
-        new.electrode_num = self.electrode_num
         new.adj = self.adj
         return new
 

@@ -11,6 +11,7 @@ from ..utils import stack_batch_graph, get_support
 import pytorch_lightning as pl
 from torch.optim import Adam
 import warnings
+from sklearn.metrics import cohen_kappa_score
 
 class end2end_single_task(pl.LightningModule):
     def __init__(self, g, dict_args):
@@ -72,6 +73,10 @@ class end2end_single_task(pl.LightningModule):
     def validation_step(self, batch, batch_idx):
         d = self.training_step(batch, batch_idx)
         return {'val_loss': d['loss']}
+
+    def test_step(self, batch, batch_idx):
+        d = self.training_step(batch, batch_idx)
+        return {'test_loss': d['loss'], 'test_metric': d['metric']}
 
     def configure_optimizers(self):
         optim = Adam(
@@ -162,12 +167,9 @@ def get_extractor(dropout, args):
             res = resnet34
         elif args.resnet_type == '50':
             res = resnet50
-        extractor = res(num_classes=0, in_feat=1, dropout=dropout, inplanes=64, no_MLP=True, half_size=args.half_size)
+        extractor = res(num_classes=0, in_feat=1, dropout=dropout, inplanes=64, no_MLP=True)
         if args.step_feat == 70:
-            if args.half_size:
-                out_size = 3072
-            else:
-                out_size = 6144
+            out_size = 6144
         else:
             raise NotImplementedError
     elif args.extractor == 'MLP':

@@ -1,17 +1,10 @@
 import dgl
 import scipy
 import numpy as np
-from sklearn.model_selection import KFold
 import torch
-import os
-import torch.nn.functional as F
-from sklearn.metrics import cohen_kappa_score
-from mat73 import loadmat as loadmat73
-import time
-import datetime
 from torch.utils.data import DataLoader
 
-def stack_batch_graph(x,adj):
+def stack_batch_graph(x, adj):
     if isinstance(adj, np.ndarray):
         N = adj.shape[0]
     else:
@@ -28,28 +21,6 @@ def stack_batch_graph(x,adj):
         batched_adj = dgl.batch(graph_lst)
 
     return batched_adj
-
-
-def k_fold(dataset, folds, fold):
-    skf = KFold(folds, shuffle=True, random_state=12345)
-
-    test_indices, train_indices = [], []
-    for _, idx in skf.split(torch.zeros(len(dataset))):
-        test_indices.append(torch.from_numpy(idx).to(torch.long))
-
-    val_indices = [test_indices[i - 1] for i in range(folds)]
-
-    for i in range(folds):
-        train_mask = torch.ones(len(dataset), dtype=torch.bool)
-        train_mask[test_indices[i]] = 0
-        train_mask[val_indices[i]] = 0
-        train_indices.append(torch.nonzero(train_mask).view(-1))
-
-    train_dataset = dataset.split(train_indices[fold])
-    test_dataset = dataset.split(test_indices[fold])
-    val_dataset = dataset.split(val_indices[fold])
-
-    return train_dataset, test_dataset, val_dataset
 
 def print_progress_bar(
         iteration,
@@ -105,5 +76,4 @@ def get_loaders(args, datasets):
             loaders.append(DataLoader(dataset, batch_size=args.batch_size, shuffle=(dataset_id == 0)))
         else:
             loaders.append(None)
-
     return loaders[0], loaders[1], loaders[2]
