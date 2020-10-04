@@ -20,6 +20,7 @@ def parse_main():
     # The random see to use, for reproducibility
     parser.add_argument('--log_path', type=str, default='runs/default_log')
     # The path to store the tensorboardx log.
+    parser.add_argument('--best_model_path', type=str, deafult='checkpoints/defualt_checkpoint')
     parser.add_argument('--net', type=str, default='gcn')
     # The graph network to use after feature extraction.
     # Could be one of: gcn, gat, MLP (Does not use graph).
@@ -27,7 +28,7 @@ def parse_main():
     # The number of time steps to include as input
     parser.add_argument('--step_ahead', type=int, default=15)
     # The number of time steps to look ahead when generating the prediction ground truth.
-    parser.add_argument('--task', type=int, default=-1)
+    parser.add_argument('--task', type=int, default=0)
     # The task to perform, 0-5.
     # 0: Classification; 1: prediction; 2: X origin estimate; 3: Y origin estimate;
     # 4: Speed estimate; 5: Width estimate.

@@ -23,7 +23,6 @@ python main_lightning.py --extractor_type resnet \
                     --gpus 2    \
                     --nodes 1   \
                     --batch_size 50  \
-                    --auto_find_batch_size \
                     --dataset_size 10
 
 exit

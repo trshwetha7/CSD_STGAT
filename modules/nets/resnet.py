@@ -153,8 +153,6 @@ class ResNet(nn.Module):
         for l in self.layers_lst:
             x = l(x)
 
-        print(x.shape)
-
         if self.block == 'BottleNeck':
             x = self.reduce_layer(x)
         x = self.avgpool(x)

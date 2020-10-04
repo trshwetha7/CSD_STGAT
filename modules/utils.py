@@ -80,6 +80,7 @@ def get_loaders(args, datasets):
         if dataset is not None:
             datasets[dataset_id] = dataset.modify_pred_dataset(args)
             loaders.append(DataLoader(dataset,
+                                      num_workers=1,
                                       batch_size=args.batch_size,
                                       shuffle=(dataset_id == 0),
                                       pin_memory=True))

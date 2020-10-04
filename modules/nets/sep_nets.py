@@ -188,7 +188,10 @@ def get_extractor(dropout, args):
             res = resnet50
         extractor = res(num_classes=0, in_feat=1, dropout=dropout, inplanes=64, no_MLP=True)
         if args.step_feat == 70:
-            out_size = 6144
+            if int(args.resnet_type) > 34:
+                out_size = 6144
+            else:
+                out_size = 3072
         else:
             raise NotImplementedError
     elif args.extractor == 'MLP':
