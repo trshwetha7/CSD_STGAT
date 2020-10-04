@@ -120,7 +120,7 @@ class ResNet(nn.Module):
             mult = 264
         elif len(layers) == 4:
             mult = 264
-        
+
         self.no_MLP = no_MLP
         if not no_MLP:
             self.fc = nn.Linear(mult * inplanes, num_classes)
@@ -151,7 +151,7 @@ class ResNet(nn.Module):
         return nn.Sequential(*layers)
 
     def forward(self, x):
-        x = x.transpose(1,2)
+        x = x.unsqueeze(1)
         #Shape: [Batch, feature(1), sequence]
 
         x = self.conv1(x)

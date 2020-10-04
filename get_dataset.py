@@ -156,33 +156,23 @@ class DatasetCSD(Dataset):
 
         for ep in self.episode_lst:
             data_train = self.get_feature_mtx(ep).numpy()
-            dim_3 = data_train.shape[2]
-            dim_4 = data_train.shape[3]
             for tr in transforms:
-                for dim_imagine in range(dim_4):
-                    for dim in range(dim_3):
-                        tr.partial_fit(data_train[:, :, dim, dim_imagine].reshape(-1, 1))
+                tr.partial_fit(data_train[:, :].reshape(-1, 1))
 
         for ep in self.episode_lst:
             data_train = self.get_feature_mtx(ep).numpy()
-            dim_3 = data_train.shape[2]
-            dim_4 = data_train.shape[3]
             for tr in transforms:
-                for dim_imagine in range(dim_4):
-                    for dim in range(dim_3):
-                        data_train[:, :, dim, dim_imagine] = tr.transform(
-                            data_train[:, :, dim, dim_imagine].reshape(-1, 1)).reshape(data_train.shape[0], data_train.shape[1])
+                data_train[:, :] = tr.transform(
+                    data_train[:, :].reshape(-1, 1)).reshape(data_train.shape[0], data_train.shape[1])
             data_train = torch.tensor(data_train)
             self.set_feature_mtx(data_train, ep)
-            
+
         if test_set is not None:
             for ep in test_set.episode_lst:
                 data_test = test_set.get_feature_mtx(ep).numpy()
                 for tr in transforms:
-                    for dim_imagine in range(dim_4):
-                        for dim in range(dim_3):
-                            data_test[:, :, dim, dim_imagine] = tr.transform(
-                                data_test[:, :, dim, dim_imagine].reshape(-1, 1)).reshape(data_test.shape[0], data_test.shape[1])
+                    data_test[:, :] = tr.transform(
+                        data_test[:, :].reshape(-1, 1)).reshape(data_test.shape[0], data_test.shape[1])
                 data_test = torch.tensor(data_test)
                 test_set.set_feature_mtx(data_test, ep)
 
@@ -190,13 +180,11 @@ class DatasetCSD(Dataset):
             for ep in val_set.episode_lst:
                 data_val = val_set.get_feature_mtx(ep).numpy()
                 for tr in transforms:
-                    for dim_imagine in range(dim_4):
-                        for dim in range(dim_3):
-                            data_val[:, :, dim, dim_imagine] = tr.transform(
-                                data_val[:, :, dim, dim_imagine].reshape(-1, 1)).reshape(data_val.shape[0], data_val.shape[1])
+                    data_val[:, :] = tr.transform(
+                        data_val[:, :].reshape(-1, 1)).reshape(data_val.shape[0], data_val.shape[1])
                 data_val = torch.tensor(data_val)
                 val_set.set_feature_mtx(data_val, ep)
-                
+
     def get_adj(self):
         return self.adj
 
@@ -251,18 +239,17 @@ class DatasetCSD(Dataset):
 
         return new
 
-    def get_dgl_graph(self, device):
+    def get_dgl_graph(self):
         """ Returns the DGL graph
         Returns:
             adj: the DGL graph of the dataset.
         """
         A = nx.from_numpy_array(self.adj)
         g = dgl.DGLGraph()
-        g = dgl.from_networkx(A)
-        g = g.to(device)
+        g.from_networkx(A)
 
         pairs = g.all_edges('all')
-        g.edata['weight'] = torch.zeros((g.number_of_edges(), 1), device=device)
+        g.edata['weight'] = torch.zeros((g.number_of_edges(), 1))
         for i in range(len(pairs[2])):
             g.edata['weight'][pairs[2]] = self.adj[pairs[0][i], pairs[1][i]]
         return g
@@ -300,24 +287,19 @@ class DatasetCSD(Dataset):
         return len(self.episode_lst)
 
     def process_arguments(self, args):
-        in_feat = 1
         dataset = self
     
         # If complex features are involved, the real and imaginary parts are treated
         # as separate features
-        if args.append_diff_feat:
-            dataset.append_diff_feat()
-            in_feat = 3
         if not args.no_weight_balancing:
             weight_balancing = dataset.weight_balance()
         else:
             weight_balancing = torch.tensor([1.0] * 2)
 
-        device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-        DGL_g = dataset.get_dgl_graph(device)
+        DGL_g = dataset.get_dgl_graph()
         g = dataset.get_adj()
 
-        return in_feat, weight_balancing, DGL_g, g
+        return weight_balancing, DGL_g, g
 
     def read(self):
         for ep in self.episode_lst:
@@ -330,7 +312,7 @@ class DatasetCSD(Dataset):
                                suffix='Complete',
                                length=50)
             self.file_dict[ep] = (
-                x[:, :-1 * self.invalid_tail: self.subsampling].unsqueeze(2).unsqueeze(2), 
+                x[:, :-1 * self.invalid_tail: self.subsampling],
                 y[:, :-1 * self.invalid_tail: self.subsampling],
                 torch.tensor(file_mat['alphax'], dtype=torch.float),
                 torch.tensor(file_mat['alphay'], dtype=torch.float),
@@ -359,7 +341,7 @@ class DatasetCSD(Dataset):
 
                 x_fill = np.empty((temp[0].shape[0],length_fill))
                 x_fill.fill(np.nan)
-                x_fill = torch.tensor(x_fill, dtype=torch.float).unsqueeze(2).unsqueeze(2)
+                x_fill = torch.tensor(x_fill, dtype=torch.float)
 
                 y_fill = np.empty((temp[0].shape[0],length_fill))
                 y_fill.fill(np.nan)
@@ -376,38 +358,9 @@ class DatasetCSD(Dataset):
                     temp[7]
                 )
 
-    def append_diff_feat(self):
-        """ Append 1st, 2nd difference as features
-        """
-        degs = [1, 2]
-        for ep in self.episode_lst:
-            diffs = []
-            x, y, temp1, temp2, temp3, temp4, temp5, temp6 = self.file_dict[ep]
-            new_x = x.squeeze(2).squeeze(2).numpy()
-            for deg in degs:
-                diff_new = np.diff(new_x, deg)
-                diffs.append(np.expand_dims(diff_new[:,max(degs)-deg:], 2))
-            new_x = np.expand_dims(new_x, 2)
-            new_x = np.concatenate([new_x[:,max(degs):,:], *diffs], axis=2)
-            new_x = torch.tensor(new_x)
-            new_x = new_x.unsqueeze(3)
-            self.file_dict[ep] = (new_x, y, temp1, temp2, temp3, temp4, temp5, temp6)
-
     def __getitem__(self, idx):
         ep_id = self.episode_lst[idx]
-        tup = self.file_dict[ep_id]
-        res = {'x': tup[0],
-                'y': tup[1],
-                'alphax': tup[2],
-                'alphay': tup[3],
-                'speed': tup[4],
-                'width': tup[5],
-                'noise_perc': tup[6],
-                'subject': tup[7]
-                }
-        if len(tup) == 9:
-            res['prediction'] = tup[8]
-        return res
+        return self.file_dict[ep_id]
 
     def modify_pred_dataset(self, args):
         new_ep_id = 0
@@ -424,44 +377,82 @@ class DatasetCSD(Dataset):
                     length=50)
             tup = old_file_dict[ep]
             labels = tup[1]
-            if args.overlap_window:
-                for t in range(labels.shape[1] - args.step_feat - args.step_ahead):
-                    x_segment = tup[0][:, t:t+args.step_feat+args.step_ahead+1, :]
-                    if np.isnan(x_segment.sum()):
-                        # Skip if containing padding units
-                        break
-                    D[new_ep_id] = (
-                        x_segment[:,:args.step_feat,:],
-                        labels[:, t+args.step_feat//2],
-                        tup[2],
-                        tup[3],
-                        tup[4],
-                        tup[5],
-                        tup[6],
-                        tup[7],
-                        labels[:, t+args.step_feat+args.step_ahead]
-                    )
-                    new_ep_id += 1
+            if args.task == 0:
+                if args.overlap_window:
+                    for t in range(labels.shape[1] - args.step_feat):
+                        x_segment = tup[0][:, t:t+args.step_feat]
+                        if np.isnan(x_segment.sum()):
+                            # Skip if containing padding units
+                            break
+                        D[new_ep_id] = (
+                            x_segment,
+                            labels[:, t+args.step_feat//2]
+                        )
+                        new_ep_id += 1
+                else:
+                    t = 0
+                    while t < labels.shape[1] - args.step_feat:
+                        x_segment = tup[0][:, t:t+args.step_feat]
+                        if np.isnan(x_segment.sum()):
+                            # Skip if containing padding units
+                            break
+                        D[new_ep_id] = (
+                            x_segment,
+                            labels[:, t+args.step_feat//2]
+                        )
+                        new_ep_id += 1
+                        t += args.step_feat
+            elif args.task == 1:
+                if args.overlap_window:
+                    for t in range(labels.shape[1] - args.step_feat - args.step_ahead):
+                        x_segment = tup[0][:, t:t+args.step_feat+args.step_ahead+1]
+                        if np.isnan(x_segment.sum()):
+                            # Skip if containing padding units
+                            break
+                        D[new_ep_id] = (
+                            x_segment[:, :args.step_feat],
+                            labels[:, t+args.step_feat+args.step_ahead]
+                        )
+                        new_ep_id += 1
+                else:
+                    t = 0
+                    while t < labels.shape[1] - args.step_feat - args.step_ahead:
+                        x_segment = tup[0][:, t:t+args.step_feat+args.step_ahead+1]
+                        if np.isnan(x_segment.sum()):
+                            # Skip if containing padding units
+                            break
+                        D[new_ep_id] = (
+                            x_segment[:, :args.step_feat],
+                            labels[:, t+args.step_feat+args.step_ahead]
+                        )
+                        new_ep_id += 1
+                        t += args.step_feat
             else:
-                t = 0
-                while t < labels.shape[1] - args.step_feat - args.step_ahead:
-                    x_segment = tup[0][:, t:t+args.step_feat+args.step_ahead+1, :]
-                    if np.isnan(x_segment.sum()):
-                        # Skip if containing padding units
-                        break
-                    D[new_ep_id] = (
-                        x_segment[:,:args.step_feat,:],
-                        labels[:, t+args.step_feat//2],
-                        tup[2],
-                        tup[3],
-                        tup[4],
-                        tup[5],
-                        tup[6],
-                        tup[7],
-                        labels[:, t+args.step_feat+args.step_ahead]
-                    )
-                    new_ep_id += 1
-                    t += args.step_feat
+                if args.overlap_window:
+                    for t in range(labels.shape[1] - args.step_feat):
+                        x_segment = tup[0][:, t:t+args.step_feat]
+                        if np.isnan(x_segment.sum()):
+                            # Skip if containing padding units
+                            break
+                        D[new_ep_id] = (
+                            x_segment,
+                            tup[args.task]
+                        )
+                        new_ep_id += 1
+                else:
+                    t = 0
+                    while t < labels.shape[1] - args.step_feat:
+                        x_segment = tup[0][:, t:t+args.step_feat]
+                        if np.isnan(x_segment.sum()):
+                            # Skip if containing padding units
+                            break
+                        D[new_ep_id] = (
+                            x_segment,
+                            tup[args.task]
+                        )
+                        new_ep_id += 1
+                        t += args.step_feat
+
         self.file_dict = D
         self.episode_lst = list(range(new_ep_id))
 

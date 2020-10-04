@@ -12,7 +12,7 @@
 source ~/.bashrc
 conda activate CSD
 
-python main_pred.py --extractor_type resnet \
+python main_lightning.py --extractor_type resnet \
                     --resnet_type 34        \
                     --dataset_dir_name full_training_mixed_dataset_EEG_elec_64     \
                     --test_dataset generic_perf_mixed_dataset_EEG_elec_64   \

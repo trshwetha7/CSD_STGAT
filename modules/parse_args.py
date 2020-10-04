@@ -1,6 +1,6 @@
 import argparse
 import torch
-import numpy as np 
+import numpy as np
 import random
 from get_dataset import DatasetCSD
 from modules.utils import k_fold
@@ -19,9 +19,9 @@ def parse_main():
     # The fold number to use when spliting one training dataset into train, test and val.
     parser.add_argument('--folds', type=int, default=4)  
     # note: folds >= 3
-    parser.add_argument('--net', type=str, default='pna')
+    parser.add_argument('--net', type=str, default='gcn')
     # The graph network to use after feature extraction. 
-    # Could be one of: gcn, tagcn, gat, pna, graphsage, MLP (Does not use graph).
+    # Could be one of: gcn, gat, MLP (Does not use graph).
     parser.add_argument('--step_feat', type=int, default=70)
     # The number of time steps to include as input
     parser.add_argument('--step_ahead', type=int, default=15)
@@ -39,12 +39,8 @@ def parse_main():
     # If specified, will not test.
     parser.add_argument('--test_only', action='store_true')
     # If specified, will only load the checkpoints and test (and val if available).
-    parser.add_argument('--resume_training', action='store_true')
-    # If specified, will load the checkpoint and resume the training process.
     parser.add_argument('--no_save', action='store_true')
     # If specifieed, will not store checkpoints.
-    parser.add_argument('--update_avg_d', action='store_true')
-    # If specified, will update the avg_d field of pna network.
     parser.add_argument('--original_density', type=int, default=-1)
     # When sharing models between densities, use this to indicate original densities
 
@@ -112,10 +108,8 @@ def parse_main():
     Network structure hyperparameters
     """
     parser.add_argument('--extractor_type', type=str, default='resnet')
-    parser.add_argument('--pred_layers', type=int, default=2)
-    parser.add_argument('--pred_hiddens', type=int, default=4096)
-    parser.add_argument('--est_layers', type=int, default=2)
-    parser.add_argument('--est_hiddens', type=int, default=4096)
+    parser.add_argument('--layers', type=int, default=2)
+    parser.add_argument('--hiddens', type=int, default=700)
     parser.add_argument('--dropout', type=float, default=0.5)
     parser.add_argument('--readout_type', type=str, default='GlobalAttention')
 
@@ -171,14 +165,14 @@ def parse_main():
                             transform=args.transform,
                             g_params=g_params)
         # If don't want to unload all 50 episodes, specify 'max_episodes = 20' for dataset init call, e.g.
-        in_feat, weight_balancing, DGL_g, g = dataset.process_arguments(args)
+        weight_balancing, DGL_g, g = dataset.process_arguments(args)
         if not args.train_only:
             train_dataset, test_dataset, val_dataset = k_fold(dataset, args.folds, args.fold)
         else:
             train_dataset = dataset
             test_dataset = None
             val_dataset = None
-        
+
     else: # If test only, also comes in this branch.
         train_dataset = DatasetCSD(episode_lst=episodes,
                             dataset_params=dataset_params,
@@ -186,7 +180,7 @@ def parse_main():
                             transform=args.transform,
                             g_params=g_params)
         # If don't want to unload all 50 episodes, specify 'max_episodes = 20' for dataset init call, e.g.
-        in_feat, weight_balancing, DGL_g, g = train_dataset.process_arguments(args)
+        weight_balancing, DGL_g, g = train_dataset.process_arguments(args)
 
         dataset_params['dataset_dir'] = args.test_dataset
         test_dataset = DatasetCSD(episode_lst=episodes,
@@ -194,7 +188,7 @@ def parse_main():
                             invalid_tail=invalid_tail,
                             transform=args.transform,
                             g_params=g_params)
-        _, _, _, _ = test_dataset.process_arguments(args)
+        _, _, _ = test_dataset.process_arguments(args)
 
         if args.val_dataset is not None:
             dataset_params['dataset_dir'] = args.val_dataset
@@ -203,18 +197,19 @@ def parse_main():
                                 invalid_tail=invalid_tail,
                                 transform=args.transform,
                                 g_params=g_params)
-            _, _, _, _ = val_dataset.process_arguments(args)
+            _, _, _ = val_dataset.process_arguments(args)
         else:
             val_dataset = None
 
     train_dataset.transform_dataset(test_dataset, val_dataset)
-    datasets = (train_dataset, test_dataset, val_dataset)
+    datasets = [train_dataset, test_dataset, val_dataset]
 
     args_dict = {
         'args': args,
-        'in_feat': in_feat,
         'weight_balancing': weight_balancing,
         'DGL_g': DGL_g,
-        'g': g
+        'g': g,
+        'lr': args.lr,
+        'weight_decay': args.weight_decay
     }
     return datasets, args_dict
