@@ -11,7 +11,7 @@ import urllib.request
 import tarfile
 import dgl
 import scipy
-import sklearn
+import sklearn.preprocessing
 import networkx as nx
 from numpy.linalg import norm
 from modules.utils import print_progress_bar, stack_batch_graph

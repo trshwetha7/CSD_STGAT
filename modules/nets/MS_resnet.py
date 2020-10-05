@@ -10,13 +10,11 @@ def conv3x3(in_planes, out_planes, stride=1):
 
 def conv5x5(in_planes, out_planes, stride=1):
     return nn.Conv1d(in_planes, out_planes, kernel_size=5, stride=stride,
-                     padding=1, bias=False)
+                     padding=2, bias=False)
 
 def conv7x7(in_planes, out_planes, stride=1):
     return nn.Conv1d(in_planes, out_planes, kernel_size=7, stride=stride,
-                     padding=1, bias=False)
-
-
+                     padding=3, bias=False)
 
 class BasicBlock3x3(nn.Module):
     expansion = 1
@@ -76,12 +74,9 @@ class BasicBlock5x5(nn.Module):
         if self.downsample is not None:
             residual = self.downsample(x)
 
-        d = residual.shape[2] - out.shape[2]
-        out1 = residual[:,:,0:-d] + out
-        out1 = self.relu(out1)
-        # out += residual
+        out += residual
 
-        return out1
+        return out
 
 
 
@@ -111,12 +106,9 @@ class BasicBlock7x7(nn.Module):
         if self.downsample is not None:
             residual = self.downsample(x)
 
-        d = residual.shape[2] - out.shape[2]
-        out1 = residual[:, :, 0:-d] + out
-        out1 = self.relu(out1)
-        # out += residual
+        out += residual
 
-        return out1
+        return out
 
 class MSResNet(nn.Module):
     def __init__(self, input_channel, layers=[1, 1, 1, 1]):
@@ -132,27 +124,27 @@ class MSResNet(nn.Module):
         self.relu = nn.ReLU(inplace=True)
         self.maxpool = nn.MaxPool1d(kernel_size=3, stride=2, padding=1)
 
-        self.layer3x3_1 = self._make_layer3(BasicBlock3x3, 64, layers[0], stride=2)
-        self.layer3x3_2 = self._make_layer3(BasicBlock3x3, 128, layers[1], stride=2)
-        self.layer3x3_3 = self._make_layer3(BasicBlock3x3, 256, layers[2], stride=2)
+        self.layer3x3_1 = self._make_layer3(BasicBlock3x3, 64, layers[0])
+        self.layer3x3_2 = self._make_layer3(BasicBlock3x3, 128, layers[1])
+        self.layer3x3_3 = self._make_layer3(BasicBlock3x3, 256, layers[2])
         # self.layer3x3_4 = self._make_layer3(BasicBlock3x3, 512, layers[3], stride=2)
 
         # maxplooing kernel size: 16, 11, 6
-        self.maxpool3 = nn.AvgPool1d(kernel_size=16, stride=1, padding=0)
+        self.maxpool3 = nn.AvgPool1d(kernel_size=18, stride=1, padding=0)
 
 
-        self.layer5x5_1 = self._make_layer5(BasicBlock5x5, 64, layers[0], stride=2)
-        self.layer5x5_2 = self._make_layer5(BasicBlock5x5, 128, layers[1], stride=2)
-        self.layer5x5_3 = self._make_layer5(BasicBlock5x5, 256, layers[2], stride=2)
+        self.layer5x5_1 = self._make_layer5(BasicBlock5x5, 64, layers[0])
+        self.layer5x5_2 = self._make_layer5(BasicBlock5x5, 128, layers[1])
+        self.layer5x5_3 = self._make_layer5(BasicBlock5x5, 256, layers[2])
         # self.layer5x5_4 = self._make_layer5(BasicBlock5x5, 512, layers[3], stride=2)
-        self.maxpool5 = nn.AvgPool1d(kernel_size=11, stride=1, padding=0)
+        self.maxpool5 = nn.AvgPool1d(kernel_size=18, stride=1, padding=0)
 
 
-        self.layer7x7_1 = self._make_layer7(BasicBlock7x7, 64, layers[0], stride=2)
-        self.layer7x7_2 = self._make_layer7(BasicBlock7x7, 128, layers[1], stride=2)
-        self.layer7x7_3 = self._make_layer7(BasicBlock7x7, 256, layers[2], stride=2)
+        self.layer7x7_1 = self._make_layer7(BasicBlock7x7, 64, layers[0])
+        self.layer7x7_2 = self._make_layer7(BasicBlock7x7, 128, layers[1])
+        self.layer7x7_3 = self._make_layer7(BasicBlock7x7, 256, layers[2])
         # self.layer7x7_4 = self._make_layer7(BasicBlock7x7, 512, layers[3], stride=2)
-        self.maxpool7 = nn.AvgPool1d(kernel_size=6, stride=1, padding=0)
+        self.maxpool7 = nn.AvgPool1d(kernel_size=18, stride=1, padding=0)
 
         # todo: modify the initialization
         # for m in self.modules():
@@ -163,7 +155,7 @@ class MSResNet(nn.Module):
         #         m.weight.data.fill_(1)
         #         m.bias.data.zero_()
 
-    def _make_layer3(self, block, planes, blocks, stride=2):
+    def _make_layer3(self, block, planes, blocks, stride=1):
         downsample = None
         if stride != 1 or self.inplanes3 != planes * block.expansion:
             downsample = nn.Sequential(
@@ -180,7 +172,7 @@ class MSResNet(nn.Module):
 
         return nn.Sequential(*layers)
 
-    def _make_layer5(self, block, planes, blocks, stride=2):
+    def _make_layer5(self, block, planes, blocks, stride=1):
         downsample = None
         if stride != 1 or self.inplanes5 != planes * block.expansion:
             downsample = nn.Sequential(
@@ -197,7 +189,7 @@ class MSResNet(nn.Module):
 
         return nn.Sequential(*layers)
 
-    def _make_layer7(self, block, planes, blocks, stride=2):
+    def _make_layer7(self, block, planes, blocks, stride=1):
         downsample = None
         if stride != 1 or self.inplanes7 != planes * block.expansion:
             downsample = nn.Sequential(
@@ -215,6 +207,8 @@ class MSResNet(nn.Module):
         return nn.Sequential(*layers)
 
     def forward(self, x0):
+        x0 = x0.unsqueeze(1)
+
         x0 = self.conv1(x0)
         x0 = self.bn1(x0)
         x0 = self.relu(x0)
@@ -224,6 +218,7 @@ class MSResNet(nn.Module):
         x = self.layer3x3_2(x)
         x = self.layer3x3_3(x)
         # x = self.layer3x3_4(x)
+
         x = self.maxpool3(x)
 
         y = self.layer5x5_1(x0)

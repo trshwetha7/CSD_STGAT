@@ -89,7 +89,7 @@ def parse_main():
     """
     parser.add_argument('--extractor_type', type=str, default='resnet')
     parser.add_argument('--layers', type=int, default=2)
-    parser.add_argument('--hiddens', type=int, default=2048)
+    parser.add_argument('--hiddens', type=int, default=512)
     parser.add_argument('--dropout', type=float, default=0.5)
     parser.add_argument('--readout_type', type=str, default='GlobalAttention')
 

@@ -13,7 +13,8 @@ from ..utils import stack_batch_graph, get_support
 import pytorch_lightning as pl
 from torch.optim import Adam
 import warnings
-from sklearn.metrics import cohen_kappa_score
+from pytorch_lightning.metrics.sklearns import CohenKappaScore
+import numpy as np
 
 class end2end_single_task(pl.LightningModule):
     def __init__(self, g, args, weight_balancing, train_loader, val_loader, test_loader):
@@ -80,12 +81,12 @@ class end2end_single_task(pl.LightningModule):
         y_hat = self(x)
         y = y.flatten(0, 1)
         y = y.to(self.device)
-        self.weight_balancing = self.weight_balancing.to(self.device)
-        self.support = self.support.to(self.device)
         if self.task <= 1:
+            self.weight_balancing = self.weight_balancing.to(self.device)
             loss, metric, fp, fn = get_loss_and_metric(y_hat, y, self.weight_balancing)
             return (loss, metric, fp, fn)
         else:
+            self.support = self.support.to(self.device)
             _, _, loss, metric = get_est_loss(y, self.args, y_hat, self.support)
             return (loss, metric)
 
@@ -97,33 +98,34 @@ class end2end_single_task(pl.LightningModule):
         shortcut = {
             'on_step': True,
             'logger': True,
+            'on_epoch': True,
             'reduce_fx': torch.mean
         }
         result.log('train_loss', loss, prog_bar=True, **shortcut)
         if len(res) > 2:
             result.log('train_fp', res[2], **shortcut)
             result.log('train_fn', res[3], **shortcut)
-        result.log('train_metric', metric, prog_bar=True, **shortcut)
+        # result.log('train_metric', metric, prog_bar=True, **shortcut)
         return result
 
     def validation_step(self, batch, batch_idx):
         res = self.forward_step(batch)
         loss = res[0]
         metric = res[1]
-        result = pl.EvalResult(checkpoint_on=loss,
-                               early_stop_on=loss)
+        result = pl.EvalResult(checkpoint_on=loss)
         # Set validation loss as the early stopping and
         # checkpointing criterion
         shortcut = {
             'on_step': True,
             'logger': True,
+            'on_epoch': True,
             'reduce_fx': torch.mean
         }
         result.log('val_loss', loss, **shortcut)
         if len(res) > 2:
             result.log('val_fp', res[2], **shortcut)
             result.log('val_fn', res[3], **shortcut)
-        result.log('val_metric', metric, **shortcut)
+        # result.log('val_metric', metric, **shortcut)
         return result
 
     def test_step(self, batch, batch_idx):
@@ -134,13 +136,15 @@ class end2end_single_task(pl.LightningModule):
         shortcut = {
             'on_step': True,
             'logger': True,
-            'reduce_fx': torch.mean
+            'on_epoch': True,
+            'reduce_fx': torch.mean,
+            'sync_dist': True
         }
         result.log('test_loss', loss, **shortcut)
         if len(res) > 2:
             result.log('test_fp', res[2], **shortcut)
             result.log('test_fn', res[3], **shortcut)
-        result.log('test_metric', metric, **shortcut)
+        # result.log('test_metric', metric, **shortcut)
         return result
 
     def configure_optimizers(self):
@@ -154,7 +158,7 @@ class end2end_single_task(pl.LightningModule):
         x = x.flatten(0, 1)
         g = stack_batch_graph(x, self.g)
         raw_feat = []
-        micro_batch = 100
+        micro_batch = 500
         for i in range(x.shape[0]//micro_batch+1):
             upper = x.shape[0]
             choose = [upper, (i+1)*micro_batch]
@@ -164,10 +168,10 @@ class end2end_single_task(pl.LightningModule):
         raw_feat = torch.cat(raw_feat, dim=0)
         raw_feat = self.intermediate_linear(raw_feat)
         if self.task <= 1:
-            h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'].detach())
+            h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'])
             res = self.res_MLP(h)
         else:
-            h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'].detach())
+            h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'])
             h = self.pool(g, h)
             if len(h.shape) == 3:
                 h = h.flatten(1, 2)
@@ -205,14 +209,14 @@ def get_pooling_layer(args, g, dropout):
     elif args.readout_type == 'GlobalAttention':
         pool = dn.pytorch.glob.GlobalAttentionPooling(MLP(
             in_feature = args.hiddens,
-            hidden_size = 1024,
+            hidden_size = args.hiddens,
             num_layers = 2,
             output_size = 1,
             dropout = dropout
         ),
         MLP(
             in_feature = args.hiddens,
-            hidden_size = 1024,
+            hidden_size = args.hiddens,
             num_layers = 2,
             output_size = args.hiddens,
             dropout = dropout
@@ -242,13 +246,13 @@ def get_extractor(dropout, args):
                 out_size = 3072
         else:
             raise NotImplementedError
-    elif args.extractor == 'MSresnet':
+    elif args.extractor_type == 'MS_resnet':
         extractor = MSResNet(1)
-        out_size = 222
-    elif args.extractor == 'inception':
+        out_size = 768
+    elif args.extractor_type == 'inception':
         extractor = Inception()
         out_size = 222
-    elif args.extractor == 'MLP':
+    elif args.extractor_type == 'MLP':
         extractor = MLP(1, 4096, 4, 4096, dropout)
         out_size = 4096
     return extractor, out_size
@@ -271,26 +275,27 @@ def get_est_loss(true_est, args, y_est, support):
     return y_est, true_est, loss, metric
 
 def get_loss_and_metric(y_pred, y_true, weight_balancing):
+    metric = CohenKappaScore()
     pred_loss = F.nll_loss(
                         y_pred,
                         y_true,
-                        weight=weight_balancing.detach()
+                        weight=weight_balancing
                         )
     y_pred = torch.argmax(y_pred, dim=1)
     with warnings.catch_warnings():
         # Ignore the runtime errors caused by 100% correct
         warnings.simplefilter("ignore")
-        score = cohen_kappa_score(
-                            torch.flatten(y_pred).detach().cpu().numpy(),
-                            torch.flatten(y_true).detach().cpu().numpy()
-                            )
+        y_true = torch.flatten(y_true)
+        y_pred = torch.flatten(y_pred)
+        print(y_true)
+        print(y_pred)
+        score = metric(y_pred, y_true)
     if np.isnan(score):
         # Cohen's kappa can't return 1
-        score = 1
+        score = torch.tensor(1, device=weight_balancing.device)
 
-    false_negative = torch.logical_and(y_pred==0, y_true!=0).float().sum().detach()
-    false_positive = torch.logical_and(y_pred!=0, y_true==0).float().sum().detach()
-    correct = (y_pred==y_true).float().sum().detach()
-    elem = y_pred.detach().numel()
+    elem = y_pred.numel()
+    false_negative = torch.logical_and(y_pred==0, y_true!=0).float().sum()/elem
+    false_positive = torch.logical_and(y_pred!=0, y_true==0).float().sum()/elem
 
     return pred_loss, score, false_negative, false_positive

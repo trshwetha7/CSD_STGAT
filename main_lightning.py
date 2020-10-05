@@ -17,10 +17,9 @@ model = end2end_single_task(
                     )
 
 # Define callback functions
-early_stopping = EarlyStopping(monitor='val_loss', patience=5)
-checkpoint_trail = '/{epoch:02d}-{val_loss:.2f}'
+early_stopping = EarlyStopping(patience=5)
 checkpointing = ModelCheckpoint(monitor='val_loss',
-                                filepath=args.checkpoint_path+checkpoint_trail)
+                                filepath=args.checkpoint_path)
 
 # Define trainer
 trainer = pl.Trainer(auto_scale_batch_size='power' if args.auto_find_batch_size else False,
