@@ -20,7 +20,7 @@ def parse_main():
     # The random see to use, for reproducibility
     parser.add_argument('--log_path', type=str, default='runs/default_log')
     # The path to store the tensorboardx log.
-    parser.add_argument('--best_model_path', type=str, deafult='checkpoints/defualt_checkpoint')
+    parser.add_argument('--checkpoint_path', type=str, default='checkpoints/defualt_checkpoint')
     parser.add_argument('--net', type=str, default='gcn')
     # The graph network to use after feature extraction.
     # Could be one of: gcn, gat, MLP (Does not use graph).
@@ -89,7 +89,7 @@ def parse_main():
     """
     parser.add_argument('--extractor_type', type=str, default='resnet')
     parser.add_argument('--layers', type=int, default=2)
-    parser.add_argument('--hiddens', type=int, default=700)
+    parser.add_argument('--hiddens', type=int, default=2048)
     parser.add_argument('--dropout', type=float, default=0.5)
     parser.add_argument('--readout_type', type=str, default='GlobalAttention')
 

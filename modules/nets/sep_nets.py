@@ -1,4 +1,6 @@
 from .resnet import resnet18, resnet101, resnet152, resnet34, resnet50
+from .MS_resnet import MSResNet
+from .inception_time import Inception
 from .linear import MLP_class, MLP
 from .gat import GAT
 from .gcn import GCN
@@ -73,7 +75,7 @@ class end2end_single_task(pl.LightningModule):
     def test_dataloader(self):
         return self.test_loader
 
-    def training_step(self, batch, batch_idx):
+    def forward_step(self, batch):
         x, y = batch
         y_hat = self(x)
         y = y.flatten(0, 1)
@@ -81,19 +83,65 @@ class end2end_single_task(pl.LightningModule):
         self.weight_balancing = self.weight_balancing.to(self.device)
         self.support = self.support.to(self.device)
         if self.task <= 1:
-            loss, metric, _, _ = get_loss_and_metric(y_hat, y, self.weight_balancing)
+            loss, metric, fp, fn = get_loss_and_metric(y_hat, y, self.weight_balancing)
+            return (loss, metric, fp, fn)
         else:
             _, _, loss, metric = get_est_loss(y, self.args, y_hat, self.support)
-        pbar = {'metric': metric}
-        return {'loss': loss, 'progress_bar': pbar}
+            return (loss, metric)
+
+    def training_step(self, batch, batch_idx):
+        res = self.forward_step(batch)
+        loss = res[0]
+        metric = res[1]
+        result = pl.TrainResult(minimize=loss)
+        shortcut = {
+            'on_step': True,
+            'logger': True,
+            'reduce_fx': torch.mean
+        }
+        result.log('train_loss', loss, prog_bar=True, **shortcut)
+        if len(res) > 2:
+            result.log('train_fp', res[2], **shortcut)
+            result.log('train_fn', res[3], **shortcut)
+        result.log('train_metric', metric, prog_bar=True, **shortcut)
+        return result
 
     def validation_step(self, batch, batch_idx):
-        d = self.training_step(batch, batch_idx)
-        return {'val_loss': d['loss']}
+        res = self.forward_step(batch)
+        loss = res[0]
+        metric = res[1]
+        result = pl.EvalResult(checkpoint_on=loss,
+                               early_stop_on=loss)
+        # Set validation loss as the early stopping and
+        # checkpointing criterion
+        shortcut = {
+            'on_step': True,
+            'logger': True,
+            'reduce_fx': torch.mean
+        }
+        result.log('val_loss', loss, **shortcut)
+        if len(res) > 2:
+            result.log('val_fp', res[2], **shortcut)
+            result.log('val_fn', res[3], **shortcut)
+        result.log('val_metric', metric, **shortcut)
+        return result
 
     def test_step(self, batch, batch_idx):
-        d = self.training_step(batch, batch_idx)
-        return {'test_loss': d['loss'], 'progress_bar': d['progress_bar']}
+        res = self.forward_step(batch)
+        loss = res[0]
+        metric = res[1]
+        result = pl.EvalResult()
+        shortcut = {
+            'on_step': True,
+            'logger': True,
+            'reduce_fx': torch.mean
+        }
+        result.log('test_loss', loss, **shortcut)
+        if len(res) > 2:
+            result.log('test_fp', res[2], **shortcut)
+            result.log('test_fn', res[3], **shortcut)
+        result.log('test_metric', metric, **shortcut)
+        return result
 
     def configure_optimizers(self):
         optim = Adam(
@@ -186,7 +234,7 @@ def get_extractor(dropout, args):
             res = resnet34
         elif args.resnet_type == '50':
             res = resnet50
-        extractor = res(num_classes=0, in_feat=1, dropout=dropout, inplanes=64, no_MLP=True)
+        extractor = res(dropout=dropout, inplanes=64)
         if args.step_feat == 70:
             if int(args.resnet_type) > 34:
                 out_size = 6144
@@ -194,6 +242,12 @@ def get_extractor(dropout, args):
                 out_size = 3072
         else:
             raise NotImplementedError
+    elif args.extractor == 'MSresnet':
+        extractor = MSResNet(1)
+        out_size = 222
+    elif args.extractor == 'inception':
+        extractor = Inception()
+        out_size = 222
     elif args.extractor == 'MLP':
         extractor = MLP(1, 4096, 4, 4096, dropout)
         out_size = 4096

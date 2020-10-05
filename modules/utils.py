@@ -3,6 +3,7 @@ import scipy
 import numpy as np
 import torch
 from torch.utils.data import DataLoader
+from pytorch_lightning.callbacks import Callback
 
 
 def stack_batch_graph(x, adj):

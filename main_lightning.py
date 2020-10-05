@@ -18,7 +18,7 @@ model = end2end_single_task(
 
 # Define callback functions
 early_stopping = EarlyStopping(monitor='val_loss', patience=5)
-checkpoint_trail = '-{epoch:02d}-{val_loss:.2f}'
+checkpoint_trail = '/{epoch:02d}-{val_loss:.2f}'
 checkpointing = ModelCheckpoint(monitor='val_loss',
                                 filepath=args.checkpoint_path+checkpoint_trail)
 
@@ -29,9 +29,10 @@ trainer = pl.Trainer(auto_scale_batch_size='power' if args.auto_find_batch_size 
                      gpus=args.gpus,
                      num_nodes=args.nodes,
                      max_epochs=args.epochs,
-                     distributed_backend='ddp',
-                     callbacks=[early_stopping,
-                                checkpointing])
+                     min_epochs=10,
+                     distributed_backend='ddp' if args.gpus>0 else None,
+                     callbacks=[early_stopping],
+                     checkpoint_callback=checkpointing)
 
 # Train and test
 trainer.fit(model)

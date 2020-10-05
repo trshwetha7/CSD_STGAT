@@ -87,14 +87,14 @@ class Bottleneck(nn.Module):
         self.bn3.reset_parameters()
 
 class ResNet(nn.Module):
-    def __init__(self, block, layers, num_classes, in_feat, dropout, inplanes, no_MLP=False):
+    def __init__(self, block, layers, dropout, inplanes):
         super(ResNet, self).__init__()
 
         self.inplanes = inplanes
         self.dropout = dropout
         self.block = 'BottleNeck' if block == Bottleneck else 'Basic'
 
-        self.conv1 = nn.Conv1d(in_feat,
+        self.conv1 = nn.Conv1d(1,
                                self.inplanes,
                                kernel_size=7,
                                stride=2,
