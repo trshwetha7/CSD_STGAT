@@ -142,6 +142,8 @@ class DatasetCSD(Dataset):
         transforms = []
         if 'standard' in self.transform:
             transforms.append(sklearn.preprocessing.StandardScaler())
+        if 'normal' in self.transform:
+            transforms.append(sklearn.preprocessing.MinMaxScaler())
 
         for ep in self.episode_lst:
             data_train = self.get_feature_mtx(ep).numpy()

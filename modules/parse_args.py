@@ -24,7 +24,7 @@ def parse_main():
     parser.add_argument('--log_path', type=str, default='runs/default_log')
     # The path to store the tensorboardx log.
     parser.add_argument('--checkpoint_path', type=str, default='checkpoints/defualt_checkpoint')
-    parser.add_argument('--net', type=str, default='gcn')
+    parser.add_argument('--net', type=str, default='pna')
     # The graph network to use after feature extraction.
     # Could be one of: gcn, gat, MLP (Does not use graph).
     parser.add_argument('--step_feat', type=int, default=70)

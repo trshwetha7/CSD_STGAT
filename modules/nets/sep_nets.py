@@ -1,9 +1,10 @@
 from .resnet import resnet18, resnet101, resnet152, resnet34, resnet50
 from .MS_resnet import MSResNet
 from .inception_time import InceptionTime
-from .linear import MLP_class, MLP
+from .linear import MLP
 from .gat import GAT
 from .gcn import GCN
+from .pna_net import PNANet
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -68,6 +69,8 @@ class end2end_single_task(pl.LightningModule):
                     output_size = 1,
                     dropout = dropout
                 )
+        
+        self.reset_parameters()
 
     def train_dataloader(self):
         return self.train_loader
@@ -77,6 +80,10 @@ class end2end_single_task(pl.LightningModule):
 
     def test_dataloader(self):
         return self.test_loader
+    
+    def update_avg_d(self, g):
+        avg_d = get_avg_d(g)
+        self.g_layers.update_avg_d(avg_d)
 
     def forward_step(self, batch):
         x, y = batch
@@ -169,17 +176,16 @@ class end2end_single_task(pl.LightningModule):
             raw_feat.append(self.extractor(x[i*micro_batch:min(choose), :]))
         raw_feat = torch.cat(raw_feat, dim=0)
         if self.task <= 1:
-            raw_feat = raw_feat.squeeze(2)
-            h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'])
+            h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'].to(self.device))
             res = self.res_MLP(h)
             res = F.log_softmax(res, dim=1)
         elif self.task > 2:
-            h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'])
+            h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'].to(self.device))
             h = self.pool(g, h)
             res = self.res_MLP(h)
             res = F.softmax(res, dim=1)
         else:
-            h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'])
+            h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'].to(self.device))
             res = self.res_MLP(h)
             res = res.reshape(-1, self.args.EEG_elec)
             res = F.log_softmax(res, dim=1)
@@ -264,9 +270,18 @@ def get_extractor(dropout, args):
         out_size = 4096
     return extractor, out_size
 
+def get_avg_d(g):
+    A = g.adjacency_matrix(transpose=True).to_dense()
+    return dict(lin=torch.mean(A),
+                exp=torch.mean(torch.exp(torch.div(1, A)) - 1),
+                log=torch.mean(torch.log(A + 1)))
+
 def get_graph_layers(g, in_size, layer_type, layers, hidden_size, output_size, dropout):
     if layer_type == 'gcn':
         return GCN(g, in_size, hidden_size, output_size, layers, F.relu, dropout)
+    elif layer_type == 'pna':
+        avg_d = get_avg_d(g)
+        return PNANet(avg_d, in_size, output_size, hidden_size, layers, dropout)
     elif layer_type == 'gat':
         return GAT(g, layers, in_size, hidden_size, output_size, 6, F.elu, 0.5, 0.5, 0.01, True)
     elif layer_type == 'MLP':

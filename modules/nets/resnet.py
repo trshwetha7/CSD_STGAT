@@ -163,7 +163,8 @@ class ResNet(nn.Module):
     def reset_parameters(self):
         self.conv1.reset_parameters()
         self.bn1.reset_parameters()
-        self.reduce_layer.reset_parameters()
+        if self.block == 'BottleNeck':
+            self.reduce_layer.reset_parameters()
         for l in self.layers_lst:
             for ll in l:
                 ll.reset_parameters()

@@ -13,32 +13,31 @@ source ~/.bashrc
 conda activate CSD
 
 python main_lightning.py --extractor_type resnet \
-                    --resnet_type 34        \
+                    --resnet_type 18        \
                     --dataset_dir_name full_training_mixed_dataset_EEG_elec_64     \
                     --test_dataset generic_perf_mixed_dataset_EEG_elec_64   \
                     --val_dataset generic_val_mixed_dataset_EEG_elec_64 \
                     --task 4    \
-                    --transform  standard,normal \
                     --support_size 40   \
                     --gpus 1    \
                     --nodes 1   \
                     --batch_size 50  \
                     --dataset_size 100
 
-python main_lightning.py --extractor_type MS_resnet    \
+python main_lightning.py --extractor_type resnet    \
+                    --resnet_type 18    \
                     --dataset_dir_name full_training_mixed_dataset_EEG_elec_64     \
                     --test_dataset generic_perf_mixed_dataset_EEG_elec_64   \
                     --val_dataset generic_val_mixed_dataset_EEG_elec_64 \
-                    --task 2    \
-                    --transform  standard,normal \
+                    --task 0    \
                     --EEG_elec 64   \
                     --support_size 40   \
                     --gpus 1    \
                     --nodes 1   \
                     --batch_size 50  \
                     --dataset_size 100  \
-                    --gamma  0  \
-                    --net gat  
+                    --hiddens 2048  \
+                    --batch_size 30
 
 
 exit

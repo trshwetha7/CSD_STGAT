@@ -234,5 +234,5 @@ class MSResNet(nn.Module):
         z = self.maxpool7(z)
 
         out = torch.cat([x, y, z], dim=1)
-
+        out = out.squeeze(2)
         return out
