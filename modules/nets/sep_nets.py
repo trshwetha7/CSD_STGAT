@@ -13,7 +13,7 @@ from ..utils import stack_batch_graph, get_support
 import pytorch_lightning as pl
 from torch.optim import Adam
 import warnings
-from pytorch_lightning.metrics.sklearns import CohenKappaScore
+from sklearn.metrics import cohen_kappa_score
 import numpy as np
 
 class end2end_single_task(pl.LightningModule):
@@ -36,20 +36,12 @@ class end2end_single_task(pl.LightningModule):
         if args.task > 1:
             self.support = get_support(args)
 
-        self.intermediate_linear = MLP(
-                in_feature = out_size,
-                hidden_size = args.hiddens,
-                num_layers = 1,
-                output_size = args.hiddens,
-                dropout = dropout
-        )
-
         if args.task >= 3:
             self.pool, mult = get_pooling_layer(args, g, dropout)
         elif args.task == 2:
             mult = 1
         if args.task <= 1:
-            self.g_layers = get_graph_layers(g, args.hiddens, args.net, args.layers, args.hiddens, args.hiddens, dropout)
+            self.g_layers = get_graph_layers(g, out_size, args.net, args.layers, args.hiddens, args.hiddens, dropout)
             self.res_MLP = MLP(
                 in_feature = args.hiddens,
                 hidden_size = args.hiddens,
@@ -59,7 +51,7 @@ class end2end_single_task(pl.LightningModule):
         )
         else:
             # Origin estimation branch
-            self.g_layers = get_graph_layers(g, args.hiddens, args.net, args.layers, args.hiddens, args.hiddens, dropout)
+            self.g_layers = get_graph_layers(g, out_size, args.net, args.layers, args.hiddens, args.hiddens, dropout)
             if args.task > 2:
                 self.res_MLP = MLP(
                     in_feature = mult * args.hiddens,
@@ -94,11 +86,11 @@ class end2end_single_task(pl.LightningModule):
         if self.task <= 1:
             self.weight_balancing = self.weight_balancing.to(self.device)
             loss, metric, fp, fn = get_loss_and_metric(y_hat, y, self.weight_balancing)
-            return (loss, metric, fp, fn, x, y)
+            return (loss, metric, fp, fn)
         else:
             self.support = self.support.to(self.device)
-            _, _, loss, metric = get_est_loss(y, self.args, y_hat, self.support)
-            return (loss, metric, x, y)
+            _, loss, metric = get_est_loss(y, self.args, y_hat, self.support)
+            return (loss, metric)
 
     def training_step(self, batch, batch_idx):
         res = self.forward_step(batch)
@@ -176,19 +168,22 @@ class end2end_single_task(pl.LightningModule):
                 break
             raw_feat.append(self.extractor(x[i*micro_batch:min(choose), :]))
         raw_feat = torch.cat(raw_feat, dim=0)
-        raw_feat = self.intermediate_linear(raw_feat)
         if self.task <= 1:
+            raw_feat = raw_feat.squeeze(2)
             h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'])
             res = self.res_MLP(h)
+            res = F.log_softmax(res, dim=1)
         elif self.task > 2:
             h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'])
             h = self.pool(g, h)
             res = self.res_MLP(h)
+            res = F.softmax(res, dim=1)
         else:
             h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'])
             res = self.res_MLP(h)
             res = res.reshape(-1, self.args.EEG_elec)
-        return F.log_softmax(res, dim=1)
+            res = F.log_softmax(res, dim=1)
+        return res
 
     def reset_parameters(self):
         self.extractor.reset_parameters()
@@ -280,21 +275,33 @@ def get_graph_layers(g, in_size, layer_type, layers, hidden_size, output_size, d
         raise NotImplementedError
 
 def get_est_loss(true_est, args, y_est, support):
-    y_est = torch.exp(y_est)
     if args.task == 2:
-        support_x = support[:, 0].unsqueeze(0)
-        support_y = support[:, 1].unsqueeze(0)
-        y_est_x_loc = (y_est * support_x.repeat(y_est.shape[0], 1)).sum(dim=1, keepdim=True)
-        y_est_y_loc = (y_est * support_y.repeat(y_est.shape[0], 1)).sum(dim=1, keepdim=True)
-        y_est = torch.cat([y_est_x_loc, y_est_y_loc], dim=1)
+        support_x = support[:, 0].unsqueeze(0).repeat(y_est.shape[0], 1)
+        support_y = support[:, 1].unsqueeze(0).repeat(y_est.shape[0], 1)
+        y_est_exp = torch.exp(y_est)
+        y_est_x_loc = (y_est_exp * support_x).sum(dim=1, keepdim=True)
+        y_est_y_loc = (y_est_exp * support_y).sum(dim=1, keepdim=True)
+        y_est_real = torch.cat([y_est_x_loc, y_est_y_loc], dim=1)
+
+        x_dist = abs(true_est[:,0].unsqueeze(1).repeat(1, args.EEG_elec) - support_x)
+        y_dist = abs(true_est[:,1].unsqueeze(1).repeat(1, args.EEG_elec) - support_y)
+        class_est_true = torch.argmax(x_dist + y_dist, dim=1)
+        loss_nll = F.nll_loss(y_est, class_est_true)
+        loss_mse = F.mse_loss(y_est_real, true_est)
+
+        class_est_true_extened = torch.zeros((true_est.shape[0], args.EEG_elec),device=y_est.device)
+        class_est_true_extened[:, class_est_true] = 1
+
+        loss_std = torch.std(y_est_exp - class_est_true_extened)
+        loss = None
     else:
-        y_est = (y_est * support.repeat(y_est.shape[0], 1)).sum(dim=1, keepdim=True)
-    loss = F.mse_loss(y_est, true_est)
-    metric = F.l1_loss(y_est, true_est)
-    return y_est, true_est, loss, metric
+        y_est_real = (y_est * support.repeat(y_est.shape[0], 1)).sum(dim=1, keepdim=True)
+        loss = F.mse_loss(y_est_real, true_est)
+    
+    metric = F.l1_loss(y_est_real, true_est)
+    return y_est, loss, metric
 
 def get_loss_and_metric(y_pred, y_true, weight_balancing):
-    metric = CohenKappaScore()
     pred_loss = F.nll_loss(
                         y_pred,
                         y_true,
@@ -306,10 +313,10 @@ def get_loss_and_metric(y_pred, y_true, weight_balancing):
         warnings.simplefilter("ignore")
         y_true = torch.flatten(y_true)
         y_pred = torch.flatten(y_pred)
-        score = metric(y_pred, y_true)
-    if np.isnan(score):
+        score = torch.tensor(cohen_kappa_score(y_pred.cpu().numpy(), y_true.cpu().numpy()), device=weight_balancing.device)
+    if torch.isnan(score):
         # Cohen's kappa can't return 1
-        score = torch.tensor(1, device=weight_balancing.device)
+        score.data = 1
 
     elem = y_pred.numel()
     false_negative = torch.logical_and(y_pred==0, y_true!=0).float().sum()/elem

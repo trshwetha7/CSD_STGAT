@@ -20,7 +20,6 @@ model = end2end_single_task(
 early_stopping = EarlyStopping(patience=5)
 checkpointing = ModelCheckpoint(monitor='val_loss',
                                 filepath=args.checkpoint_path)
-# min_epochs=10,
 
 # Define trainer
 trainer = pl.Trainer(auto_scale_batch_size='power' if args.auto_find_batch_size else False,
@@ -28,6 +27,7 @@ trainer = pl.Trainer(auto_scale_batch_size='power' if args.auto_find_batch_size 
                      fast_dev_run=args.fast_dev_run,
                      gpus=args.gpus,
                      num_nodes=args.nodes,
+                     min_epochs=20,
                      max_epochs=args.epochs,
                      distributed_backend='ddp' if args.gpus>0 else None,
                      callbacks=[early_stopping],
@@ -35,5 +35,4 @@ trainer = pl.Trainer(auto_scale_batch_size='power' if args.auto_find_batch_size 
 
 # Train and test
 trainer.fit(model)
-print(model.intermediate_linear.lin1.bias[:10])
 trainer.test(model)

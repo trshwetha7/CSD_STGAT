@@ -54,6 +54,7 @@ def parse_main():
     # Whether windows will be overlapping when creating data from raw data.
     parser.add_argument('--support_size', type=int, default=80)
     # Specify the size of the support for aby estimation task
+    parser.add_argument('--gamma', type=float, default=0.1)
 
     """
     Dataset generation specifics

@@ -20,9 +20,25 @@ python main_lightning.py --extractor_type resnet \
                     --task 4    \
                     --transform  standard,normal \
                     --support_size 40   \
-                    --gpus 2    \
+                    --gpus 1    \
                     --nodes 1   \
                     --batch_size 50  \
                     --dataset_size 100
+
+python main_lightning.py --extractor_type MS_resnet    \
+                    --dataset_dir_name full_training_mixed_dataset_EEG_elec_64     \
+                    --test_dataset generic_perf_mixed_dataset_EEG_elec_64   \
+                    --val_dataset generic_val_mixed_dataset_EEG_elec_64 \
+                    --task 2    \
+                    --transform  standard,normal \
+                    --EEG_elec 64   \
+                    --support_size 40   \
+                    --gpus 1    \
+                    --nodes 1   \
+                    --batch_size 50  \
+                    --dataset_size 100  \
+                    --gamma  0  \
+                    --net gat  
+
 
 exit
