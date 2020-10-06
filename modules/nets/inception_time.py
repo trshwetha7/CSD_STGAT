@@ -181,6 +181,7 @@ class InceptionTime(nn.Module):
         self.pool = nn.AdaptiveAvgPool1d(output_size=1)
 
     def forward(self, x):
+        x = x.unsqueeze(1)
         x = self.block1(x)
         x = self.block2(x)
         x = self.pool(x)

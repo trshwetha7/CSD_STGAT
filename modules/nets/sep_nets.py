@@ -1,6 +1,6 @@
 from .resnet import resnet18, resnet101, resnet152, resnet34, resnet50
 from .MS_resnet import MSResNet
-from .inception_time import Inception
+from .inception_time import InceptionTime
 from .linear import MLP_class, MLP
 from .gat import GAT
 from .gcn import GCN
@@ -21,7 +21,6 @@ class end2end_single_task(pl.LightningModule):
         super(end2end_single_task, self).__init__()
 
         self.save_hyperparameters(args)
-
         dropout = args.dropout
         self.args = args
         self.g = g
@@ -45,8 +44,10 @@ class end2end_single_task(pl.LightningModule):
                 dropout = dropout
         )
 
-        if args.task >= 2:
+        if args.task >= 3:
             self.pool, mult = get_pooling_layer(args, g, dropout)
+        elif args.task == 2:
+            mult = 1
         if args.task <= 1:
             self.g_layers = get_graph_layers(g, args.hiddens, args.net, args.layers, args.hiddens, args.hiddens, dropout)
             self.res_MLP = MLP(
@@ -59,13 +60,22 @@ class end2end_single_task(pl.LightningModule):
         else:
             # Origin estimation branch
             self.g_layers = get_graph_layers(g, args.hiddens, args.net, args.layers, args.hiddens, args.hiddens, dropout)
-            self.res_MLP = MLP(
-                in_feature = mult * args.hiddens,
-                hidden_size = 256,
-                num_layers = 3,
-                output_size = args.support_size,
-                dropout = dropout
-            )
+            if args.task > 2:
+                self.res_MLP = MLP(
+                    in_feature = mult * args.hiddens,
+                    hidden_size = args.hiddens,
+                    num_layers = 2,
+                    output_size = args.support_size,
+                    dropout = dropout
+                )
+            else:
+                self.res_MLP = MLP(
+                    in_feature = mult * args.hiddens,
+                    hidden_size = args.hiddens,
+                    num_layers = 2,
+                    output_size = 1,
+                    dropout = dropout
+                )
 
     def train_dataloader(self):
         return self.train_loader
@@ -84,11 +94,11 @@ class end2end_single_task(pl.LightningModule):
         if self.task <= 1:
             self.weight_balancing = self.weight_balancing.to(self.device)
             loss, metric, fp, fn = get_loss_and_metric(y_hat, y, self.weight_balancing)
-            return (loss, metric, fp, fn)
+            return (loss, metric, fp, fn, x, y)
         else:
             self.support = self.support.to(self.device)
             _, _, loss, metric = get_est_loss(y, self.args, y_hat, self.support)
-            return (loss, metric)
+            return (loss, metric, x, y)
 
     def training_step(self, batch, batch_idx):
         res = self.forward_step(batch)
@@ -101,11 +111,11 @@ class end2end_single_task(pl.LightningModule):
             'on_epoch': True,
             'reduce_fx': torch.mean
         }
-        result.log('train_loss', loss, prog_bar=True, **shortcut)
-        if len(res) > 2:
+        result.log('loss', loss, prog_bar=True, **shortcut)
+        if len(res) > 4:
             result.log('train_fp', res[2], **shortcut)
             result.log('train_fn', res[3], **shortcut)
-        # result.log('train_metric', metric, prog_bar=True, **shortcut)
+        result.log('train_metric', metric, prog_bar=True, **shortcut)
         return result
 
     def validation_step(self, batch, batch_idx):
@@ -122,10 +132,10 @@ class end2end_single_task(pl.LightningModule):
             'reduce_fx': torch.mean
         }
         result.log('val_loss', loss, **shortcut)
-        if len(res) > 2:
+        if len(res) > 4:
             result.log('val_fp', res[2], **shortcut)
             result.log('val_fn', res[3], **shortcut)
-        # result.log('val_metric', metric, **shortcut)
+        result.log('val_metric', metric, **shortcut)
         return result
 
     def test_step(self, batch, batch_idx):
@@ -141,10 +151,10 @@ class end2end_single_task(pl.LightningModule):
             'sync_dist': True
         }
         result.log('test_loss', loss, **shortcut)
-        if len(res) > 2:
+        if len(res) > 4:
             result.log('test_fp', res[2], **shortcut)
             result.log('test_fn', res[3], **shortcut)
-        # result.log('test_metric', metric, **shortcut)
+        result.log('test_metric', metric, **shortcut)
         return result
 
     def configure_optimizers(self):
@@ -170,12 +180,14 @@ class end2end_single_task(pl.LightningModule):
         if self.task <= 1:
             h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'])
             res = self.res_MLP(h)
-        else:
+        elif self.task > 2:
             h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'])
             h = self.pool(g, h)
-            if len(h.shape) == 3:
-                h = h.flatten(1, 2)
             res = self.res_MLP(h)
+        else:
+            h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'])
+            res = self.res_MLP(h)
+            res = res.reshape(-1, self.args.EEG_elec)
         return F.log_softmax(res, dim=1)
 
     def reset_parameters(self):
@@ -250,8 +262,8 @@ def get_extractor(dropout, args):
         extractor = MSResNet(1)
         out_size = 768
     elif args.extractor_type == 'inception':
-        extractor = Inception()
-        out_size = 222
+        extractor = InceptionTime()
+        out_size = 128
     elif args.extractor_type == 'MLP':
         extractor = MLP(1, 4096, 4, 4096, dropout)
         out_size = 4096
@@ -269,7 +281,14 @@ def get_graph_layers(g, in_size, layer_type, layers, hidden_size, output_size, d
 
 def get_est_loss(true_est, args, y_est, support):
     y_est = torch.exp(y_est)
-    y_est = (y_est * support.repeat(y_est.shape[0], 1)).sum(dim=1, keepdim=True)
+    if args.task == 2:
+        support_x = support[:, 0].unsqueeze(0)
+        support_y = support[:, 1].unsqueeze(0)
+        y_est_x_loc = (y_est * support_x.repeat(y_est.shape[0], 1)).sum(dim=1, keepdim=True)
+        y_est_y_loc = (y_est * support_y.repeat(y_est.shape[0], 1)).sum(dim=1, keepdim=True)
+        y_est = torch.cat([y_est_x_loc, y_est_y_loc], dim=1)
+    else:
+        y_est = (y_est * support.repeat(y_est.shape[0], 1)).sum(dim=1, keepdim=True)
     loss = F.mse_loss(y_est, true_est)
     metric = F.l1_loss(y_est, true_est)
     return y_est, true_est, loss, metric
@@ -287,8 +306,6 @@ def get_loss_and_metric(y_pred, y_true, weight_balancing):
         warnings.simplefilter("ignore")
         y_true = torch.flatten(y_true)
         y_pred = torch.flatten(y_pred)
-        print(y_true)
-        print(y_pred)
         score = metric(y_pred, y_true)
     if np.isnan(score):
         # Cohen's kappa can't return 1

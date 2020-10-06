@@ -16,6 +16,9 @@ def parse_main():
     parser.add_argument('--gpus', type=int, default=1)
     parser.add_argument('--nodes', type=int, default=1)
     parser.add_argument('--fast_dev_run', action='store_true')
+    parser.add_argument('--EEG_elec', type=int, default=-1)
+    parser.add_argument('--patient', type=int, default=-1)
+    parser.add_argument('--custom_sensor_loc', type=str, default=None)
     parser.add_argument('--seed', type=int, default=555)
     # The random see to use, for reproducibility
     parser.add_argument('--log_path', type=str, default='runs/default_log')

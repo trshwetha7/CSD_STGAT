@@ -4,6 +4,7 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader
 from pytorch_lightning.callbacks import Callback
+from mat73 import loadmat as loadmat73
 
 
 def stack_batch_graph(x, adj):
@@ -57,19 +58,45 @@ def print_progress_bar(
         print()
 
 
-def get_support(args):
-    if args.task == 2 or args.task == 3:
-        start = -50
-        end = -50
-    elif args.task == 4:
-        start = 0.0
-        end = 7.0
+def load_sensor_loc(args):
+    if args.custom_sensor_loc is None:
+        if args.patient == -1:
+            temp_x = np.zeros((args.EEG_elec, 1))
+            temp_y = np.zeros((args.EEG_elec, 1))
+            patient_list = [1, 2, 4]
+            for patient_id in patient_list:
+                temp = loadmat73('./Data/matlab_data_generation/sensor_locs_alphax_alphay_{}_{}.mat'.format(patient_id, args.EEG_elec))
+                temp_x += np.expand_dims(temp['Alpha_x'], 1)
+                temp_y += np.expand_dims(temp['Alpha_y'], 1)
+            temp_x = temp_x / len(patient_list)
+            temp_y = temp_y / len(patient_list)
+        else:
+            temp = loadmat73('./Data/matlab_data_generation/sensor_locs_alphax_alphay_{}_{}.mat'.format(args.patient, args.EEG_elec))
+            temp_x = np.expand_dims(temp['Alpha_x'], 1)
+            temp_y = np.expand_dims(temp['Alpha_y'], 1)
+        res = torch.tensor(np.concatenate([temp_x, temp_y], axis=1))
     else:
-        start = 0.0
-        end = 9.0
-    support = torch.linspace(start=start,
-                             end=end,
-                             steps=args.support_size).unsqueeze(0)
+        temp = loadmat73(args.custom_sensor_loc)
+        temp_x = np.expand_dims(temp['Alpha_x'], 1)
+        temp_y = np.expand_dims(temp['Alpha_y'], 1)
+        res = torch.tensor(np.concatenate([temp_x, temp_y], axis=1))
+    res = res.float()
+    return res
+
+
+def get_support(args):
+    if args.task == 2:
+        support = load_sensor_loc(args)
+    else:
+        if args.task == 3:
+            start = 0.0
+            end = 7.0
+        else:
+            start = 0.0
+            end = 9.0
+        support = torch.linspace(start=start,
+                                 end=end,
+                                 steps=args.support_size).unsqueeze(0)
     return support
 
 

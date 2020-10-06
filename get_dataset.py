@@ -110,7 +110,7 @@ class DatasetCSD(Dataset):
         else:
             self.episode_lst = list(file_dict.keys())
             self.file_dict = file_dict
-    
+
     def get_feature_mtx(self, ep):
         return self.file_dict[ep][0]
 
@@ -120,27 +120,20 @@ class DatasetCSD(Dataset):
     def set_label_mtx(self, label, ep):
         temp = self.file_dict[ep]
         self.file_dict[ep] = (
-            temp[0], 
+            temp[0],
             label,
             temp[2],
             temp[3],
-            temp[4],
-            temp[5],
-            temp[6],
-            temp[7]
-            )
+            temp[4])
 
     def set_feature_mtx(self, feature, ep):
         temp = self.file_dict[ep]
         self.file_dict[ep] = (
-            feature, 
+            feature,
             temp[1],
             temp[2],
             temp[3],
-            temp[4],
-            temp[5],
-            temp[6],
-            temp[7])
+            temp[4])
 
     def transform_dataset(self, test_set, val_set):
         """ Transform the datasets using
@@ -149,8 +142,6 @@ class DatasetCSD(Dataset):
         transforms = []
         if 'standard' in self.transform:
             transforms.append(sklearn.preprocessing.StandardScaler())
-        if 'normal' in self.transform:
-            transforms.append(sklearn.preprocessing.MinMaxScaler())
 
         for ep in self.episode_lst:
             data_train = self.get_feature_mtx(ep).numpy()
@@ -285,7 +276,7 @@ class DatasetCSD(Dataset):
 
     def process_arguments(self, args):
         dataset = self
-    
+
         # If complex features are involved, the real and imaginary parts are treated
         # as separate features
         if not args.no_weight_balancing:
@@ -308,15 +299,15 @@ class DatasetCSD(Dataset):
                                prefix='Reading files:\t',
                                suffix='Complete',
                                length=50)
+
+            x_loc = torch.tensor(file_mat['alphax'], dtype=torch.float)
+            y_loc = torch.tensor(file_mat['alphay'], dtype=torch.float)
             self.file_dict[ep] = (
                 x[:, :-1 * self.invalid_tail: self.subsampling],
                 y[:, :-1 * self.invalid_tail: self.subsampling],
-                torch.tensor(file_mat['alphax'], dtype=torch.float),
-                torch.tensor(file_mat['alphay'], dtype=torch.float),
+                torch.cat([x_loc, y_loc], dim=1),
                 torch.tensor(file_mat['speed_CSD'], dtype=torch.float),
-                torch.tensor(file_mat['width'], dtype=torch.float),
-                torch.tensor(file_mat['noise_perc'], dtype=torch.float),
-                torch.tensor(file_mat['subject_id'], dtype=torch.int32),
+                torch.tensor(file_mat['width'], dtype=torch.float)
                 )
         self.check_and_pad()
         return self
@@ -349,10 +340,7 @@ class DatasetCSD(Dataset):
                     torch.cat([temp[1],y_fill], dim=1),
                     temp[2],
                     temp[3],
-                    temp[4],
-                    temp[5],
-                    temp[6],
-                    temp[7]
+                    temp[4]
                 )
 
     def __getitem__(self, idx):
