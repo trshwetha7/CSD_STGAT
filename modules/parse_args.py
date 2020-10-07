@@ -43,7 +43,7 @@ def parse_main():
     """
     General hyper-parameters
     """
-    parser.add_argument('--learning_rate', type=float, default=0.0002125)
+    parser.add_argument('--learning_rate', type=float, default=0.00025)
     parser.add_argument('--batch_size', type=int, default=50)
     # Duh
     parser.add_argument('--auto_find_batch_size', action='store_true')
