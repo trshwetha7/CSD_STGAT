@@ -366,7 +366,7 @@ class DatasetCSD(Dataset):
             labels = tup[1]
             if args.task == 0:
                 if args.overlap_window:
-                    for t in range(labels.shape[1] - args.step_feat):
+                    for t in range(labels.shape[1] - args.step_feat - args.step_ahead):
                         x_segment = tup[0][:, t:t+args.step_feat]
                         if np.isnan(x_segment.sum()):
                             # Skip if containing padding units
@@ -378,7 +378,7 @@ class DatasetCSD(Dataset):
                         new_ep_id += 1
                 else:
                     t = 0
-                    while t < labels.shape[1] - args.step_feat:
+                    while t < labels.shape[1] - args.step_feat - args.step_ahead:
                         x_segment = tup[0][:, t:t+args.step_feat]
                         if np.isnan(x_segment.sum()):
                             # Skip if containing padding units
@@ -450,7 +450,7 @@ class DatasetCSD(Dataset):
         """
         counts = [0] * 2
         for _, v in self.file_dict.items():
-            (_, y) = v
+            y = v[1]
             for i in range(2):
                 counts[i] += (y == i).sum().item()
         M = max(counts)

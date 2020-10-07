@@ -192,7 +192,7 @@ class end2end_single_task(pl.LightningModule):
         return res
 
     def reset_parameters(self):
-        self.extractor.reset_parameters()
+        # self.extractor.reset_parameters()
         self.g_layers.reset_parameters()
         self.res_MLP.reset_parameters()
 
@@ -253,7 +253,7 @@ def get_extractor(dropout, args):
             res = resnet50
         extractor = res(dropout=dropout, inplanes=64)
         if args.step_feat == 70:
-            if int(args.resnet_type) > 34:
+            if int(args.resnet_type) == 50:
                 out_size = 6144
             else:
                 out_size = 3072
