@@ -185,4 +185,4 @@ class InceptionTime(nn.Module):
         x = self.block1(x)
         x = self.block2(x)
         x = self.pool(x)
-        return x
+        return x.squeeze(2)
