@@ -48,7 +48,7 @@ def parse_main():
     # Duh
     parser.add_argument('--auto_find_batch_size', action='store_true')
     parser.add_argument('--weight_decay', type=float, default=0.0005)
-    parser.add_argument('--decay_patience', type=int, default=5)
+    parser.add_argument('--decay_patience', type=int, default=2)
     parser.add_argument('--loss_type', type=str, default='mse_nll')
     parser.add_argument('--alpha', type=float, default=0.999)
     # Constant for loss type to tweak
