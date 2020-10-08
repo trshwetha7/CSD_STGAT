@@ -4,10 +4,6 @@
 #SBATCH -t 24:00:00
 #SBATCH --gres=gpu:p100:2
 #SBATCH --mail-type=ALL
-#SBATCH --mail-user=xujinl
-
-# First python call the download_dataset.py before running
-# Each command will take about 45~50 hours to run.
 
 source ~/.bashrc
 conda activate CSD

@@ -4,10 +4,6 @@
 #SBATCH -t 24:00:00
 #SBATCH --gres=gpu:p100:2
 #SBATCH --mail-type=ALL
-#SBATCH --mail-user=xujinl
-
-# First python call the download_dataset.py before running
-# Each command will take about 45~50 hours to run.
 
 source ~/.bashrc
 conda activate CSD
@@ -31,6 +27,7 @@ do
                                                 --nodes 1  \
                                                 --learning_rate ${lr} \
                                                 --batch_size 50 \
+                                                --EEG_elec ${elec} \
                                                 --epochs 20 \
                                                 --log_path runs/task0_elec${elec}_${extractor}_hid${hiddens}_layers${layers}_lr${lr}  \
                                                 --checkpoint_path runs/task0_elec${elec}_${extractor}_hid${hiddens}_layers${layers}_lr${lr}/checkpoints \

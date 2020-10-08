@@ -168,7 +168,10 @@ class end2end_single_task(pl.LightningModule):
             self.parameters(),
             lr=self.lr,
             weight_decay=self.weight_decay)
-        scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optim, factor=0.5, patience=self.args.decay_patience)
+        scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optim, 
+                        factor=0.5, 
+                        patience=self.args.decay_patience,
+                        threshold=1e-5)
         return {'optimizer':optim,  
                 'scheduler':scheduler, 
                 'monitor': 'epoch_val_loss'}
