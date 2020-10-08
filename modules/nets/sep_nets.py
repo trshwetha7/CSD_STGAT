@@ -136,6 +136,10 @@ class end2end_single_task(pl.LightningModule):
             result.log('val_fn', res[3], **shortcut)
         result.log('val_metric', metric, **shortcut)
         return result
+    
+    # def validation_epoch_end(self, output):
+    #     print(output)
+    #     exit(1)
 
     def test_step(self, batch, batch_idx):
         res = self.forward_step(batch)
@@ -161,11 +165,15 @@ class end2end_single_task(pl.LightningModule):
             self.parameters(),
             lr=self.lr,
             weight_decay=self.weight_decay)
-        return optim
+        scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optim, factor=0.5, patience=self.args.decay_patience)
+        return {'optimizer':optim,  
+                'scheduler':scheduler, 
+                'monitor': 'epoch_val_loss'}
 
     def forward(self, x):
         x = x.flatten(0, 1)
         g = stack_batch_graph(x, self.g)
+        g = g.to(self.device)
         raw_feat = []
         micro_batch = 500
         for i in range(x.shape[0]//micro_batch+1):
@@ -291,30 +299,35 @@ def get_graph_layers(g, in_size, layer_type, layers, hidden_size, output_size, d
 
 def get_est_loss(true_est, args, y_est, support):
     if args.task == 2:
-        support_x = support[:, 0].unsqueeze(0).repeat(y_est.shape[0], 1)
-        support_y = support[:, 1].unsqueeze(0).repeat(y_est.shape[0], 1)
-        y_est_exp = torch.exp(y_est)
-        y_est_x_loc = (y_est_exp * support_x).sum(dim=1, keepdim=True)
-        y_est_y_loc = (y_est_exp * support_y).sum(dim=1, keepdim=True)
-        y_est_real = torch.cat([y_est_x_loc, y_est_y_loc], dim=1)
+        if args.loss_type == 'mse_nll':
+            y_est_real, x_dist, y_dist = convert_origin_to_real(support, y_est, true_est, args)
+            class_est_true = torch.argmin(x_dist + y_dist, dim=1)
+            loss_nll = F.nll_loss(y_est, class_est_true)
+            loss_mse = F.mse_loss(y_est_real, true_est)
 
-        x_dist = abs(true_est[:,0].unsqueeze(1).repeat(1, args.EEG_elec) - support_x)
-        y_dist = abs(true_est[:,1].unsqueeze(1).repeat(1, args.EEG_elec) - support_y)
-        class_est_true = torch.argmax(x_dist + y_dist, dim=1)
-        loss_nll = F.nll_loss(y_est, class_est_true)
-        loss_mse = F.mse_loss(y_est_real, true_est)
-
-        class_est_true_extened = torch.zeros((true_est.shape[0], args.EEG_elec),device=y_est.device)
-        class_est_true_extened[:, class_est_true] = 1
-
-        loss_std = torch.std(y_est_exp - class_est_true_extened)
-        loss = None
+            loss = args.alpha * loss_nll + (1-args.alpha) * loss_mse
+        elif args.loss_type == 'dist':
+            pass
+        
     else:
         y_est_real = (y_est * support.repeat(y_est.shape[0], 1)).sum(dim=1, keepdim=True)
         loss = F.mse_loss(y_est_real, true_est)
     
     metric = F.l1_loss(y_est_real, true_est)
     return y_est, loss, metric
+
+def convert_origin_to_real(support, y_est, true_est, args):
+    support_x = support[:, 0].unsqueeze(0).repeat(y_est.shape[0], 1)
+    support_y = support[:, 1].unsqueeze(0).repeat(y_est.shape[0], 1)
+    y_est_exp = torch.exp(y_est)
+    y_est_x_loc = (y_est_exp * support_x).sum(dim=1, keepdim=True)
+    y_est_y_loc = (y_est_exp * support_y).sum(dim=1, keepdim=True)
+    y_est_real = torch.cat([y_est_x_loc, y_est_y_loc], dim=1)
+
+    x_dist = abs(true_est[:,0].unsqueeze(1).repeat(1, args.EEG_elec) - support_x)
+    y_dist = abs(true_est[:,1].unsqueeze(1).repeat(1, args.EEG_elec) - support_y)
+
+    return y_est_real, x_dist, y_dist
 
 def get_loss_and_metric(y_pred, y_true, weight_balancing):
     pred_loss = F.nll_loss(

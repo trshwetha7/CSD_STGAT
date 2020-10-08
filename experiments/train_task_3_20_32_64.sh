@@ -21,7 +21,7 @@ do
                                 --task 3  \
                                 --gpus 2    \
                                 --nodes 1  \
-                                --batch_size 20 \
+                                --batch_size 40 \
                                 --log_path runs/task_3_${elec}_elec_MS_700_lr_0.00025  \
                                 --checkpoint_path checkpoints/task_3_${elec}_elec_MS_hidden_700_lr_0.00025 \
                                 --hiddens 700
