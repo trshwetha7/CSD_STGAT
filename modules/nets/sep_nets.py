@@ -18,7 +18,7 @@ from sklearn.metrics import cohen_kappa_score
 import numpy as np
 
 class end2end_single_task(pl.LightningModule):
-    def __init__(self, g, args, weight_balancing, train_loader, val_loader, test_loader):
+    def __init__(self, g, args, train_loader, val_loader, test_loader):
         super(end2end_single_task, self).__init__()
 
         self.save_hyperparameters(args)
@@ -27,7 +27,6 @@ class end2end_single_task(pl.LightningModule):
         self.g = g
         self.task = args.task
         self.extractor, out_size = get_extractor(dropout, args)
-        self.weight_balancing = weight_balancing
         self.lr = args.learning_rate
         self.weight_decay = args.weight_decay
         self.train_loader = train_loader
@@ -91,8 +90,7 @@ class end2end_single_task(pl.LightningModule):
         y = y.flatten(0, 1)
         y = y.to(self.device)
         if self.task <= 1:
-            self.weight_balancing = self.weight_balancing.to(self.device)
-            loss, metric, fp, fn = get_loss_and_metric(y_hat, y, self.weight_balancing)
+            loss, metric, fp, fn = get_loss_and_metric(y_hat, y)
             return (loss, metric, fp, fn)
         else:
             self.support = self.support.to(self.device)
@@ -136,10 +134,6 @@ class end2end_single_task(pl.LightningModule):
             result.log('val_fn', res[3], **shortcut)
         result.log('val_metric', metric, **shortcut)
         return result
-    
-    # def validation_epoch_end(self, output):
-    #     print(output)
-    #     exit(1)
 
     def test_step(self, batch, batch_idx):
         res = self.forward_step(batch)
@@ -176,8 +170,8 @@ class end2end_single_task(pl.LightningModule):
         g = g.to(self.device)
         raw_feat = []
         micro_batch = 500
+        upper = x.shape[0]
         for i in range(x.shape[0]//micro_batch+1):
-            upper = x.shape[0]
             choose = [upper, (i+1)*micro_batch]
             if i*micro_batch == upper:
                 break
@@ -329,11 +323,10 @@ def convert_origin_to_real(support, y_est, true_est, args):
 
     return y_est_real, x_dist, y_dist
 
-def get_loss_and_metric(y_pred, y_true, weight_balancing):
+def get_loss_and_metric(y_pred, y_true):
     pred_loss = F.nll_loss(
                         y_pred,
-                        y_true,
-                        weight=weight_balancing
+                        y_true
                         )
     y_pred = torch.argmax(y_pred, dim=1)
     with warnings.catch_warnings():
@@ -341,7 +334,7 @@ def get_loss_and_metric(y_pred, y_true, weight_balancing):
         warnings.simplefilter("ignore")
         y_true = torch.flatten(y_true)
         y_pred = torch.flatten(y_pred)
-        score = torch.tensor(cohen_kappa_score(y_pred.cpu().numpy(), y_true.cpu().numpy()), device=weight_balancing.device)
+        score = torch.tensor(cohen_kappa_score(y_pred.cpu().numpy(), y_true.cpu().numpy()), device=y_pred.device)
     if torch.isnan(score):
         # Cohen's kappa can't return 1
         score.data = 1

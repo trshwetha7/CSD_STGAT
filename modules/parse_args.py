@@ -48,7 +48,7 @@ def parse_main():
     # Duh
     parser.add_argument('--auto_find_batch_size', action='store_true')
     parser.add_argument('--weight_decay', type=float, default=0.0005)
-    parser.add_argument('--decay_patience', type=int, default=2)
+    parser.add_argument('--decay_patience', type=int, default=10)
     parser.add_argument('--loss_type', type=str, default='mse_nll')
     parser.add_argument('--alpha', type=float, default=0.999)
     # Constant for loss type to tweak
@@ -73,8 +73,6 @@ def parse_main():
     # If it's not None, will do cross validation.
     parser.add_argument('--dataset_size', type=int, default=-1)
     # The number of epochs to include in training set. Leave at -1 to load all.
-    parser.add_argument('--no_weight_balancing', action='store_false')
-    # If specified, will not use weight balancing for classification and prediction.
 
     """
     Graph formation parameters
@@ -139,7 +137,7 @@ def parse_main():
                         invalid_tail=invalid_tail,
                         transform=args.transform,
                         g_params=g_params)
-    weight_balancing, DGL_g, g = train_dataset.process_arguments(args)
+    DGL_g = train_dataset.get_dgl_graph()
 
     if args.test_dataset is not None:
         dataset_params['dataset_dir'] = args.test_dataset
@@ -148,7 +146,6 @@ def parse_main():
                             invalid_tail=invalid_tail,
                             transform=args.transform,
                             g_params=g_params)
-        _, _, _ = test_dataset.process_arguments(args)
     else:
         test_dataset = None
 
@@ -159,11 +156,10 @@ def parse_main():
                             invalid_tail=invalid_tail,
                             transform=args.transform,
                             g_params=g_params)
-        _, _, _ = val_dataset.process_arguments(args)
     else:
         val_dataset = None
 
     train_dataset.transform_dataset(test_dataset, val_dataset)
     datasets = [train_dataset, test_dataset, val_dataset]
 
-    return datasets, args, DGL_g, weight_balancing
+    return datasets, args, DGL_g

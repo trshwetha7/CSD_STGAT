@@ -6,13 +6,12 @@ from pytorch_lightning.callbacks import EarlyStopping, ModelCheckpoint
 import os
 import numpy as np
 
-datasets, args, DGL_g, weight_balancing = parse_main()
+datasets, args, DGL_g = parse_main()
 train_loader, test_loader, val_loader = get_loaders(args, datasets)
 
 model = end2end_single_task(
                     DGL_g,
                     args,
-                    weight_balancing,
                     train_loader,
                     val_loader,
                     test_loader

@@ -276,21 +276,6 @@ class DatasetCSD(Dataset):
         """
         return len(self.episode_lst)
 
-    def process_arguments(self, args):
-        dataset = self
-
-        # If complex features are involved, the real and imaginary parts are treated
-        # as separate features
-        if not args.no_weight_balancing:
-            weight_balancing = dataset.weight_balance()
-        else:
-            weight_balancing = torch.tensor([1.0] * 2)
-
-        DGL_g = dataset.get_dgl_graph()
-        g = dataset.get_adj()
-
-        return weight_balancing, DGL_g, g
-
     def read(self):
         for ep in self.episode_lst:
             file_mat = loadmat(self.file_dict[ep])
@@ -442,20 +427,6 @@ class DatasetCSD(Dataset):
 
         self.file_dict = D
         self.episode_lst = list(range(new_ep_id))
-
-    def weight_balance(self):
-        """
-        weight balancing for unbalanced classification problem
-        :return: weights for each class
-        """
-        counts = [0] * 2
-        for _, v in self.file_dict.items():
-            y = v[1]
-            for i in range(2):
-                counts[i] += (y == i).sum().item()
-        M = max(counts)
-        l = [M / i for i in counts]
-        return torch.tensor(l)
 
 def get_dist_mtx(path_dist):
     mtx = loadmat(path_dist)['dist_mtx']
