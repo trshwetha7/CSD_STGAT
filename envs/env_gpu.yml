@@ -3,16 +3,16 @@ channels:
   - pytorch
   - intel
   - dglteam
-  - defaults
   - conda-forge
+  - defaults
 dependencies:
   - _libgcc_mutex=0.1=main
   - attrs=19.3.0=py_0
   - backcall=0.2.0=py_0
   - blas=1.0=mkl
   - bleach=3.1.5=py_0
-  - ca-certificates=2020.6.24=0
-  - certifi=2020.6.20=py37_0
+  - ca-certificates=2020.6.20=hecda079_0
+  - certifi=2020.6.20=py37hc8dfbb8_0
   - cudatoolkit=10.1.243=h6bb024c_0
   - cycler=0.10.0=py37_0
   - dbus=1.13.14=hb2f20db_0
@@ -31,6 +31,7 @@ dependencies:
   - intel-openmp=2020.1=217
   - intelpython=2020.1=0
   - ipykernel=5.3.0=py37h5ca1d4c_0
+  - ipyparallel=6.3.0=py37hc8dfbb8_0
   - ipython=7.16.1=py37h5ca1d4c_0
   - ipython_genutils=0.2.0=py37_0
   - ipywidgets=7.5.1=py_0
@@ -59,6 +60,7 @@ dependencies:
   - markupsafe=1.1.1=py37h7b6447c_0
   - matplotlib=3.1.3=py37_0
   - matplotlib-base=3.1.3=py37hef1b27d_0
+  - metakernel=0.27.0=pyh9f0ad1d_0
   - mistune=0.8.4=py37h7b6447c_0
   - mkl=2020.1=217
   - mkl-service=2.3.0=py37he904b0f_0
@@ -72,8 +74,10 @@ dependencies:
   - notebook=6.0.3=py37_0
   - numpy=1.18.1=py37h4f9e942_0
   - numpy-base=1.18.1=py37hde5b4d6_1
+  - oct2py=5.2.0=pyh9f0ad1d_0
+  - octave_kernel=0.32.0=pyh9f0ad1d_0
   - olefile=0.46=py37_0
-  - openssl=1.1.1g=h7b6447c_0
+  - openssl=1.1.1g=h516909a_1
   - packaging=20.4=py_0
   - pandas=1.0.5=py37h0573a6f_0
   - pandoc=2.9.2.1=0
@@ -83,7 +87,8 @@ dependencies:
   - pexpect=4.8.0=py37_0
   - pickleshare=0.7.5=py37_0
   - pillow=7.1.2=py37hb39fc2d_0
-  - pip=20.0.2=py37_3
+  - pip=20.2.1=py_0
+  - portalocker=1.7.0=py37hc8dfbb8_0
   - prometheus_client=0.8.0=py_0
   - prompt-toolkit=3.0.5=py_0
   - prompt_toolkit=3.0.5=0
@@ -94,6 +99,7 @@ dependencies:
   - pyrsistent=0.16.0=py37h7b6447c_0
   - python=3.7.7=hcff3b4d_5
   - python-dateutil=2.8.1=py_0
+  - python_abi=3.7=1_cp37m
   - pytorch=1.5.1=py3.7_cuda10.1.243_cudnn7.6.3_0
   - pytz=2020.1=py_0
   - pyzmq=19.0.1=py37he6710b0_1
@@ -128,23 +134,30 @@ dependencies:
     - cachetools==4.1.0
     - chardet==3.0.4
     - dtw-python==1.1.5
+    - future==0.18.2
     - google-auth==1.16.0
     - google-auth-oauthlib==0.4.1
     - grpcio==1.29.0
+    - h5py==2.10.0
     - idna==2.9
     - importlib-metadata==1.6.0
     - markdown==3.2.2
+    - mat73==0.41
     - oauthlib==3.1.0
+    - octave==0.0.1
     - protobuf==3.12.2
     - pyasn1==0.4.8
     - pyasn1-modules==0.2.8
+    - pytorch-lightning==0.9.0
+    - pyyaml==5.3.1
     - requests==2.23.0
     - requests-oauthlib==1.3.0
     - rsa==4.0
-    - tensorboard==2.2.2
+    - tensorboard==2.2.0
     - tensorboard-plugin-wit==1.6.0.post3
     - tensorboardx==2.0
+    - tqdm==4.50.0
     - urllib3==1.25.9
     - werkzeug==1.0.1
-prefix: /afs/ece.cmu.edu/usr/xujinl/anaconda3/envs/CSD
+prefix: /home/chris/anaconda3/envs/CSD
 
