@@ -35,7 +35,6 @@ class end2end_single_task(pl.LightningModule):
 
         if args.task > 1:
             self.support = get_support(args)
-
         if args.task >= 3:
             self.pool, mult = get_pooling_layer(args, g, dropout)
         elif args.task == 2:
@@ -50,7 +49,6 @@ class end2end_single_task(pl.LightningModule):
                 dropout = dropout
         )
         else:
-            # Origin estimation branch
             self.g_layers = get_graph_layers(g, out_size, args.net, args.layers, args.hiddens, args.hiddens, dropout)
             if args.task > 2:
                 self.res_MLP = MLP(
@@ -85,6 +83,17 @@ class end2end_single_task(pl.LightningModule):
         self.g_layers.update_avg_d(avg_d)
 
     def forward_step(self, batch):
+        """
+        Calculates a forward step and it's loss, metric.
+
+        Arguments:
+            batch: The inputs and labels, x, y.
+        Returns:
+            loss: A torch tensor number for the step
+            metric: A torch tensor number for the step
+            fp: False positive. will only return this when task 0, 1
+            fn: False negative. will only return this when task 0, 1
+        """
         x, y = batch
         y_hat = self(x)
         y = y.flatten(0, 1)
@@ -168,15 +177,7 @@ class end2end_single_task(pl.LightningModule):
         x = x.flatten(0, 1)
         g = stack_batch_graph(x, self.g)
         g = g.to(self.device)
-        raw_feat = []
-        micro_batch = 500
-        upper = x.shape[0]
-        for i in range(x.shape[0]//micro_batch+1):
-            choose = [upper, (i+1)*micro_batch]
-            if i*micro_batch == upper:
-                break
-            raw_feat.append(self.extractor(x[i*micro_batch:min(choose), :]))
-        raw_feat = torch.cat(raw_feat, dim=0)
+        raw_feat = self.extractor(x)
         if self.task <= 1:
             h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'].to(self.device))
             res = self.res_MLP(h)

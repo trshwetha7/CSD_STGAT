@@ -17,7 +17,7 @@ model = end2end_single_task(
                     test_loader
                     )
 
-# Define callback functions
+# Define checkpointing callback function
 checkpointing = ModelCheckpoint(filepath=os.path.join(args.checkpoint_path, '{epoch_val_loss:.3f}'),
                                 verbose=True,
                                 save_top_k=1)
@@ -36,7 +36,7 @@ trainer = pl.Trainer(auto_scale_batch_size='power' if args.auto_find_batch_size 
 # Train and test
 trainer.fit(model)
 
-# Find the checkpoint with lowest loss
+# Find the checkpoint with lowest val loss
 if len(checkpointing.best_k_models)==1:
     path = list(checkpointing.best_k_models.keys())[0]
     print('Loading best checkpoint from '+path+'.')

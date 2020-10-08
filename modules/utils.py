@@ -8,6 +8,15 @@ from mat73 import loadmat as loadmat73
 
 
 def stack_batch_graph(x, adj):
+    """ 
+    Function to batching graph.
+
+    Arguments:
+        x: The data. must be a numpy or pytorch tensor/array/matrix
+        adj: The graph. Could be a tensor adjacency matrix or dgl graph
+    Returns:
+        batched_adj: The batched graph. Same type as adj
+    """
     if isinstance(adj, np.ndarray):
         N = adj.shape[0]
     else:
@@ -59,19 +68,34 @@ def print_progress_bar(
 
 
 def load_sensor_loc(args):
+    """ 
+    Function to load sensor_loc files. Which file to load will depend on
+    the EEG_elec, patient variable in args. When patient is set to -1, will
+    load patient 1,2 and 4's headmodel and average them. The base directory 
+    is stored in base_path variable.
+    Alternatively, if the custom_sensor_loc flag is not None, then will load the file 
+    specified by that string variable.
+
+    Arguments: 
+        args: The argument object that contains the namespace of input args
+    Returns:
+        res: A [num_elec, 2] torch tensor that contains the alpha x, y location
+            of electrodes.
+    """
+    base_path = './Data/matlab_data_generation/'
     if args.custom_sensor_loc is None:
         if args.patient == -1:
             temp_x = np.zeros((args.EEG_elec, 1))
             temp_y = np.zeros((args.EEG_elec, 1))
             patient_list = [1, 2, 4]
             for patient_id in patient_list:
-                temp = loadmat73('./Data/matlab_data_generation/sensor_locs_alphax_alphay_{}_{}.mat'.format(patient_id, args.EEG_elec))
+                temp = loadmat73(base_path+'sensor_locs_alphax_alphay_{}_{}.mat'.format(patient_id, args.EEG_elec))
                 temp_x += np.expand_dims(temp['Alpha_x'], 1)
                 temp_y += np.expand_dims(temp['Alpha_y'], 1)
             temp_x = temp_x / len(patient_list)
             temp_y = temp_y / len(patient_list)
         else:
-            temp = loadmat73('./Data/matlab_data_generation/sensor_locs_alphax_alphay_{}_{}.mat'.format(args.patient, args.EEG_elec))
+            temp = loadmat73(base_path+'sensor_locs_alphax_alphay_{}_{}.mat'.format(args.patient, args.EEG_elec))
             temp_x = np.expand_dims(temp['Alpha_x'], 1)
             temp_y = np.expand_dims(temp['Alpha_y'], 1)
         res = torch.tensor(np.concatenate([temp_x, temp_y], axis=1))
@@ -85,6 +109,16 @@ def load_sensor_loc(args):
 
 
 def get_support(args):
+    """
+    The function that creates the support for estimation of speed and width.
+    The support for both tasks are calculated from a linear discretization of
+    an interval. How many chunks to split into is specified by the variable support_size.
+
+    Arguments:
+        args: The argument object that contains the namespace of input args.
+    Returns:
+        support: The support calculated. A tensor of size [support_size, ]
+    """
     if args.task == 2:
         support = load_sensor_loc(args)
     else:
@@ -101,17 +135,29 @@ def get_support(args):
 
 
 def get_loaders(args, datasets):
-    train_dataset = datasets[0]
+    """
+    It takes the dataset objects and creates dataloaders, before 
+    doing some preprocessings. Only the training dataset is shuffled.
+
+    Arguments:
+        args: The argument object that contains the namespace of input args
+        datasets: A list or tuple of available datasets. The first is assumed to be the training set. 
+                  length <= 3
+    Returns:
+        loaders 1,2,3: The loaders in corresponding order of input.
+    """
     loaders = []
+    assert datasets[0] is not None # Training set can't be None
     for dataset_id in range(len(datasets)):
         dataset = datasets[dataset_id]
         if dataset is not None:
-            datasets[dataset_id] = dataset.modify_pred_dataset(args)
-            loaders.append(DataLoader(dataset,
+            dataset_processed = dataset.modify_pred_dataset(args)
+            loaders.append(DataLoader(dataset_processed,
                                       num_workers=1,
                                       batch_size=args.batch_size,
                                       shuffle=(dataset_id == 0),
                                       pin_memory=True))
         else:
+            # When a dataset is not given, just return a None
             loaders.append(None)
     return loaders[0], loaders[1], loaders[2]

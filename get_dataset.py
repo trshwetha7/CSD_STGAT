@@ -203,9 +203,6 @@ class DatasetCSD(Dataset):
             eig, _ = np.linalg.eigh(new)
             new = new / eig.max()
 
-        elif params['type'] == 'inverse_exponent':
-            pass
-
         elif params['type'] == 'knn':
             num_nodes = dist_mtx.shape[0]
             for i in range(num_nodes):
@@ -351,7 +348,7 @@ class DatasetCSD(Dataset):
             labels = tup[1]
             if args.task == 0:
                 if args.overlap_window:
-                    for t in range(labels.shape[1] - args.step_feat - args.step_ahead):
+                    for t in range(labels.shape[1] - args.step_feat):
                         x_segment = tup[0][:, t:t+args.step_feat]
                         if np.isnan(x_segment.sum()):
                             # Skip if containing padding units
@@ -376,7 +373,7 @@ class DatasetCSD(Dataset):
                         t += args.step_feat
             elif args.task == 1:
                 if args.overlap_window:
-                    for t in range(labels.shape[1] - args.step_feat - args.step_ahead):
+                    for t in range(labels.shape[1] - args.step_feat):
                         x_segment = tup[0][:, t:t+args.step_feat+args.step_ahead+1]
                         if np.isnan(x_segment.sum()):
                             # Skip if containing padding units
@@ -427,6 +424,7 @@ class DatasetCSD(Dataset):
 
         self.file_dict = D
         self.episode_lst = list(range(new_ep_id))
+        return self
 
 def get_dist_mtx(path_dist):
     mtx = loadmat(path_dist)['dist_mtx']

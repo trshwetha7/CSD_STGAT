@@ -45,20 +45,24 @@ def parse_main():
     """
     parser.add_argument('--learning_rate', type=float, default=0.00025)
     parser.add_argument('--batch_size', type=int, default=50)
-    # Duh
+    # Minibatch GD
     parser.add_argument('--auto_find_batch_size', action='store_true')
+    # Use this flag to automatically find the largest batch size possible
     parser.add_argument('--weight_decay', type=float, default=0.0005)
+    # The weight for l2 penalization of weight
     parser.add_argument('--decay_patience', type=int, default=10)
+    # If validation loss stagnates for this number of epochs, will decay the lr by half
     parser.add_argument('--loss_type', type=str, default='mse_nll')
+    # The loss type to use for origin estimation task
     parser.add_argument('--alpha', type=float, default=0.999)
-    # Constant for loss type to tweak
+    # Constant for loss type to tweak.
+    # When loss_type == mse_nll, alpha controls the weight of nll loss. 
     parser.add_argument('--subsampling', type=int, default=3)
     # The ratio to subsample the raw data when preprocessing.
     parser.add_argument('--overlap_window', action='store_true')
     # Whether windows will be overlapping when creating data from raw data.
     parser.add_argument('--support_size', type=int, default=80)
     # Specify the size of the support for aby estimation task
-    parser.add_argument('--gamma', type=float, default=0.1)
 
     """
     Dataset generation specifics
@@ -80,29 +84,42 @@ def parse_main():
     parser.add_argument('--graph_type', type=str, default='knn')
     # One of knn or thresholded_gaussian
     parser.add_argument('--g_threshold', type=float, default=30)
+    # The threshold for forming the graph when using thresholded gaussian
     parser.add_argument('--normalize', type=str, default=None)
+    # what type of graph normalization to use.
     parser.add_argument('--hessian_param', type=float, default=None)
     parser.add_argument('--no_self_loop', action='store_true')
+    # Specify this flag to remove the self loop. (diagonal = 0)
     parser.add_argument('--n_neighb', type=int, default=3)
+    # Number of neighbors when using knn graph
 
     """
     ResNet hyperparameters
     """
     parser.add_argument('--resnet_type', type=str, default='34')
+    # The type of resnet to use. one of 18, 34, 50, 101
 
     """
     Network structure hyperparameters
     """
     parser.add_argument('--extractor_type', type=str, default='resnet')
+    # The type of extractor to use. One of MS_resnet, resnet, inception.
     parser.add_argument('--layers', type=int, default=2)
+    # The number of layers to use in the graph neural network
     parser.add_argument('--hiddens', type=int, default=512)
+    # The number of hidden units in the grpah neural network.
     parser.add_argument('--dropout', type=float, default=0.5)
+    # The probability of dropout in the graph neural network and possibly MLP
     parser.add_argument('--readout_type', type=str, default='GlobalAttention')
+    # The function to use to aggregate node embeddings. 
+    # One of: 'GlobalAttention', 'set2set', 'min_max_mean_std'
 
     """
     Pre-processing options
     """
     parser.add_argument('--transform', type=str, default='normal,standard')
+    # The type of pre-processing to do. 
+    # Any combination of normal and standard. (can be empty)
 
     args = parser.parse_args()
     invalid_tail = 80
@@ -117,6 +134,7 @@ def parse_main():
     """
     episodes = list(range(args.dataset_size))
 
+    # argument dict for graph formation
     g_params = {
         'type': args.graph_type,
         'n_neighb': args.n_neighb,
@@ -126,12 +144,12 @@ def parse_main():
         'hessian_param': args.hessian_param
     }
 
+    # argument dict for dataset formation
     dataset_params = {
         'dataset_dir': args.dataset_dir_name,
         'subsampling': args.subsampling
     }
 
-    # If test only, also comes in this branch.
     train_dataset = DatasetCSD(episode_lst=episodes,
                         dataset_params=dataset_params,
                         invalid_tail=invalid_tail,
@@ -159,6 +177,7 @@ def parse_main():
     else:
         val_dataset = None
 
+    # Transform test, val dataset if available using the stat of training set
     train_dataset.transform_dataset(test_dataset, val_dataset)
     datasets = [train_dataset, test_dataset, val_dataset]
 
