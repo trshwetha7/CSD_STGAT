@@ -28,9 +28,9 @@ do
                                                 --learning_rate ${lr} \
                                                 --batch_size 50 \
                                                 --EEG_elec ${elec} \
-                                                --epochs 20 \
-                                                --log_path runs/task0_elec${elec}_${extractor}_hid${hiddens}_layers${layers}_lr${lr}  \
-                                                --checkpoint_path runs/task0_elec${elec}_${extractor}_hid${hiddens}_layers${layers}_lr${lr}/checkpoints \
+                                                --epochs 10 \
+                                                --log_path runs/task2_elec${elec}_${extractor}_hid${hiddens}_layers${layers}_lr${lr}  \
+                                                --checkpoint_path runs/task2_elec${elec}_${extractor}_hid${hiddens}_layers${layers}_lr${lr}/checkpoints \
                                                 --hiddens ${hiddens}
                 done
             done

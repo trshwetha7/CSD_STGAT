@@ -23,14 +23,14 @@ do
                                                 --test_dataset generic_perf_mixed_dataset_EEG_elec_${elec}   \
                                                 --val_dataset generic_val_mixed_dataset_EEG_elec_${elec}  \
                                                 --task 3  \
-                                                --gpus 1   \
+                                                --gpus 2   \
                                                 --nodes 1  \
                                                 --learning_rate ${lr} \
                                                 --batch_size 50 \
-                                                --epochs 20 \
+                                                --epochs 10 \
                                                 --support_size 40 \
-                                                --log_path runs/task0_elec${elec}_${extractor}_hid${hiddens}_layers${layers}_lr${lr}  \
-                                                --checkpoint_path runs/task0_elec${elec}_${extractor}_hid${hiddens}_layers${layers}_lr${lr}/checkpoints \
+                                                --log_path runs/task3_elec${elec}_${extractor}_hid${hiddens}_layers${layers}_lr${lr}  \
+                                                --checkpoint_path runs/task3_elec${elec}_${extractor}_hid${hiddens}_layers${layers}_lr${lr}/checkpoints \
                                                 --hiddens ${hiddens}
                 done
             done
