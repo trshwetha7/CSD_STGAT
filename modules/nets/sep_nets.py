@@ -143,9 +143,11 @@ class end2end_single_task(pl.LightningModule):
             result.log('val_fp', res[2], **shortcut)
             result.log('val_fn', res[3], **shortcut)
         result.log('val_metric', metric, **shortcut)
+
+        # Log the val_loss in model
         if batch_idx == 0:
             self.val_losses.append([])
-            self.val_losses[-1].append(loss.cpu())
+        self.val_losses[-1].append(loss.cpu())
         return result
 
     def test_step(self, batch, batch_idx):

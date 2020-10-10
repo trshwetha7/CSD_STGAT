@@ -50,7 +50,7 @@ def parse_main():
     # Use this flag to automatically find the largest batch size possible
     parser.add_argument('--weight_decay', type=float, default=0.0005)
     # The weight for l2 penalization of weight
-    parser.add_argument('--decay_patience', type=int, default=10)
+    parser.add_argument('--decay_patience', type=int, default=4)
     # If validation loss stagnates for this number of epochs, will decay the lr by half
     parser.add_argument('--loss_type', type=str, default='mse_nll')
     # The loss type to use for origin estimation task

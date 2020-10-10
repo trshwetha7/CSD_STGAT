@@ -18,7 +18,7 @@ elif args.task == 2:
 else:
     alter_args = alter_arg_34
 
-def objective(trial):
+def objective(trial, args):
     # Get the hparams suggested by optuna
     args = alter_args(trial, args)
 
@@ -56,13 +56,15 @@ def objective(trial):
     # Train and test
     trainer.fit(model)
 
+    # Find the minimum epoch validation loss
     all_val_res = model.val_losses
     for i in range(len(all_val_res)):
         all_val_res[i] = torch.tensor(all_val_res[i]).mean()
-    return torch.tensor(all_val_res).mean()
+    return torch.min(torch.tensor(all_val_res))
 
+# If a study already exists, load that one
 study_name = 'study_task{}_elec{}'.format(args.task, args.EEG_elec)
-if os.path.exists('studies/{}.db'.format(study_name)):
+if not os.path.exists('studies/{}.db'.format(study_name)):
     study = optuna.create_study(
             direction='minimize', 
             study_name=study_name,
@@ -73,4 +75,4 @@ else:
         study_name=study_name,
         storage='sqlite:///studies/{}.db'.format(study_name)
     )
-study.optimize(objective, n_trials=30)
+study.optimize(lambda trial: objective(trial, args), n_trials=30)

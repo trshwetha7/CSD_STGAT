@@ -1,12 +1,3 @@
-#!/bin/bash
-
-#SBATCH -p GPU
-#SBATCH -t 24:00:00
-#SBATCH --gres=gpu:p100:2
-#SBATCH --mail-type=ALL
-
-source ~/.bashrc
-conda activate CSD
 
 for elec in 20
 do
