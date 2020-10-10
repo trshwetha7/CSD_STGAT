@@ -40,5 +40,5 @@ class GCN(nn.Module):
             h = layer(g, h)
         return h
 
-    # def reset_parameters(self):
-
+    def reset_parameters(self):
+        pass

@@ -47,21 +47,21 @@ class DatasetCSD(Dataset):
         self.root_path = root_path
         self.episode_lst = episode_lst
         self.invalid_tail = invalid_tail
+        self.g_params = g_params
 
         if 'subsampling' in dataset_params.keys():
             self.subsampling = dataset_params['subsampling']
         if file_dict is None:
             self.file_dict = {}
-
             dir_name = dataset_params['dataset_dir']
-
             if os.path.exists(os.path.join(root_path, dir_name)):
                 # First will get a dict of all the files in the specified directory
                 for (root, _, filenames) in walk(os.path.join(root_path, dir_name)):
                     for filename in filenames:
                         if 'dist' in filename:
                             dist_mtx = get_dist_mtx(os.path.join(root, filename))
-                            self.adj = self.create_adj(dist_mtx, g_params)
+                            self.dist_mtx = dist_mtx
+                            self.adj = self.create_adj(g_params)
                         else:
                             name_split = filename.split('.')
                             if name_split[1] != 'mat' or len(name_split) != 2:
@@ -179,11 +179,12 @@ class DatasetCSD(Dataset):
     def get_adj(self):
         return self.adj
 
-    def create_adj(self, dist_mtx, params):
+    def create_adj(self, params):
         """ Returns the adjacency matrix
         Returns:
             adj: the adjacency matrix of the dataset.
         """
+        dist_mtx = self.dist_mtx
         if params == {}:  # Default graph option
             params['type'] = 'thresholded_gaussian'
             params['threshold'] = 30
@@ -331,7 +332,7 @@ class DatasetCSD(Dataset):
         ep_id = self.episode_lst[idx]
         return self.file_dict[ep_id]
 
-    def modify_pred_dataset(self, args):
+    def modify_pred_dataset(self, args, in_place=True):
         new_ep_id = 0
         count_ep = 0
         old_ep_list = self.episode_lst
@@ -422,9 +423,15 @@ class DatasetCSD(Dataset):
                         new_ep_id += 1
                         t += args.step_feat
 
-        self.file_dict = D
-        self.episode_lst = list(range(new_ep_id))
-        return self
+        if in_place:
+            self.file_dict = D
+            self.episode_lst = list(range(new_ep_id))
+            return self
+        else:
+            return DatasetCSD(
+                episode_lst=list(range(new_ep_id)),
+                file_dict=D
+            )
 
 def get_dist_mtx(path_dist):
     mtx = loadmat(path_dist)['dist_mtx']

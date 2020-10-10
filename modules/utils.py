@@ -151,7 +151,7 @@ def get_loaders(args, datasets):
     for dataset_id in range(len(datasets)):
         dataset = datasets[dataset_id]
         if dataset is not None:
-            dataset_processed = dataset.modify_pred_dataset(args)
+            dataset_processed = dataset.modify_pred_dataset(args, in_place=False)
             loaders.append(DataLoader(dataset_processed,
                                       num_workers=1,
                                       batch_size=args.batch_size,

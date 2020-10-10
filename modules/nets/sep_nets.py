@@ -32,6 +32,7 @@ class end2end_single_task(pl.LightningModule):
         self.train_loader = train_loader
         self.val_loader = val_loader
         self.test_loader = test_loader
+        self.val_losses = []
 
         if args.task > 1:
             self.support = get_support(args)
@@ -118,7 +119,7 @@ class end2end_single_task(pl.LightningModule):
             'reduce_fx': torch.mean
         }
         result.log('loss', loss, prog_bar=True, **shortcut)
-        if len(res) > 4:
+        if self.args.task <=1:
             result.log('train_fp', res[2], **shortcut)
             result.log('train_fn', res[3], **shortcut)
         result.log('train_metric', metric, prog_bar=True, **shortcut)
@@ -138,10 +139,13 @@ class end2end_single_task(pl.LightningModule):
             'reduce_fx': torch.mean
         }
         result.log('val_loss', loss, **shortcut)
-        if len(res) > 4:
+        if self.args.task <=1:
             result.log('val_fp', res[2], **shortcut)
             result.log('val_fn', res[3], **shortcut)
         result.log('val_metric', metric, **shortcut)
+        if batch_idx == 0:
+            self.val_losses.append([])
+            self.val_losses[-1].append(loss.cpu())
         return result
 
     def test_step(self, batch, batch_idx):
@@ -157,7 +161,7 @@ class end2end_single_task(pl.LightningModule):
             'sync_dist': True
         }
         result.log('test_loss', loss, **shortcut)
-        if len(res) > 4:
+        if self.args.task <=1:
             result.log('test_fp', res[2], **shortcut)
             result.log('test_fn', res[3], **shortcut)
         result.log('test_metric', metric, **shortcut)

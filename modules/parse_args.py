@@ -96,7 +96,7 @@ def parse_main():
     """
     ResNet hyperparameters
     """
-    parser.add_argument('--resnet_type', type=str, default='34')
+    parser.add_argument('--resnet_type', type=str, default='18')
     # The type of resnet to use. one of 18, 34, 50, 101
 
     """
