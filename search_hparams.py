@@ -5,6 +5,7 @@ from modules.parse_args import parse_main
 from modules.utils import get_loaders
 from modules.exp_utils import alter_arg_01, alter_arg_2, alter_arg_34
 from pytorch_lightning.callbacks import ModelCheckpoint
+from optuna.integration import PyTorchLightningPruningCallback
 import os
 import numpy as np
 import torch
@@ -41,7 +42,7 @@ def objective(trial, args):
     # Define checkpointing callback function
     checkpointing = ModelCheckpoint(filepath=os.path.join(args.checkpoint_path, '{epoch_val_loss:.3f}'),
                                     verbose=True,
-                                    save_top_k=1)
+                                    save_top_k=1) # Only store best model
 
     # Define trainer
     trainer = pl.Trainer(default_root_dir=args.log_path,
@@ -51,7 +52,10 @@ def objective(trial, args):
                         min_epochs=5,
                         max_epochs=args.epochs,
                         distributed_backend='ddp' if args.gpus>0 else None,
-                        checkpoint_callback=checkpointing)
+                        checkpoint_callback=checkpointing,
+                        early_stop_callback=PyTorchLightningPruningCallback(
+                                                    trial,
+                                                    monitor='epoch_val_loss'))
 
     # Train and test
     trainer.fit(model)
@@ -60,6 +64,11 @@ def objective(trial, args):
     all_val_res = model.val_losses
     for i in range(len(all_val_res)):
         all_val_res[i] = torch.tensor(all_val_res[i]).mean()
+
+    # Test
+    path = list(checkpointing.best_k_models.keys())[0]
+    print('Loading best checkpoint from '+path+'.')
+    trainer.test(ckpt_path=path)
     return torch.min(torch.tensor(all_val_res))
 
 # If a study already exists, load that one
@@ -75,4 +84,4 @@ else:
         study_name=study_name,
         storage='sqlite:///studies/{}.db'.format(study_name)
     )
-study.optimize(lambda trial: objective(trial, args), n_trials=30)
+study.optimize(lambda trial: objective(trial, args), n_trials=50)

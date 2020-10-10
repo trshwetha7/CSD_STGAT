@@ -6,7 +6,7 @@ url_lst = ['https://cmu.box.com/shared/static/aynuwosa6wsm5f2fvrrtughw7xpdpr0t.t
             'https://cmu.box.com/shared/static/1w8brbboxnj4pjsjfrmc3yrb3arfrvww.tar',
             'https://cmu.box.com/shared/static/84ss5nvy5tl2iz7j991m3b2a6e15xrve.tar']
 
-root_path = './Data/ready_data/'
+root_path = './ready_data/'
 for file_id in range(len(url_lst)):
     print('Downloading {} of {}...'.format(file_id+1, len(url_lst)))
     filename = os.path.join(root_path, 'temp{}.tar'.format(file_id))
