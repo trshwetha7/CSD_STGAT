@@ -15,4 +15,4 @@ visualizations/
 .ipynb_checkpoints/
 **/__pycache__/
 *.out
-modules/mailgun/*
+studies/
