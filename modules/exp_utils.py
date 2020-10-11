@@ -1,8 +1,8 @@
 def alter_arg_01(trial, args):
-    args.learning_rate = trial.suggest_loguniform('learning_rate', 1e-5, 1)
-    args.weight_decay = trial.suggest_loguniform('weight_decay', 5e-4, 1)
-    args.layers = trial.suggest_int('layers', 2, 7)
-    args.hiddens = trial.suggest_int('hiddens', 32, 1024, 4)
+    args.learning_rate = trial.suggest_loguniform('learning_rate', 1e-5, 1e-3)
+    args.weight_decay = trial.suggest_loguniform('weight_decay', 5e-4, 1e-2)
+    args.layers = trial.suggest_int('layers', 2, 5)
+    args.hiddens = trial.suggest_int('hiddens', 200, 800, 4)
     args.net = trial.suggest_categorical('net', ['pna', 'MLP']) # Just pna and MLP for now
     if args.net != 'MLP': # MLP doesn't use grpah
         args.n_neighb = trial.suggest_int('n_neighb', 2, 10)
@@ -16,10 +16,10 @@ def alter_arg_01(trial, args):
     return args
 
 def alter_arg_2(trial, args):
-    args.learning_rate = trial.suggest_loguniform('learning_rate', 1e-5, 1)
-    args.weight_decay = trial.suggest_loguniform('weight_decay', 5e-4, 1)
-    args.layers = trial.suggest_int('layers', 2, 7)
-    args.hiddens = trial.suggest_int('hiddens', 32, 1024, 4)
+    args.learning_rate = trial.suggest_loguniform('learning_rate', 1e-5, 1e-3)
+    args.weight_decay = trial.suggest_loguniform('weight_decay', 5e-4, 1e-2)
+    args.layers = trial.suggest_int('layers', 2, 5)
+    args.hiddens = trial.suggest_int('hiddens', 200, 800, 4)
     args.net = trial.suggest_categorical('net', ['pna', 'MLP']) # Just pna and MLP for now
     if args.net != 'MLP': # MLP doesn't use grpah
         args.n_neighb = trial.suggest_int('n_neighb', 2, 10)
@@ -34,10 +34,10 @@ def alter_arg_2(trial, args):
     return args
 
 def alter_arg_34(trial, args):
-    args.learning_rate = trial.suggest_loguniform('learning_rate', 1e-5, 1e-2)
-    args.weight_decay = trial.suggest_loguniform('weight_decay', 5e-5, 1e-2)
-    args.layers = trial.suggest_int('layers', 2, 7)
-    args.hiddens = trial.suggest_int('hiddens', 32, 1024, 4)
+    args.learning_rate = trial.suggest_loguniform('learning_rate', 1e-5, 1e-3)
+    args.weight_decay = trial.suggest_loguniform('weight_decay', 5e-4, 1e-2)
+    args.layers = trial.suggest_int('layers', 2, 5)
+    args.hiddens = trial.suggest_int('hiddens', 200, 800, 4)
     args.net = trial.suggest_categorical('net', ['pna', 'MLP']) # Just pna and MLP for now
     if args.net != 'MLP': # MLP doesn't use grpah
         args.n_neighb = trial.suggest_int('n_neighb', 2, 10)
