@@ -1,5 +1,5 @@
-task=0
-elec=20
+task=0 # Change me
+elec=20 # Change me
 
 python search_hparams.py --task ${task} \
         --dataset_dir_name full_training_mixed_dataset_EEG_elec_${elec} \
