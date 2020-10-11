@@ -57,7 +57,7 @@ def objective(trial, args):
                                                     trial,
                                                     monitor='epoch_val_loss'))
 
-    # Train and test
+    # Train
     trainer.fit(model)
 
     # Find the minimum epoch validation loss
@@ -65,10 +65,6 @@ def objective(trial, args):
     for i in range(len(all_val_res)):
         all_val_res[i] = torch.tensor(all_val_res[i]).mean()
 
-    # Test
-    path = list(checkpointing.best_k_models.keys())[0]
-    print('Loading best checkpoint from '+path+'.')
-    trainer.test(ckpt_path=path)
     return torch.min(torch.tensor(all_val_res))
 
 # If a study already exists, load that one
