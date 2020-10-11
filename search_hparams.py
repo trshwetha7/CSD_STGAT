@@ -68,15 +68,10 @@ def objective(trial, args):
 
 # If a study already exists, load that one
 study_name = 'study_task{}_elec{}'.format(args.task, args.EEG_elec)
-if not os.path.exists('studies/{}.db'.format(study_name)):
-    study = optuna.create_study(
-            direction='minimize', 
-            study_name=study_name,
-            storage='sqlite:///studies/{}.db'.format(study_name)
-        )
-else:
-    study = optuna.load_study(
+study = optuna.create_study(
+        direction='minimize', 
         study_name=study_name,
-        storage='sqlite:///studies/{}.db'.format(study_name)
+        storage='sqlite:///studies/{}.db'.format(study_name),
+        load_if_exists=True # If file exists, load it and resume instead
     )
 study.optimize(lambda trial: objective(trial, args), n_trials=args.trials)
