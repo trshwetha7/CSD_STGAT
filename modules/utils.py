@@ -154,7 +154,8 @@ def get_loaders(args, datasets):
             dataset_processed = dataset.modify_pred_dataset(args, in_place=False)
             loaders.append(DataLoader(dataset_processed,
                                       num_workers=1,
-                                      batch_size=args.batch_size,
+                                      batch_size=args.batch_size if dataset_id==0 else len(dataset_processed), 
+                                      # finish in one go if not train
                                       shuffle=(dataset_id == 0),
                                       pin_memory=True))
         else:

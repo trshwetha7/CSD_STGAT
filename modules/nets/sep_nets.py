@@ -17,6 +17,7 @@ import warnings
 from sklearn.metrics import cohen_kappa_score
 import numpy as np
 from argparse import Namespace
+import sklearn
 
 class end2end_single_task(pl.LightningModule):
     def __init__(self, g, args, train_loader=None, val_loader=None, test_loader=None):
@@ -25,7 +26,7 @@ class end2end_single_task(pl.LightningModule):
         self.save_hyperparameters(args)
 
         if isinstance(args, dict): # When loading the checkpoint
-            # Remove weights from the namespace
+            # Remove model weights from the namespace
             new_D = dict()
             for _, (key, val) in enumerate(args.items()):
                 if not torch.is_tensor(val):
@@ -110,8 +111,8 @@ class end2end_single_task(pl.LightningModule):
         y = y.flatten(0, 1)
         y = y.to(self.device)
         if self.task <= 1:
-            loss, metric, fp, fn = get_loss_and_metric(y_hat, y)
-            return (loss, metric, fp, fn)
+            loss, metric, fn, fp = get_loss_and_metric(y_hat, y)
+            return (loss, metric, fn, fp)
         else:
             self.support = self.support.to(self.device)
             _, loss, metric = get_est_loss(y, self.args, y_hat, self.support, val=val)
@@ -130,8 +131,8 @@ class end2end_single_task(pl.LightningModule):
         }
         result.log('loss', loss, prog_bar=True, **shortcut)
         if self.args.task <=1:
-            result.log('train_fp', res[2], **shortcut)
-            result.log('train_fn', res[3], **shortcut)
+            result.log('train_fn', res[2], **shortcut)
+            result.log('train_fp', res[3], **shortcut)
         result.log('train_metric', metric, prog_bar=True, **shortcut)
         return result
 
@@ -150,8 +151,8 @@ class end2end_single_task(pl.LightningModule):
         }
         result.log('val_loss', loss, **shortcut)
         if self.args.task <=1:
-            result.log('val_fp', res[2], **shortcut)
-            result.log('val_fn', res[3], **shortcut)
+            result.log('val_fn', res[2], **shortcut)
+            result.log('val_fp', res[3], **shortcut)
         result.log('val_metric', metric, **shortcut)
 
         # Log the val_loss in model
@@ -174,8 +175,8 @@ class end2end_single_task(pl.LightningModule):
         }
         result.log('test_loss', loss, **shortcut)
         if self.args.task <=1:
-            result.log('test_fp', res[2], **shortcut)
-            result.log('test_fn', res[3], **shortcut)
+            result.log('test_fn', res[2], **shortcut)
+            result.log('test_fp', res[3], **shortcut)
         result.log('test_metric', metric, **shortcut)
         return result
 
@@ -324,7 +325,7 @@ def get_est_loss(true_est, args, y_est, support, val=False):
                 loss = loss_nll
         elif args.loss_type == 'dist':
             pass
-        
+
     else:
         y_est_real = (y_est * support.repeat(y_est.shape[0], 1)).sum(dim=1, keepdim=True)
         loss = F.mse_loss(y_est_real, true_est)
@@ -350,7 +351,9 @@ def get_loss_and_metric(y_pred, y_true):
                         y_pred,
                         y_true
                         )
-    y_pred = torch.argmax(y_pred, dim=1)
+    threshold_pos = 0.5
+    y_pred = torch.gt(y_pred[:,1] - y_pred[:,0], threshold_pos - 0.5)
+    # print('\n',sklearn.metrics.confusion_matrix(y_true.cpu().numpy(), y_pred.cpu().numpy()))
     with warnings.catch_warnings():
         # Ignore the runtime errors caused by 100% correct
         warnings.simplefilter("ignore")
@@ -361,8 +364,9 @@ def get_loss_and_metric(y_pred, y_true):
         # Cohen's kappa can't return 1
         score.data = 1
 
-    elem = y_pred.numel()
-    false_negative = torch.logical_and(y_pred==0, y_true!=0).float().sum()/elem
-    false_positive = torch.logical_and(y_pred!=0, y_true==0).float().sum()/elem
+    true_negative = torch.logical_and(y_pred==0, y_true==0).float().sum()
+    true_positive = torch.logical_and(y_pred==1, y_true==1).float().sum()
+    false_negative = torch.logical_and(y_pred==0, y_true!=0).float().sum()
+    false_positive = torch.logical_and(y_pred!=0, y_true==0).float().sum()
 
-    return pred_loss, score, false_negative, false_positive
+    return pred_loss, score, false_negative/(false_negative+true_positive), false_positive/(false_positive+true_negative)
