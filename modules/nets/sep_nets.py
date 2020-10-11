@@ -93,7 +93,7 @@ class end2end_single_task(pl.LightningModule):
         avg_d = get_avg_d(g)
         self.g_layers.update_avg_d(avg_d)
 
-    def forward_step(self, batch):
+    def forward_step(self, batch, val=False):
         """
         Calculates a forward step and it's loss, metric.
 
@@ -114,7 +114,7 @@ class end2end_single_task(pl.LightningModule):
             return (loss, metric, fp, fn)
         else:
             self.support = self.support.to(self.device)
-            _, loss, metric = get_est_loss(y, self.args, y_hat, self.support)
+            _, loss, metric = get_est_loss(y, self.args, y_hat, self.support, val=val)
             return (loss, metric)
 
     def training_step(self, batch, batch_idx):
@@ -136,7 +136,7 @@ class end2end_single_task(pl.LightningModule):
         return result
 
     def validation_step(self, batch, batch_idx):
-        res = self.forward_step(batch)
+        res = self.forward_step(batch, val=True)
         loss = res[0]
         metric = res[1]
         result = pl.EvalResult(checkpoint_on=loss)
@@ -311,15 +311,17 @@ def get_graph_layers(g, in_size, layer_type, layers, hidden_size, output_size, d
     else:
         raise NotImplementedError
 
-def get_est_loss(true_est, args, y_est, support):
+def get_est_loss(true_est, args, y_est, support, val=False):
     if args.task == 2:
         if args.loss_type == 'mse_nll':
             y_est_real, x_dist, y_dist = convert_origin_to_real(support, y_est, true_est, args)
             class_est_true = torch.argmin(x_dist + y_dist, dim=1)
             loss_nll = F.nll_loss(y_est, class_est_true)
-            loss_mse = F.mse_loss(y_est_real, true_est)
-
-            loss = args.alpha * loss_nll + (1-args.alpha) * loss_mse
+            if not val:
+                loss_mse = F.mse_loss(y_est_real, true_est)
+                loss = args.alpha * loss_nll + (1-args.alpha) * loss_mse
+            else:
+                loss = loss_nll
         elif args.loss_type == 'dist':
             pass
         
