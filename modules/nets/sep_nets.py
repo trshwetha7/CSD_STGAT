@@ -16,12 +16,22 @@ from torch.optim import Adam
 import warnings
 from sklearn.metrics import cohen_kappa_score
 import numpy as np
+from argparse import Namespace
 
 class end2end_single_task(pl.LightningModule):
-    def __init__(self, g, args, train_loader, val_loader, test_loader):
+    def __init__(self, g, args, train_loader=None, val_loader=None, test_loader=None):
         super(end2end_single_task, self).__init__()
 
         self.save_hyperparameters(args)
+
+        if isinstance(args, dict): # When loading the checkpoint
+            # Remove weights from the namespace
+            new_D = dict()
+            for _, (key, val) in enumerate(args.items()):
+                if not torch.is_tensor(val):
+                    new_D[key] = val
+            args = Namespace(**new_D)
+
         dropout = args.dropout
         self.args = args
         self.g = g
