@@ -9,7 +9,8 @@ import numpy as np
 datasets, args, DGL_g = parse_main()
 train_loader, test_loader, val_loader = get_loaders(args, datasets)
 
-model = end2end_single_task(
+if not args.test_only:
+    model = end2end_single_task(
                     DGL_g,
                     args,
                     train_loader,
@@ -17,7 +18,6 @@ model = end2end_single_task(
                     test_loader
                     )
 
-if not args.test_only:
     # Define checkpointing callback function
     checkpointing = ModelCheckpoint(filepath=os.path.join(args.checkpoint_path, '{epoch_val_loss:.3f}'),
                                     verbose=True,
