@@ -30,13 +30,12 @@ def objective(trial, args):
     DGL_g = datasets[0].get_dgl_graph()
 
     # Create the new dataset
-    train_loader, test_loader, val_loader = get_loaders(args, datasets)
+    train_loader, _, val_loader = get_loaders(args, datasets)
     model = end2end_single_task(
                         DGL_g,
                         args,
                         train_loader,
-                        val_loader,
-                        test_loader
+                        val_loader
                         )
 
     # Define checkpointing callback function
@@ -80,4 +79,4 @@ else:
         study_name=study_name,
         storage='sqlite:///studies/{}.db'.format(study_name)
     )
-study.optimize(lambda trial: objective(trial, args), n_trials=50)
+study.optimize(lambda trial: objective(trial, args), n_trials=args.trials)

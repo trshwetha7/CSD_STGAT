@@ -37,8 +37,8 @@ def parse_main():
     # 4: Speed estimate; 5: Width estimate.
     parser.add_argument('--test_only', action='store_true')
     # If specified, will only load the checkpoints and test (and val if available).
-    parser.add_argument('--original_density', type=int, default=-1)
-    # When sharing models between densities, use this to indicate original densities
+    parser.add_argument('--update_avg_d', action='store_true')
+    # If specified, will update the avg_d field in pna nets.
 
     """
     General hyper-parameters
@@ -63,6 +63,8 @@ def parse_main():
     # Whether windows will be overlapping when creating data from raw data.
     parser.add_argument('--support_size', type=int, default=80)
     # Specify the size of the support for aby estimation task
+    parser.add_argument('--trials', type=int, default=50)
+    # The number of trials to run bayesian optimization on hyperparams
 
     """
     Dataset generation specifics
