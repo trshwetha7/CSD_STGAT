@@ -21,7 +21,7 @@ Since github doesn't track empty folders, a few important folders will have to b
     ```mkdir studies```
 ## 1. Download dataset
 Run the 'download_dataset.py' file to download:
-```python modules/download_dataset.py```
+```python Data/download_dataset.py```
 It will download all dataset files to the 'Data/ready_data' directory. Make sure you have 20GB space. 
 ## 2. Install the environment provided by us.
 Refer to the part 'Guide to GPU setup'.
