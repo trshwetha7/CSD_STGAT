@@ -1,5 +1,6 @@
 # CSD_graph_detection Description
-This is a project where we try to use simulated EEG signals to detect and predict the symptom called cortical spreading depolarization, or CSD for short. We've formulated and tried to solve the following tasks: 
+This is a project where we try to use simulated EEG signals to detect and predict cortical spreading depolarization, or CSD for short. CSDs propagate across the brain's cortical surface, suppress the neuronal activities, and can cause secondary brain damages after traumatic brain injuries (TBIs) and stroke [1]. We've formulated and tried to solve the following tasks: 
+
 0. Predicting the existence and location of CSD.
 1. Predicting CSD's movement in future.
 2. Predicting CSD's origin.
@@ -115,3 +116,6 @@ python search_hparams.py --task 0 \
         --epochs 10 \
         --trials 50
 ```
+# References
+
+[1] A. Chamanzar, et al. "An algorithm for automated, noninvasive detection of cortical spreading depolarizations based on EEG simulations." IEEE Transactions on Biomedical Engineering 66.4 (2018): 1115-1126.
