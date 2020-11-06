@@ -13,13 +13,15 @@ if not args.test_only:
     if args.resume_training:
         model = end2end_single_task.load_from_checkpoint(args.checkpoint_path_load, 
                     g=DGL_g,
-                    args=args,
-                    temporal_label_only=args.temporal_label_only,
+                    args2=args,
+                    temporal_label_only=False,
                     train_loader=train_loader,
                     val_loader=val_loader,
                     test_loader=test_loader)
         if args.net == 'pna':
             model.update_avg_d(DGL_g)
+        if args.temporal_label_only:
+            model.add_aggregation_layer()
     else:
         model = end2end_single_task(
                 DGL_g,

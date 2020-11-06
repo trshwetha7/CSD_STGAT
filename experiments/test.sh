@@ -1,6 +1,7 @@
+# Pretraining example. When loading pretrained model, will automatically select the hyperparameters. Need to specify 
+# temporal_label_only to add an aggregation layer to it.
 elec=20
-
-python main_lightning.py   --dataset_dir_name full_training_mixed_dataset_EEG_elec_${elec} \
+python main_lightning.py  --dataset_dir_name full_training_mixed_dataset_EEG_elec_${elec} \
                         --test_dataset generic_perf_mixed_dataset_EEG_elec_${elec}  \
                         --val_dataset generic_val_mixed_dataset_EEG_elec_${elec}  \
                         --EEG_elec 20    \
@@ -10,6 +11,4 @@ python main_lightning.py   --dataset_dir_name full_training_mixed_dataset_EEG_el
                         --checkpoint_path_save runs/default     \
                         --temporal_label_only   \
                         --task 0    \
-                        --batch_size 20 \
-                        --extractor_type MS_resnet  \
-                        --dataset_size 10
+                        --batch_size 20

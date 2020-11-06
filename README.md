@@ -79,7 +79,7 @@ python main_lightning --dataset_dir_name xxx    \
                       --val_dataset xxx     \
                       --EEG_elec xxx    \
                       --log_path xxx    \
-                      --checkpoint_path xxx     \
+                      --checkpoint_path_save xxx     \
                       --layers xxx\
                       ...
 ```
@@ -93,10 +93,34 @@ python main_lightning.py --task 0 \
         --test_dataset generic_perf_mixed_dataset_EEG_elec_20  \
         --EEG_elec 20   \
         --test_only  \
-        --checkpoint_path PATH 
+        --checkpoint_path_load PATH 
         
 ```
 You need to specify the correct task, number of EEG sensors,and train, test datasets. Train dataset is not used to train it but to calculate pre-processing, to prevent data leakage from test dataset. It is therefore preferably the training set that you used to train the original model. If you are testing a model using pna network that is trained on a different density than being tested on, you need to add a flag '--update_avg_d'.
+
+# How to keep training checkpoints on real dataset
+If you have a checkpoint trained on simulated dataset and a real dataset that has only tepmoral label, 
+```
+python main_lightning.py  --dataset_dir_name PATH_REAL_DATASET_train \
+                        --test_dataset PATH_REAL_DATASET_test  \
+                        --val_dataset PATH_REAL_DATASET_val \
+                        --EEG_elec 20    \
+                        --log_path runs/default    \
+                        --resume_training \
+                        --checkpoint_path_load PATH_OF_CHECKPOINT \
+                        --checkpoint_path_save PATH_TO_STORE_CHECKPOINT     \
+                        --temporal_label_only   \
+                        --task 0    \
+                        --batch_size 20
+                        ...
+```
+Validation set is optional here.
+
+# How to format the matlab arrays in custom dataset
+If you are using your own dataset, you need to make sure that the matlab files are formated this way. Each episode is in a file N.mat in a folder, where N is the number of episode. N must not be continuous integers and start from 0, for example ```0.mat, 1.mat, ...```. The fields required in each file are:
+* readings: A matrix of size [number_of_electrodes, number_of_time_steps]
+* labels: A matrix either of size [number_of_electrodes, number_of_time_steps] or [1, number_of_time_steps].
+* alphax, alphay, speed_CSD, width: Floats. These four are optional, only needed for speed estimation and width estimation tasks. If not doing these tasks, still need to put a dummy variable in the .mat file.
 
 # How to do hyperparameter search
 This project uses optuna to do Bayesian optimization on the hyperparameters. Hyperparameters are suggested by optuna, the model is trained using said hyperparameters, and the validationn loss is sent to optuna to optimize, it then gives amother set of hyperparameters. 

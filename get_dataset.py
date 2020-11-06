@@ -366,13 +366,9 @@ class DatasetCSD(Dataset):
                         if np.isnan(x_segment.sum()):
                             # Skip if containing padding units
                             break
-                        # D[new_ep_id] = (
-                        #     x_segment,
-                        #     labels[:, t+args.step_feat//2]
-                        # )
                         D[new_ep_id] = (
                             x_segment,
-                            0
+                            labels[:, t+args.step_feat//2]
                         )
                         new_ep_id += 1
                         t += args.step_feat

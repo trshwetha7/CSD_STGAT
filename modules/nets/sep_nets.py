@@ -20,10 +20,8 @@ from argparse import Namespace
 import sklearn
 
 class end2end_single_task(pl.LightningModule):
-    def __init__(self, g, args, temporal_label_only=False, train_loader=None, val_loader=None, test_loader=None):
+    def __init__(self, g, args, args2=None, temporal_label_only=False, train_loader=None, val_loader=None, test_loader=None):
         super(end2end_single_task, self).__init__()
-
-        self.save_hyperparameters(args)
 
         if isinstance(args, dict): # When loading the checkpoint
             # Remove model weights from the namespace
@@ -32,6 +30,9 @@ class end2end_single_task(pl.LightningModule):
                 if not torch.is_tensor(val):
                     new_D[key] = val
             args = Namespace(**new_D)
+            self.save_hyperparameters(args2)
+        else:
+            self.save_hyperparameters(args)
 
         dropout = args.dropout
 
@@ -83,8 +84,14 @@ class end2end_single_task(pl.LightningModule):
                     output_size = 1,
                     dropout = dropout
                 )
-        
+
         self.reset_parameters()
+
+    def add_aggregation_layer(self):
+        self.pool, mult = get_pooling_layer(self.args, self.g, self.args.dropout)
+        assert mult == 1
+        # self.pool.reset_parameters()
+        self.temporal_label_only = True
 
     def train_dataloader(self):
         return self.train_loader
@@ -94,7 +101,7 @@ class end2end_single_task(pl.LightningModule):
 
     def test_dataloader(self):
         return self.test_loader
-    
+
     def update_avg_d(self, g):
         avg_d = get_avg_d(g)
         self.g_layers.update_avg_d(avg_d)
@@ -141,7 +148,6 @@ class end2end_single_task(pl.LightningModule):
             result.log('train_fn', res[2], **shortcut)
             result.log('train_fp', res[3], **shortcut)
         result.log('train_metric', metric, prog_bar=True, **shortcut)
-        print(result)
         return result
 
     def validation_step(self, batch, batch_idx):
