@@ -23,7 +23,8 @@ def parse_main():
     # The random see to use, for reproducibility
     parser.add_argument('--log_path', type=str, default='runs/default_log')
     # The path to store the tensorboardx log.
-    parser.add_argument('--checkpoint_path', type=str, default='checkpoints/defualt_checkpoint')
+    parser.add_argument('--checkpoint_path_save', type=str, default='checkpoints/defualt_checkpoint')
+    parser.add_argument('--checkpoint_path_load', type=str, default='checkpoints/defualt_checkpoint')
     parser.add_argument('--net', type=str, default='pna')
     # The graph network to use after feature extraction.
     # Could be one of: gcn, gat, MLP (Does not use graph).
@@ -39,6 +40,8 @@ def parse_main():
     # If specified, will only load the checkpoints and test (and val if available).
     parser.add_argument('--update_avg_d', action='store_true')
     # If specified, will update the avg_d field in pna nets.
+    parser.add_argument('--temporal_label_only', action='store_true')
+    parser.add_argument('--resume_training', action='store_true')
 
     """
     General hyper-parameters

@@ -20,7 +20,7 @@ from argparse import Namespace
 import sklearn
 
 class end2end_single_task(pl.LightningModule):
-    def __init__(self, g, args, train_loader=None, val_loader=None, test_loader=None):
+    def __init__(self, g, args, temporal_label_only=False, train_loader=None, val_loader=None, test_loader=None):
         super(end2end_single_task, self).__init__()
 
         self.save_hyperparameters(args)
@@ -34,6 +34,8 @@ class end2end_single_task(pl.LightningModule):
             args = Namespace(**new_D)
 
         dropout = args.dropout
+
+        self.temporal_label_only = temporal_label_only
         self.args = args
         self.g = g
         self.task = args.task
@@ -53,13 +55,16 @@ class end2end_single_task(pl.LightningModule):
             mult = 1
         if args.task <= 1:
             self.g_layers = get_graph_layers(g, out_size, args.net, args.layers, args.hiddens, args.hiddens, dropout)
+            if self.temporal_label_only:
+                self.pool, mult = get_pooling_layer(args, g, dropout)
+                assert mult == 1
             self.res_MLP = MLP(
                 in_feature = args.hiddens,
                 hidden_size = args.hiddens,
                 num_layers = 2,
                 output_size = 2,
                 dropout = dropout
-        )
+            )
         else:
             self.g_layers = get_graph_layers(g, out_size, args.net, args.layers, args.hiddens, args.hiddens, dropout)
             if args.task > 2:
@@ -108,7 +113,9 @@ class end2end_single_task(pl.LightningModule):
         """
         x, y = batch
         y_hat = self(x)
-        y = y.flatten(0, 1)
+
+        if len(y.shape)>1:
+            y = y.flatten(0, 1)
         y = y.to(self.device)
         if self.task <= 1:
             loss, metric, fn, fp = get_loss_and_metric(y_hat, y)
@@ -134,6 +141,7 @@ class end2end_single_task(pl.LightningModule):
             result.log('train_fn', res[2], **shortcut)
             result.log('train_fp', res[3], **shortcut)
         result.log('train_metric', metric, prog_bar=True, **shortcut)
+        print(result)
         return result
 
     def validation_step(self, batch, batch_idx):
@@ -200,6 +208,8 @@ class end2end_single_task(pl.LightningModule):
         raw_feat = self.extractor(x)
         if self.task <= 1:
             h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'].to(self.device))
+            if self.temporal_label_only:
+                h = self.pool(g, h)
             res = self.res_MLP(h)
             res = F.log_softmax(res, dim=1)
         elif self.task > 2:
@@ -362,7 +372,7 @@ def get_loss_and_metric(y_pred, y_true):
         score = torch.tensor(cohen_kappa_score(y_pred.cpu().numpy(), y_true.cpu().numpy()), device=y_pred.device)
     if torch.isnan(score):
         # Cohen's kappa can't return 1
-        score.data = 1
+        score.data = torch.tensor(1.0, dtype=float, device=y_pred.device)
 
     true_negative = torch.logical_and(y_pred==0, y_true==0).float().sum()
     true_positive = torch.logical_and(y_pred==1, y_true==1).float().sum()

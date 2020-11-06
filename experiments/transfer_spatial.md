@@ -1,0 +1,1 @@
+In order to transfer learning, first train with temporal and spatial labels on simulated dataset, then load the checkpoint, and train on the training set with the flag of '--temporal_label_only'.

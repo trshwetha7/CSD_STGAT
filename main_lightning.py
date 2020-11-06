@@ -10,22 +10,32 @@ datasets, args, DGL_g = parse_main()
 train_loader, test_loader, val_loader = get_loaders(args, datasets)
 
 if not args.test_only:
-    model = end2end_single_task(
-                    DGL_g,
-                    args,
-                    train_loader,
-                    val_loader,
-                    test_loader
-                    )
+    if args.resume_training:
+        model = end2end_single_task.load_from_checkpoint(args.checkpoint_path_load, 
+                    g=DGL_g,
+                    args=args,
+                    temporal_label_only=args.temporal_label_only,
+                    train_loader=train_loader,
+                    val_loader=val_loader,
+                    test_loader=test_loader)
+        if args.net == 'pna':
+            model.update_avg_d(DGL_g)
+    else:
+        model = end2end_single_task(
+                DGL_g,
+                args,
+                train_loader,
+                val_loader,
+                test_loader
+                )
 
     # Define checkpointing callback function
-    checkpointing = ModelCheckpoint(filepath=os.path.join(args.checkpoint_path, '{epoch_val_loss:.3f}'),
+    checkpointing = ModelCheckpoint(filepath=os.path.join(args.checkpoint_path_save, '{epoch_val_loss:.3f}'),
                                     verbose=True,
                                     save_top_k=1)
 
     # Define trainer
-    trainer = pl.Trainer(auto_scale_batch_size='power' if args.auto_find_batch_size else False,
-                        default_root_dir=args.log_path,
+    trainer = pl.Trainer(default_root_dir=args.log_path,
                         fast_dev_run=args.fast_dev_run,
                         gpus=args.gpus,
                         num_nodes=args.nodes,
@@ -55,7 +65,7 @@ else:
                         num_nodes=args.nodes,
                         distributed_backend='ddp' if args.gpus>0 else None)
 
-    path = args.checkpoint_path
+    path = args.checkpoint_path_load
     model = end2end_single_task.load_from_checkpoint(path, g=DGL_g, test_loader=test_loader)
 
     print('Loading checkpoint from '+path+'.')
