@@ -91,8 +91,9 @@ python main_lightning.py --task 0 \
         --dataset_dir_name full_training_mixed_dataset_EEG_elec_20 \
         --test_dataset generic_perf_mixed_dataset_EEG_elec_20  \
         --EEG_elec 20   \
-        --checkpoint_path PATH  \
-        --test_only
+        --test_only  \
+        --checkpoint_path PATH 
+        
 ```
 You need to specify the correct task, number of EEG sensors,and train, test datasets. Train dataset is not used to train it but to calculate pre-processing, to prevent data leakage from test dataset. It is therefore preferably the training set that you used to train the original model. If you are testing a model using pna network that is trained on a different density than being tested on, you need to add a flag '--update_avg_d'.
 

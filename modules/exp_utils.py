@@ -22,8 +22,8 @@ def base_alt(trial, args):
         args.n_neighb = trial.suggest_int('n_neighb', 2, 10)
     args.extractor_type = trial.suggest_categorical('extractor', ['MS_resnet','inception']) # excluding resnet for now
 
-    args.log_path = 'runs/elec{}_task{}_trial{}_layer{}_hid{}_lr{:.4f}_net{}_ext{}_wtdc{:.4f}_neigh{}'.format(
-        args.EEG_elec, args.task, trial.number, args.layers, args.hiddens, args.learning_rate, args.net, args.extractor_type, 
+    args.log_path = 'runs/elec{}_task{}_archive/elec{}_task{}_trial{}_layer{}_hid{}_lr{:.4f}_net{}_ext{}_wtdc{:.4f}_neigh{}'.format(
+        args.EEG_elec, args.task, args.EEG_elec, args.task, trial.number, args.layers, args.hiddens, args.learning_rate, args.net, args.extractor_type, 
         args.weight_decay, args.n_neighb
     )
     args.checkpoint_path = args.log_path + '/checkpoint'
