@@ -1,7 +1,7 @@
 
-for elec in 32
+for elec in 20
 do
-        for task in 3  
+        for task in 0  
         do
                 python search_hparams.py --task ${task} \
                         --dataset_dir_name full_training_mixed_dataset_EEG_elec_${elec} \

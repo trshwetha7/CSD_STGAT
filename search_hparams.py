@@ -32,10 +32,10 @@ def objective(trial, args):
     # Create the new dataset
     train_loader, _, val_loader = get_loaders(args, datasets)
     model = end2end_single_task(
-                        DGL_g,
-                        args,
-                        train_loader,
-                        val_loader
+                        g=DGL_g,
+                        args=args,
+                        train_loader=train_loader,
+                        val_loader=val_loader
                         )
 
     # Define checkpointing callback function
@@ -51,10 +51,7 @@ def objective(trial, args):
                         min_epochs=5,
                         max_epochs=args.epochs,
                         distributed_backend='ddp' if args.gpus>0 else None,
-                        checkpoint_callback=checkpointing,
-                        early_stop_callback=PyTorchLightningPruningCallback(
-                                                    trial,
-                                                    monitor='epoch_val_loss'))
+                        checkpoint_callback=checkpointing)
 
     # Train
     trainer.fit(model)
