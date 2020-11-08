@@ -69,6 +69,9 @@ else:
 
     path = args.checkpoint_path_load
     model = end2end_single_task.load_from_checkpoint(path, g=DGL_g, test_loader=test_loader)
-
     print('Loading checkpoint from '+path+'.')
+
+    if args.net == 'pna' and args.update_avg_d:
+        model.update_avg_d(DGL_g)
+
     trainer.test(model=model)
