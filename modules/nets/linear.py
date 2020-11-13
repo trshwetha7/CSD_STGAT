@@ -28,9 +28,10 @@ class MLP(nn.Module):
         for i in range(num_layers-1):
             self.lins.append( nn.Linear(hidden_size, hidden_size) )
             self.bns.append( nn.BatchNorm1d(hidden_size) )
-        self.lin_fin = nn.Linear( hidden_size, output_size )
+        self.lin_fin = nn.Linear( hidden_size, output_size, bias=False )
     
-    def forward(self, x):
+    def forward(self, h, *args, **kwargs):
+        x = h
         if len(x.shape)>2:
             if x.shape[2] == 1:
                 x = x.squeeze(2)

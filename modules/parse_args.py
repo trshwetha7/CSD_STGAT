@@ -1,181 +1,192 @@
 import argparse
 import torch
-import numpy as np 
+import numpy as np
 import random
 from get_dataset import DatasetCSD
-from train_eval import paddings
+import pytorch_lightning as pl
+from pytorch_lightning import seed_everything
 
 def parse_main():
     parser = argparse.ArgumentParser()
+
     """
-    Parameters for the problem.
+    General setup of problem
     """
+    parser.add_argument('--epochs', type=int, default=30)
+    parser.add_argument('--gpus', type=int, default=1)
+    parser.add_argument('--nodes', type=int, default=1)
+    parser.add_argument('--fast_dev_run', action='store_true')
+    parser.add_argument('--EEG_elec', type=int, default=-1)
+    parser.add_argument('--patient', type=int, default=-1)
+    parser.add_argument('--custom_sensor_loc', type=str, default=None)
     parser.add_argument('--seed', type=int, default=555)
-    parser.add_argument('--log_path', type=str, default='runs/')
-    parser.add_argument('--visualize', action='store_true')  # true with flag; false without flag
-    parser.add_argument('--viz_path', type=str, default='visualizations/default')
-    parser.add_argument('--no_shuffle_steps', action='store_false')
-    parser.add_argument('--window_len', type=int, default=100)
-    parser.add_argument('--folds', type=int, default=4)  # note: folds >= 3
-    parser.add_argument('--epochs', type=int, default=500)  # Cap
-    parser.add_argument('--batch_size', type=int, default=128)
-    parser.add_argument('--lr', type=float, default=0.00025)
-    parser.add_argument('--lr_decay_factor', type=float, default=0.5)
-    parser.add_argument('--lr_decay_step_size', type=int, default=35)
+    # The random see to use, for reproducibility
+    parser.add_argument('--log_path', type=str, default='runs/default_log')
+    # The path to store the tensorboardx log.
+    parser.add_argument('--checkpoint_path_save', type=str, default='checkpoints/defualt_checkpoint')
+    # The path to load checkpoint from
+    parser.add_argument('--checkpoint_path_load', type=str, default='checkpoints/defualt_checkpoint')
+    # The path to save checkpoint to
+    parser.add_argument('--net', type=str, default='pna')
+    # The graph network to use after feature extraction.
+    # Could be one of: gcn, gat, MLP (Does not use graph).
+    parser.add_argument('--step_feat', type=int, default=70)
+    # The number of time steps to include as input
+    parser.add_argument('--step_ahead', type=int, default=15)
+    # The number of time steps to look ahead when generating the prediction ground truth.
+    parser.add_argument('--task', type=int, default=0)
+    # The task to perform, 0-5.
+    # 0: Classification; 1: prediction; 2: X origin estimate; 3: Y origin estimate;
+    # 4: Speed estimate; 5: Width estimate.
+    parser.add_argument('--test_only', action='store_true')
+    # If specified, will only load the checkpoints and test (and val if available).
+    parser.add_argument('--update_avg_d', action='store_true')
+    # If specified, will update the avg_d field in pna nets.
+    parser.add_argument('--temporal_label_only', action='store_true')
+    # If the dataset has only tmeporal label, specify this.
+    parser.add_argument('--resume_training', action='store_true')
+
+    """
+    General hyper-parameters
+    """
+    parser.add_argument('--learning_rate', type=float, default=0.00025)
+    parser.add_argument('--batch_size', type=int, default=50)
+    # Minibatch GD
+    parser.add_argument('--auto_find_batch_size', action='store_true')
+    # Use this flag to automatically find the largest batch size possible
     parser.add_argument('--weight_decay', type=float, default=0.0005)
-    # Can be right, left, valid_right, valid_left, valid_mid
-    parser.add_argument('--padding', type=str, default='valid_mid')
-    parser.add_argument('--dataset_size', type=int, default=3)
-    parser.add_argument('--no_weight_balancing', action='store_false')
-    parser.add_argument('--no_v_shuffle', action='store_true')
-    parser.add_argument('--classes', type=int, default=2)  # 2,3,4
-    parser.add_argument('--save_model', type=str, default='trained_model/model.pt')
-    parser.add_argument('--net', type=str, default='RES')
-    parser.add_argument('--parallel', action='store_true')  
-    parser.add_argument('--step_feat', type=int, default=100)
-    parser.add_argument('--conditional', action='store_true')
-    parser.add_argument('--pred_len', type=int, default=300)
+    # The weight for l2 penalization of weight
+    parser.add_argument('--decay_patience', type=int, default=4)
+    # If validation loss stagnates for this number of epochs, will decay the lr by half
+    parser.add_argument('--loss_type', type=str, default='mse_nll')
+    # The loss type to use for origin estimation task
+    parser.add_argument('--alpha', type=float, default=0.999)
+    # Constant for loss type to tweak.
+    # When loss_type == mse_nll, alpha controls the weight of nll loss. 
+    parser.add_argument('--subsampling', type=int, default=3)
+    # The ratio to subsample the raw data when preprocessing.
+    parser.add_argument('--overlap_window', action='store_true')
+    # Whether windows will be overlapping when creating data from raw data.
+    parser.add_argument('--support_size', type=int, default=80)
+    # Specify the size of the support for aby estimation task
+    parser.add_argument('--trials', type=int, default=50)
+    # The number of trials to run bayesian optimization on hyperparams
 
-    # Parameter estimation part
-    parser.add_argument('--joint_estimate', action='store_true')
-    parser.add_argument('--joint_est_net', type=str, default='MLP')
-    parser.add_argument('--joint_in_layer', type=int, default=3)
-    parser.add_argument('--joint_est_quantized', action='store_true')
-    parser.add_argument('--normalize_params', action='store_true')
-    parser.add_argument('--est_net_hiddens', type=int, default=512)
-    parser.add_argument('--est_net_layers', type=int, default=4)
+    """
+    Dataset generation specifics
+    """
+    parser.add_argument('--dataset_dir_name', type=str, default='full_training_dataset_EEG_elec_20_Subject_124')
+    # The name of the directory that contains the training data in Data/ready_data/.
+    # Even if you are not training, still need to include since need to use training
+    # data statistics to transform test or val set.
+    parser.add_argument('--test_dataset', type=str, default=None)
+    # Directory for test dataset. Similar to training set.
+    parser.add_argument('--val_dataset', type=str, default=None)
+    # If it's not None, will do cross validation.
+    parser.add_argument('--dataset_size', type=int, default=-1)
+    # The number of epochs to include in training set. Leave at -1 to load all.
 
-    # Dataset generation specifics
-    parser.add_argument('--dataset_dir_name', type=str, default='Subject_1_elec_256_speed_8.00_width_6.00_noise_perc_0.70')
-    parser.add_argument('--EEG_elec', type=int, default=256)
-
-    # Graph formation parameters
-    parser.add_argument('--graph_type', type=str, default='thresholded_gaussian')
+    """
+    Graph formation parameters
+    """
+    parser.add_argument('--graph_type', type=str, default='knn')
+    # One of knn or thresholded_gaussian
     parser.add_argument('--g_threshold', type=float, default=30)
-    parser.add_argument('--normalize', type=str, default='norm_lap')
+    # The threshold for forming the graph when using thresholded gaussian
+    parser.add_argument('--normalize', type=str, default=None)
+    # what type of graph normalization to use.
     parser.add_argument('--hessian_param', type=float, default=None)
-    parser.add_argument('--self_loop', action='store_true')
+    parser.add_argument('--no_self_loop', action='store_true')
+    # Specify this flag to remove the self loop. (diagonal = 0)
+    parser.add_argument('--n_neighb', type=int, default=3)
+    # Number of neighbors when using knn graph
 
-    # ResNet hyperparameters
-    parser.add_argument('--resnet_block', type=str, default='basic')  # Or bottleneck
-    parser.add_argument('--resnet_structure', type=str, default='1,1,1')
-    # Comma delimited list, 4>length>0
-    parser.add_argument('--resnet_filter_len', type=int, default=3)  # has to be odd
-    parser.add_argument('--resnet_inplanes', type=int, default=16)
+    """
+    ResNet hyperparameters
+    """
+    parser.add_argument('--resnet_type', type=str, default='18')
+    # The type of resnet to use. one of 18, 34, 50, 101
 
-    # InceptionTime hyperparameters
-    parser.add_argument('--inception_kernel_size', type=str, default='3,7,11')   # Comma delimited list, length=3
-    parser.add_argument('--residual', action='store_true')
-
-    # LSTM hyperparameters
-    parser.add_argument('--lstm_bidirectional', action='store_true')
-
-    # Shared hyperparameters
-    parser.add_argument('--layers', type=int, default=4)
+    """
+    Network structure hyperparameters
+    """
+    parser.add_argument('--extractor_type', type=str, default='resnet')
+    # The type of extractor to use. One of MS_resnet, resnet, inception.
+    parser.add_argument('--layers', type=int, default=2)
+    # The number of layers to use in the graph neural network
     parser.add_argument('--hiddens', type=int, default=512)
+    # The number of hidden units in the grpah neural network.
     parser.add_argument('--dropout', type=float, default=0.5)
-    parser.add_argument('--heads', type=int, default=6)
-    parser.add_argument('--activation', type=str, default='relu')
-    parser.add_argument('--embedding_size', type=int, default=10)
-    parser.add_argument('--use_embeddings', action='store_true')
-    parser.add_argument('--use_residual', action='store_true')
-    parser.add_argument('--attn_dropout', type=float, default=0.3)
-    parser.add_argument('--negative_slope', type=float, default=0.002)
-    parser.add_argument('--k', type=int, default=2)
-    parser.add_argument('--aggregation', type=str, default='mean')
-    parser.add_argument('--readout_type', type=str, default='mean')
+    # The probability of dropout in the graph neural network and possibly MLP
+    parser.add_argument('--readout_type', type=str, default='GlobalAttention')
+    # The function to use to aggregate node embeddings. 
+    # One of: 'GlobalAttention', 'set2set', 'min_max_mean_std'
 
-    # Pre-processing options
-    parser.add_argument('--dft', action='store_true')
-    parser.add_argument('--no_denoise', action='store_false')
-    # Tuning parameter for graph denoising
-    parser.add_argument('--alpha', type=float, default=1.0)
-    parser.add_argument('--transform', type=str, default='standard,normal')
-    parser.add_argument('--append_diff_feat', action='store_true')
+    """
+    Pre-processing options
+    """
+    parser.add_argument('--transform', type=str, default='normal,standard')
+    # The type of pre-processing to do. 
+    # Any combination of normal and standard. (can be empty)
 
-    # Neighborhood sampling hyperparameters
-    parser.add_argument('--use_neighb_sampling', action='store_true')
-    parser.add_argument('--top_eig', type=int, default=0)
-    parser.add_argument('--neighb_size', type=int, default=2)
-    parser.add_argument('--no_neighb_GFT', action='store_true')
-    parser.add_argument('--neighb_aggre', type=str, default='mean')
     args = parser.parse_args()
-
-
-    struc_lst = [int(item) for item in args.resnet_structure.split(',')]
-    ker_lst = [int(item) for item in args.inception_kernel_size.split(',')]
-    # Parse the structure list for resnet and inception
-
-    node_num_per_graph = args.EEG_elec
     invalid_tail = 80
-    sequence_len = 749 - invalid_tail
 
     """
     Reproducibility
     """
-    seed = args.seed
-    torch.manual_seed(seed)
-    torch.cuda.manual_seed(seed)
-    torch.cuda.manual_seed_all(seed)
-    np.random.seed(seed)
-    random.seed(seed)
-    torch.manual_seed(seed)
-    torch.backends.cudnn.benchmark = False
-    torch.backends.cudnn.deterministic = True
-
-    padding_dict = {
-        'valid_mid': paddings.valid_mid,
-        'valid_left': paddings.valid_left,
-        'valid_right': paddings.valid_right,
-        'left': paddings.left,
-        'right': paddings.right
-    }
-    padding = padding_dict[args.padding]
+    seed_everything(args.seed)
 
     """
     Load and preprocess dataset
     """
-    if args.dataset_size == -1:
-        episodes = []
-    else:
-        episodes = list(range(args.dataset_size))
+    episodes = list(range(args.dataset_size))
 
+    # argument dict for graph formation
     g_params = {
         'type': args.graph_type,
+        'n_neighb': args.n_neighb,
         'normalize': args.normalize,
         'threshold': args.g_threshold,
-        'self_loop': args.self_loop,
+        'self_loop': not args.no_self_loop,
         'hessian_param': args.hessian_param
     }
 
+    # argument dict for dataset formation
     dataset_params = {
-        'dataset_dir':args.dataset_dir_name,
-        'EEG_elec':args.EEG_elec
+        'dataset_dir': args.dataset_dir_name,
+        'subsampling': args.subsampling
     }
 
-    dataset = DatasetCSD(episode_lst=episodes,
+    train_dataset = DatasetCSD(episode_lst=episodes,
                         dataset_params=dataset_params,
-                        alpha=args.alpha,
                         invalid_tail=invalid_tail,
                         transform=args.transform,
                         g_params=g_params)
-    # If don't want to unload all 50 episodes, specify 'max_episodes = 20' for dataset init call, e.g.
+    DGL_g = train_dataset.get_dgl_graph()
 
-    in_feat, classes, mult, weight_balancing, DGL_g, g, V = dataset.process_arguments(args)
+    if args.test_dataset is not None:
+        dataset_params['dataset_dir'] = args.test_dataset
+        test_dataset = DatasetCSD(episode_lst=episodes,
+                            dataset_params=dataset_params,
+                            invalid_tail=invalid_tail,
+                            transform=args.transform,
+                            g_params=g_params)
+    else:
+        test_dataset = None
 
-    args_dict = {
-        'args': args,
-        'in_feat': in_feat,
-        'classes': classes,
-        'mult': mult,
-        'weight_balancing': weight_balancing,
-        'DGL_g': DGL_g,
-        'g': g,
-        'V': V,
-        'struc_lst': struc_lst,
-        'ker_lst': ker_lst,
-        'padding':padding,
-        'node_num_per_graph': node_num_per_graph,
-        'sequence_len': sequence_len
-    }
-    return dataset, args_dict
+    if args.val_dataset is not None:
+        dataset_params['dataset_dir'] = args.val_dataset
+        val_dataset = DatasetCSD(episode_lst=episodes,
+                            dataset_params=dataset_params,
+                            invalid_tail=invalid_tail,
+                            transform=args.transform,
+                            g_params=g_params)
+    else:
+        val_dataset = None
+
+    # Transform test, val dataset if available using the stat of training set
+    train_dataset.transform_dataset(test_dataset, val_dataset)
+    datasets = [train_dataset, test_dataset, val_dataset]
+
+    return datasets, args, DGL_g

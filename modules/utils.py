@@ -1,17 +1,27 @@
 import dgl
 import scipy
 import numpy as np
-from sklearn.model_selection import KFold
 import torch
-import torch.nn.functional as F
-import warnings
-from sklearn.metrics import cohen_kappa_score
+from torch.utils.data import DataLoader
+from pytorch_lightning.callbacks import Callback
+from mat73 import loadmat as loadmat73
 
-def stack_batch_graph(x,adj):
+
+def stack_batch_graph(x, adj):
+    """ 
+    Function to batching graph.
+
+    Arguments:
+        x: The data. must be a numpy or pytorch tensor/array/matrix
+        adj: The graph. Could be a tensor adjacency matrix or dgl graph
+    Returns:
+        batched_adj: The batched graph. Same type as adj
+    """
     if isinstance(adj, np.ndarray):
         N = adj.shape[0]
     else:
         N = adj.number_of_nodes()
+
     assert x.shape[0] % N == 0
 
     num_graphs = x.shape[0] // N
@@ -23,24 +33,6 @@ def stack_batch_graph(x,adj):
         batched_adj = dgl.batch(graph_lst)
 
     return batched_adj
-
-
-def k_fold(dataset, folds):
-    skf = KFold(folds, shuffle=True, random_state=12345)
-
-    test_indices, train_indices = [], []
-    for _, idx in skf.split(torch.zeros(len(dataset))):
-        test_indices.append(torch.from_numpy(idx).to(torch.long))
-
-    val_indices = [test_indices[i - 1] for i in range(folds)]
-
-    for i in range(folds):
-        train_mask = torch.ones(len(dataset), dtype=torch.bool)
-        train_mask[test_indices[i]] = 0
-        train_mask[val_indices[i]] = 0
-        train_indices.append(train_mask.nonzero().view(-1))
-
-    return train_indices, test_indices, val_indices
 
 
 def print_progress_bar(
@@ -75,196 +67,98 @@ def print_progress_bar(
         print()
 
 
-def train_model(train_loader, optim, epoch, epochs, writer, model, args, weight_balancing, device, ep=-1):
-    print_progress_bar(0,
-                len(train_loader),
-                prefix='Training progress:\t',
-                suffix='At epoch {}'.format(epoch),
-                length=50)
-    model.train()
+def load_sensor_loc(args):
+    """ 
+    Function to load sensor_loc files. Which file to load will depend on
+    the EEG_elec, patient variable in args. When patient is set to -1, will
+    load patient 1,2 and 4's headmodel and average them. The base directory 
+    is stored in base_path variable.
+    Alternatively, if the custom_sensor_loc flag is not None, then will load the file 
+    specified by that string variable.
 
-    pred_loss_tot = 0
-    est_loss_tot = 0
-    pred_metric_tot = 0
-    est_metric_tot = 0
-    false_negative_tot = 0
-    false_positive_tot = 0
-    tot_batches = 0
-    tot_elem = 0
-
-    for data in train_loader:
-        print_progress_bar(tot_batches,
-            len(train_loader),
-            prefix='Training progress:\t',
-            suffix='At epoch {}'.format(epoch),
-            length=50)
-        x = data['x'].to(device).long()
-        y_true = data['y'].to(device).long()
-        y_true = torch.flatten(y_true, 0, 1)
-
-        optim.zero_grad()
-
-        if args.joint_estimate:
-            y_pred, y_est = model(x)
+    Arguments: 
+        args: The argument object that contains the namespace of input args
+    Returns:
+        res: A [num_elec, 2] torch tensor that contains the alpha x, y location
+            of electrodes.
+    """
+    base_path = './Data/matlab_data_generation/'
+    if args.custom_sensor_loc is None:
+        if args.patient == -1:
+            temp_x = np.zeros((args.EEG_elec, 1))
+            temp_y = np.zeros((args.EEG_elec, 1))
+            patient_list = [1, 2, 4]
+            for patient_id in patient_list:
+                temp = loadmat73(base_path+'sensor_locs_alphax_alphay_{}_{}.mat'.format(patient_id, args.EEG_elec))
+                temp_x += np.expand_dims(temp['Alpha_x'], 1)
+                temp_y += np.expand_dims(temp['Alpha_y'], 1)
+            temp_x = temp_x / len(patient_list)
+            temp_y = temp_y / len(patient_list)
         else:
-            y_pred = model(x)
-
-        pred_loss = F.nll_loss(
-                        y_pred,
-                        y_true,
-                        weight=weight_balancing
-                        )
-        y_pred = torch.argmax(y_pred, dim=1)
-        with warnings.catch_warnings():
-            # Ignore the runtime errors caused by 100% correct
-            warnings.simplefilter("ignore")
-            score = cohen_kappa_score(
-                                torch.flatten(y_pred).cpu().numpy(),
-                                torch.flatten(y_true).cpu().numpy()
-                                )
-        if np.isnan(score):
-            # Cohen's kappa can't return 1
-            pred_metric_tot += 1
-        else:
-            pred_metric_tot += score
-        false_negative_tot += torch.logical_and(y_pred==0, y_true!=0).float().sum().detach()
-        false_positive_tot += torch.logical_and(y_pred!=0, y_true==0).float().sum().detach()
-        tot_elem += y_pred.numel()
-        tot_batches += 1
-
-        if args.joint_estimate:
-            true_width = data['width'].to(device).float().unsqueeze(1)
-            true_speed = data['speed'].to(device).float().unsqueeze(1)
-            true_x = data['alphax'].to(device).float().unsqueeze(1)
-            true_y = data['alphay'].to(device).float().unsqueeze(1)
-            true_est = torch.cat([true_width, true_speed, true_x, true_y], dim=1)
-
-            if args.joint_est_quantized:
-                raise NotImplementedError
-            else:
-                # Un-quantized regressive estimation of parameters
-                est_loss = F.mse_loss(y_est, true_est)
-
-            writer.add_scalar('train/diff_width_epoch_'+str(epoch), (y_est[:, 0]-true_est[:, 0]).abs().sum()/y_est.shape[0], tot_batches)
-            writer.add_scalar('train/diff_speed_epoch_'+str(epoch), (y_est[:, 1]-true_est[:, 1]).abs().sum()/y_est.shape[0], tot_batches)
-            writer.add_scalar('train/diff_alphax_epoch_'+str(epoch), (y_est[:, 2]-true_est[:, 2]).abs().sum()/y_est.shape[0], tot_batches)
-            writer.add_scalar('train/diff_alphay_epoch_'+str(epoch), (y_est[:, 3]-true_est[:, 3]).abs().sum()/y_est.shape[0], tot_batches)
-
-            loss = est_loss + pred_loss
-
-        else:
-            loss = pred_loss
-
-        pred_loss_tot += pred_loss.detach()
-        if args.joint_estimate:
-            est_loss_tot += est_loss.detach()
-
-        loss.backward()
-        optim.step()
-
-    writer.add_scalar('train/pred_loss', pred_loss_tot/tot_batches, epoch)
-    if args.joint_estimate:
-        writer.add_scalar('train/est_loss', est_loss_tot/tot_batches, epoch)
-    writer.add_scalar('train/pred_metric', pred_metric_tot/tot_batches, epoch)
-    writer.add_scalar('train/false_neg', false_negative_tot/tot_elem, epoch)
-    writer.add_scalar('train/false_pos', false_positive_tot/tot_elem, epoch)
-    res = {'avg_est_loss': est_loss_tot.item()/tot_batches,
-           'avg_pred_metric': pred_metric_tot.item()/tot_batches}
+            temp = loadmat73(base_path+'sensor_locs_alphax_alphay_{}_{}.mat'.format(args.patient, args.EEG_elec))
+            temp_x = np.expand_dims(temp['Alpha_x'], 1)
+            temp_y = np.expand_dims(temp['Alpha_y'], 1)
+        res = torch.tensor(np.concatenate([temp_x, temp_y], axis=1))
+    else:
+        temp = loadmat73(args.custom_sensor_loc)
+        temp_x = np.expand_dims(temp['Alpha_x'], 1)
+        temp_y = np.expand_dims(temp['Alpha_y'], 1)
+        res = torch.tensor(np.concatenate([temp_x, temp_y], axis=1))
+    res = res.float()
     return res
 
 
-def test_model(test_loader, optim, epoch, epochs, writer, model, args, weight_balancing, device, ep=-1):
-    model.eval()
-    print_progress_bar(0,
-                len(test_loader),
-                prefix='Testing progress:\t',
-                suffix='At epoch {}'.format(epoch),
-                length=50)
+def get_support(args):
+    """
+    The function that creates the support for estimation of speed and width.
+    The support for both tasks are calculated from a linear discretization of
+    an interval. How many chunks to split into is specified by the variable support_size.
 
-    pred_loss_tot = 0
-    est_loss_tot = 0
-    pred_metric_tot = 0
-    est_metric_tot = 0
-    false_negative_tot = 0
-    false_positive_tot = 0
-    tot_batches = 0
-    tot_elem = 0
-
-    for data in test_loader:
-        print_progress_bar(tot_batches,
-            len(test_loader),
-            prefix='Testing progress:\t',
-            suffix='At epoch {}'.format(epoch),
-            length=50)
-        x = data['x'].to(device).long()
-        y_true = data['y'].to(device).long()
-        y_true = torch.flatten(y_true, 0, 1)
-
-        if args.joint_estimate:
-            with torch.no_grad():
-                y_pred, y_est = model(x)
+    Arguments:
+        args: The argument object that contains the namespace of input args.
+    Returns:
+        support: The support calculated. A tensor of size [support_size, ]
+    """
+    if args.task == 2:
+        support = load_sensor_loc(args)
+    else:
+        if args.task == 3:
+            start = 0.0
+            end = 7.0
         else:
-            with torch.no_grad():
-                y_pred = model(x)
+            start = 0.0
+            end = 9.0
+        support = torch.linspace(start=start,
+                                 end=end,
+                                 steps=args.support_size).unsqueeze(0)
+    return support
 
-        pred_loss = F.nll_loss(
-                        y_pred,
-                        y_true,
-                        weight=weight_balancing
-                        )
-        y_pred = torch.argmax(y_pred, dim=1)
-        with warnings.catch_warnings():
-            # Ignore the runtime errors caused by 100% correct
-            warnings.simplefilter("ignore")
-            score = cohen_kappa_score(
-                                torch.flatten(y_pred).cpu().numpy(),
-                                torch.flatten(y_true).cpu().numpy()
-                                )
-        if np.isnan(score):
-            # Cohen's kappa can't return 1
-            pred_metric_tot += 1
+
+def get_loaders(args, datasets):
+    """
+    It takes the dataset objects and creates dataloaders, before 
+    doing some preprocessings. Only the training dataset is shuffled.
+
+    Arguments:
+        args: The argument object that contains the namespace of input args
+        datasets: A list or tuple of available datasets. The first is assumed to be the training set. 
+                  length <= 3
+    Returns:
+        loaders 1,2,3: The loaders in corresponding order of input.
+    """
+    loaders = []
+    assert datasets[0] is not None # Training set can't be None
+    for dataset_id in range(len(datasets)):
+        dataset = datasets[dataset_id]
+        if dataset is not None:
+            dataset_processed = dataset.modify_pred_dataset(args, in_place=False)
+            loaders.append(DataLoader(dataset_processed,
+                                      num_workers=1,
+                                      batch_size=args.batch_size if dataset_id==0 else len(dataset_processed), 
+                                      # finish in one go if not train
+                                      shuffle=(dataset_id == 0),
+                                      pin_memory=True))
         else:
-            pred_metric_tot += score
-        false_negative_tot += torch.logical_and(y_pred==0, y_true!=0).float().sum()
-        false_positive_tot += torch.logical_and(y_pred!=0, y_true==0).float().sum()
-        tot_elem += y_pred.numel()
-        tot_batches += 1
-
-        if args.joint_estimate:
-            # The estimation output will be of size [N (batched),1] for width
-            true_width = data['width'].to(device).float().unsqueeze(1)
-            true_speed = data['speed'].to(device).float().unsqueeze(1)
-            true_x = data['alphax'].to(device).float().unsqueeze(1)
-            true_y = data['alphay'].to(device).float().unsqueeze(1)
-            true_est = torch.cat([true_width, true_speed, true_x, true_y], dim=1)
-            if args.joint_est_quantized:
-                raise NotImplementedError
-            else:
-                # Continuous regressive estimation of parameters
-                est_loss = F.mse_loss(y_est, true_est)
-
-                writer.add_scalar('test/diff_width_epoch_'+str(epoch), (y_est[:, 0]-true_est[:, 0]).abs().sum()/y_est.shape[0], tot_batches)
-                writer.add_scalar('test/diff_speed_epoch_'+str(epoch), (y_est[:, 1]-true_est[:, 1]).abs().sum()/y_est.shape[0], tot_batches)
-                writer.add_scalar('test/diff_alphax_epoch_'+str(epoch), (y_est[:, 2]-true_est[:, 2]).abs().sum()/y_est.shape[0], tot_batches)
-                writer.add_scalar('test/diff_alphay_epoch_'+str(epoch), (y_est[:, 3]-true_est[:, 3]).abs().sum()/y_est.shape[0], tot_batches)
-
-            loss = est_loss + pred_loss
-        else:
-            loss = pred_loss
-
-        pred_loss_tot += pred_loss
-        if args.joint_estimate:
-            est_loss_tot += est_loss
-
-    writer.add_scalar('test/pred_loss', pred_loss_tot/tot_batches, epoch)
-    if args.joint_estimate:
-        writer.add_scalar('test/est_loss', est_loss_tot/tot_batches, epoch)
-        if args.joint_est_quantized:
-            writer.add_scalar('test/est_metric', est_metric_tot/tot_batches, epoch)
-    writer.add_scalar('test/pred_metric', pred_metric_tot/tot_batches, epoch)
-    writer.add_scalar('test/false_neg', false_negative_tot/tot_elem, epoch)
-    writer.add_scalar('test/false_pos', false_positive_tot/tot_elem, epoch)
-
-    res = {'avg_est_loss': est_loss_tot.item() / tot_batches,
-           'avg_pred_metric': pred_metric_tot.item() / tot_batches}
-    return res
+            # When a dataset is not given, just return a None
+            loaders.append(None)
+    return loaders[0], loaders[1], loaders[2]
