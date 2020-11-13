@@ -82,8 +82,6 @@ dependencies:
   - notebook=6.0.3=py37_0
   - numpy=1.18.1=py37h4f9e942_0
   - numpy-base=1.18.1=py37hde5b4d6_1
-  - oct2py=5.2.0=pyh9f0ad1d_0
-  - octave_kernel=0.32.0=pyh9f0ad1d_0
   - olefile=0.46=py37_0
   - openssl=1.1.1h=h516909a_0
   - packaging=20.4=py_0
@@ -163,7 +161,6 @@ dependencies:
     - markdown==3.2.2
     - mat73==0.41
     - oauthlib==3.1.0
-    - octave==0.0.1
     - optuna==2.2.0
     - pbr==5.5.0
     - prettytable==0.7.2
