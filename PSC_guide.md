@@ -7,6 +7,7 @@ This documentation describes how to use PSC Bridges GPU for running CSD experime
 
 If you don't have an XSEDE account yet, please create one from the [XSEDE User Portal](https://portal.xsede.org/my-xsede#/guest). 
 If you successfully create the account, you should be able to log in and see allocation for CSD project.
+
 ![alt text](images/psc_resource.png "resources")
 
 "Bridges GPU AI" is the GPU resources. "Bridges Storage (Pylon)" is the storage resources. The percentage (currently 99%) 
@@ -16,6 +17,7 @@ shows how much computational resources we have left.
 
 Use your PSC username (note: your PSC username is different than your XSEDE username) to ssh. If you don't know your 
 PSC username, you can check from the XSEDE User Portal.
+
 ![alt text](images/username.png "resources")
 
 The command for ssh is (replace USERNAME with your username)
@@ -24,6 +26,7 @@ ssh USERNAME@bridges.psc.xsede.org
 ```
 
 Once you successfully log in, you should see this:
+
 ![alt text](images/login.png "login")
 
 
@@ -59,6 +62,7 @@ Volta16 GPU. When we use ```--gres=gpu:volta32:4```, we are requesting 4 Volta32
 see [Bridges Partitions](https://portal.xsede.org/psc-bridges#running:partitions).
 
 After the request, we need to wait for the allocation:
+
 ![alt text](images/wait.png "wait")
 
 Once your job is dequeued, you can start running the code like you normally do. For guidance on running codes 
