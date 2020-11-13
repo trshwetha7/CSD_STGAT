@@ -12,7 +12,7 @@ layers=4
 joint_in_layer=2
 
 
-for readout in "topk" "mean" "max" "softmax" 
+for readout in "mean" "max" "softmax"  # "topk"
 do
   echo "readout is ${readout}"
   for est_layers in 6 4
