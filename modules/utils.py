@@ -5,10 +5,11 @@ import torch
 from torch.utils.data import DataLoader
 from pytorch_lightning.callbacks import Callback
 from mat73 import loadmat as loadmat73
+from scipy.io import loadmat
 
 def secure_loadmat(path):
     try:
-        f = scipy.io.loadmat(path)
+        f = loadmat(path)
     except NotImplementedError:
         f = loadmat73(path)
     return f
