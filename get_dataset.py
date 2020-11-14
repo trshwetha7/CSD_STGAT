@@ -14,8 +14,7 @@ import scipy
 import sklearn.preprocessing
 import networkx as nx
 from numpy.linalg import norm
-from modules.utils import print_progress_bar, stack_batch_graph
-from scipy.io import loadmat
+from modules.utils import print_progress_bar, stack_batch_graph, secure_loadmat
 
 url_lst = ['https://cmu.box.com/shared/static/aynuwosa6wsm5f2fvrrtughw7xpdpr0t.tar',
             'https://cmu.box.com/shared/static/1w8brbboxnj4pjsjfrmc3yrb3arfrvww.tar',
@@ -276,7 +275,7 @@ class DatasetCSD(Dataset):
 
     def read(self):
         for ep in self.episode_lst:
-            file_mat = loadmat(self.file_dict[ep])
+            file_mat = secure_loadmat(self.file_dict[ep])
             x = torch.tensor(file_mat['readings'], dtype=torch.float)
             y = torch.tensor(file_mat['labels'], dtype=torch.long)
             print_progress_bar(ep + 1,
@@ -434,5 +433,5 @@ class DatasetCSD(Dataset):
             )
 
 def get_dist_mtx(path_dist):
-    mtx = loadmat(path_dist)['dist_mtx']
+    mtx = secure_loadmat(path_dist)['dist_mtx']
     return mtx

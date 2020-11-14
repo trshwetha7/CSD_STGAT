@@ -6,6 +6,12 @@ from torch.utils.data import DataLoader
 from pytorch_lightning.callbacks import Callback
 from mat73 import loadmat as loadmat73
 
+def secure_loadmat(path):
+    try:
+        f = scipy.io.loadmat(path)
+    except NotImplementedError:
+        f = loadmat73(path)
+    return f
 
 def stack_batch_graph(x, adj):
     """ 
@@ -89,18 +95,18 @@ def load_sensor_loc(args):
             temp_y = np.zeros((args.EEG_elec, 1))
             patient_list = [1, 2, 4]
             for patient_id in patient_list:
-                temp = loadmat73(base_path+'sensor_locs_alphax_alphay_{}_{}.mat'.format(patient_id, args.EEG_elec))
+                temp = secure_loadmat(base_path+'sensor_locs_alphax_alphay_{}_{}.mat'.format(patient_id, args.EEG_elec))
                 temp_x += np.expand_dims(temp['Alpha_x'], 1)
                 temp_y += np.expand_dims(temp['Alpha_y'], 1)
             temp_x = temp_x / len(patient_list)
             temp_y = temp_y / len(patient_list)
         else:
-            temp = loadmat73(base_path+'sensor_locs_alphax_alphay_{}_{}.mat'.format(args.patient, args.EEG_elec))
+            temp = secure_loadmat(base_path+'sensor_locs_alphax_alphay_{}_{}.mat'.format(args.patient, args.EEG_elec))
             temp_x = np.expand_dims(temp['Alpha_x'], 1)
             temp_y = np.expand_dims(temp['Alpha_y'], 1)
         res = torch.tensor(np.concatenate([temp_x, temp_y], axis=1))
     else:
-        temp = loadmat73(args.custom_sensor_loc)
+        temp = secure_loadmat(args.custom_sensor_loc)
         temp_x = np.expand_dims(temp['Alpha_x'], 1)
         temp_y = np.expand_dims(temp['Alpha_y'], 1)
         res = torch.tensor(np.concatenate([temp_x, temp_y], axis=1))
