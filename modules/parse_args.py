@@ -47,6 +47,8 @@ def parse_main():
     parser.add_argument('--resume_training', action='store_true')
     parser.add_argument('--invalid_tail', type=int, default=80)
     parser.add_argument('--condensed_dataset', action='store_true')
+    parser.add_argument('--weight_balancing', action='store_true')
+    parser.add_argument('--transfer', action='store_true')
 
     """
     General hyper-parameters

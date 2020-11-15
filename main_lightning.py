@@ -24,11 +24,11 @@ if not args.test_only:
             model.add_aggregation_layer()
     else:
         model = end2end_single_task(
-                DGL_g,
-                args,
-                train_loader,
-                val_loader,
-                test_loader
+                g=DGL_g,
+                args=args,
+                train_loader=train_loader,
+                val_loader=val_loader,
+                test_loader=test_loader
                 )
 
     # Define checkpointing callback function

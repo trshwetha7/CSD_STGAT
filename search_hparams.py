@@ -50,8 +50,8 @@ def objective(trial, args):
                         num_nodes=args.nodes,
                         min_epochs=5,
                         max_epochs=args.epochs,
-                        distributed_backend='ddp' if args.gpus>0 else None,
-                        callbacks=[EarlyStopping(monitor='val_loss')],
+                        distributed_backend=None, #'ddp' if args.gpus>0 else None,
+                        callbacks=[EarlyStopping(verbose=True, patience=10, mode='min')],
                         checkpoint_callback=checkpointing)
 
     # Train

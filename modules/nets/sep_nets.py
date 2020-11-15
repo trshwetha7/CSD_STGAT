@@ -36,7 +36,7 @@ class end2end_single_task(pl.LightningModule):
 
         dropout = args.dropout
 
-        self.temporal_label_only = temporal_label_only
+        self.temporal_label_only = temporal_label_only or args.temporal_label_only
         self.args = args
         self.g = g
         self.task = args.task
@@ -125,14 +125,39 @@ class end2end_single_task(pl.LightningModule):
             y = y.flatten(0, 1)
         y = y.to(self.device)
         if self.task <= 1:
-            loss, metric, fn, fp = get_loss_and_metric(y_hat, y, test=test)
+            loss, metric, fn, fp = get_loss_and_metric(y_hat, y, weight_balancing=self.args.weight_balancing, test=test)
             return (loss, metric, fn, fp)
         else:
             self.support = self.support.to(self.device)
             _, loss, metric = get_est_loss(y, self.args, y_hat, self.support, val=val)
             return (loss, metric)
 
+    def freeze_all(self):
+        for parameter in self.parameters():
+            parameter.requires_grad = False
+    def unfreeze_all(self):
+        for parameter in self.parameters():
+            parameter.requires_grad = True
+    @staticmethod
+    def freeze(module):
+        for parameter in module.parameters():
+            parameter.requires_grad = False
+    @staticmethod
+    def unfreeze(module):
+        for parameter in module.parameters():
+            parameter.requires_grad = True
+
     def training_step(self, batch, batch_idx):
+        if self.args.transfer:
+            if len(self.val_losses) == 0:
+                # TODO: should you reset the classifier?
+                self.freeze_all()
+                self.res_MLP.reset_parameters()
+                self.unfreeze(self.res_MLP)
+            elif len(self.val_losses) >= 5 and self.val_losses[-1]-self.val_losses[-2]<1e-4:
+                # TODO: Test if this transfer is successful.
+                self.unfreeze_all()
+
         res = self.forward_step(batch)
         loss = res[0]
         metric = res[1]
@@ -154,7 +179,7 @@ class end2end_single_task(pl.LightningModule):
         res = self.forward_step(batch, val=True)
         loss = res[0]
         metric = res[1]
-        result = pl.EvalResult(checkpoint_on=loss)
+        result = pl.EvalResult(checkpoint_on=loss, early_stop_on=loss)
         # Set validation loss as the early stopping and
         # checkpointing criterion
         shortcut = {
@@ -274,6 +299,12 @@ def get_pooling_layer(args, g, dropout):
             dropout = dropout
         ))
         mult = 1
+    elif args.readout_type == 'top1':
+        pool = dn.pytorch.SortPooling(1)
+        mult = 1
+    elif args.readout_type == 'mean':
+        pool = dn.pytorch.AvgPooling()
+        mult = 1
     else:
         raise NotImplementedError
     return pool, mult
@@ -362,11 +393,16 @@ def convert_origin_to_real(support, y_est, true_est, args):
 
     return y_est_real, x_dist, y_dist
 
-def get_loss_and_metric(y_pred, y_true, test=False):
-    pred_loss = F.nll_loss(
-                        y_pred,
-                        y_true
-                        )
+def get_loss_and_metric(y_pred, y_true, weight_balancing=False, test=False):
+    if not weight_balancing:
+        pred_loss = F.nll_loss(y_pred,
+                               y_true)
+    else:
+        pred_loss = F.nll_loss(
+                            y_pred,
+                            y_true,
+                            weight=torch.tensor([0.4,1.6],device=y_pred.device)
+                            )
     threshold_pos = 0.5
     y_pred = torch.gt(y_pred[:,1] - y_pred[:,0], threshold_pos - 0.5)
     if test:

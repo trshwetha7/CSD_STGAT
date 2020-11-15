@@ -162,17 +162,7 @@ class DatasetCSD(Dataset):
                 self.set_feature_mtx(data_train, ep)
 
         if test_set is not None:
-            transforms = []
-            if 'standard' in self.transform:
-                transforms.append(sklearn.preprocessing.StandardScaler())
-            if 'normal' in self.transform:
-                transforms.append(sklearn.preprocessing.MinMaxScaler())
-
             for tr in transforms:
-                for ep in test_set.episode_lst:
-                    data_test = test_set.get_feature_mtx(ep).numpy()
-                    tr.partial_fit(data_test[:, :].reshape(-1, 1))
-
                 for ep in test_set.episode_lst:
                     data_test = test_set.get_feature_mtx(ep).numpy()
                     data_test[:, :] = tr.transform(
@@ -181,17 +171,7 @@ class DatasetCSD(Dataset):
                     test_set.set_feature_mtx(data_test, ep)
 
         if val_set is not None:
-            transforms = []
-            if 'standard' in self.transform:
-                transforms.append(sklearn.preprocessing.StandardScaler())
-            if 'normal' in self.transform:
-                transforms.append(sklearn.preprocessing.MinMaxScaler())
-
             for tr in transforms:
-                for ep in val_set.episode_lst:
-                    data_val = val_set.get_feature_mtx(ep).numpy()
-                    tr.partial_fit(data_val[:, :].reshape(-1, 1))
-
                 for ep in val_set.episode_lst:
                     data_val = val_set.get_feature_mtx(ep).numpy()
                     data_val[:, :] = tr.transform(
@@ -298,11 +278,12 @@ class DatasetCSD(Dataset):
         return len(self.episode_lst)
 
     def read(self):
-        for ep in self.episode_lst:
+        for ep_id in range(len(self.episode_lst)):
+            ep = self.episode_lst[ep_id]
             file_mat = secure_loadmat(self.file_dict[ep])
             x = torch.tensor(file_mat['readings'], dtype=torch.float)
             y = torch.tensor(file_mat['labels'], dtype=torch.long)
-            print_progress_bar(ep + 1,
+            print_progress_bar(ep_id + 1,
                                len(self.episode_lst),
                                prefix='Reading files:\t',
                                suffix='Complete',
