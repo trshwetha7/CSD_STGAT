@@ -4,8 +4,7 @@ from modules.nets.sep_nets import end2end_single_task
 from modules.parse_args import parse_main
 from modules.utils import get_loaders
 from modules.exp_utils import alter_arg_01, alter_arg_2, alter_arg_34
-from pytorch_lightning.callbacks import ModelCheckpoint
-from optuna.integration import PyTorchLightningPruningCallback
+from pytorch_lightning.callbacks import ModelCheckpoint, EarlyStopping
 import os
 import numpy as np
 import torch
@@ -43,6 +42,7 @@ def objective(trial, args):
                                     verbose=True,
                                     save_top_k=1) # Only store best model
 
+
     # Define trainer
     trainer = pl.Trainer(default_root_dir=args.log_path,
                         fast_dev_run=args.fast_dev_run,
@@ -51,6 +51,7 @@ def objective(trial, args):
                         min_epochs=5,
                         max_epochs=args.epochs,
                         distributed_backend='ddp' if args.gpus>0 else None,
+                        callbacks=[EarlyStopping(monitor='val_loss')],
                         checkpoint_callback=checkpointing)
 
     # Train

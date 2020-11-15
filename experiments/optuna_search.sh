@@ -8,7 +8,8 @@ do
                         --test_dataset generic_perf_mixed_dataset_EEG_elec_${elec}  \
                         --val_dataset generic_val_mixed_dataset_EEG_elec_${elec}  \
                         --EEG_elec ${elec}   \
-                        --batch_size 15 \
-                        --epochs 10
+                        --batch_size 40 \
+                        --epochs 100 \
+                        --condensed_dataset
         done
 done

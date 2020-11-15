@@ -10,6 +10,7 @@ import os
 import urllib.request
 import tarfile
 import dgl
+import copy
 import scipy
 import sklearn.preprocessing
 import networkx as nx
@@ -29,7 +30,8 @@ class DatasetCSD(Dataset):
             transform='',
             max_episodes=-1,
             invalid_tail=0,
-            g_params={}):
+            g_params={},
+            condense=False):
         """ Creates and initializes a dataset
         """
         super(DatasetCSD, self).__init__()
@@ -67,13 +69,15 @@ class DatasetCSD(Dataset):
                             if name_split[1] != 'mat' or len(name_split) != 2:
                                 continue
                             ep_id = int(name_split[0])
+                            if condense and ep_id % 10 != 0:
+                                continue
                             if ep_id in self.episode_lst or len(self.episode_lst)==0:
                                 # If episodes list was left empty, just load everything
                                 self.file_dict[ep_id] = os.path.join(
                                         root, filename)
 
             if len(self.file_dict) != 0:
-                self.episode_lst = list(range(max(self.file_dict.keys())+1))
+                self.episode_lst = copy.copy(list(self.file_dict.keys()))
             # If list is empty, will download dataset.
             else:
                 # If the required files are not present

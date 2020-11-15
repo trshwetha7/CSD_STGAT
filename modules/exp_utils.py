@@ -17,7 +17,7 @@ def base_alt(trial, args):
     args.weight_decay = trial.suggest_loguniform('weight_decay', 5e-4, 1e-2)
     args.layers = trial.suggest_int('layers', 2, 5)
     args.hiddens = trial.suggest_int('hiddens', 400, 700, 4)
-    args.net = trial.suggest_categorical('net', ['pna', 'MLP']) # Just pna and MLP for now
+    args.net = trial.suggest_categorical('net', ['pna', 'MLP', 'gcn']) # Just pna, gcn and MLP for now
     if args.net != 'MLP': # MLP doesn't use grpah
         args.n_neighb = trial.suggest_int('n_neighb', 2, 10)
     args.extractor_type = trial.suggest_categorical('extractor', ['MS_resnet','inception']) # excluding resnet for now

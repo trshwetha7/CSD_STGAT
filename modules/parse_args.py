@@ -46,6 +46,7 @@ def parse_main():
     # If the dataset has only tmeporal label, specify this.
     parser.add_argument('--resume_training', action='store_true')
     parser.add_argument('--invalid_tail', type=int, default=80)
+    parser.add_argument('--condensed_dataset', action='store_true')
 
     """
     General hyper-parameters
@@ -163,7 +164,8 @@ def parse_main():
                         dataset_params=dataset_params,
                         invalid_tail=invalid_tail,
                         transform=args.transform,
-                        g_params=g_params)
+                        g_params=g_params,
+                        condense=args.condensed_dataset)
     DGL_g = train_dataset.get_dgl_graph()
 
     if args.test_dataset is not None:
