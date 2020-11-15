@@ -14,7 +14,7 @@ import scipy
 import sklearn.preprocessing
 import networkx as nx
 from numpy.linalg import norm
-from modules.utils import print_progress_bar, stack_batch_graph, secure_loadmat
+from modules.utils import print_progress_bar, stack_batch_graph, secure_loadmat, load_sensor_loc
 
 url_lst = ['https://cmu.box.com/shared/static/aynuwosa6wsm5f2fvrrtughw7xpdpr0t.tar',
             'https://cmu.box.com/shared/static/1w8brbboxnj4pjsjfrmc3yrb3arfrvww.tar',
@@ -47,6 +47,7 @@ class DatasetCSD(Dataset):
         self.episode_lst = episode_lst
         self.invalid_tail = invalid_tail
         self.g_params = g_params
+        self.adj = None
 
         if 'subsampling' in dataset_params.keys():
             self.subsampling = dataset_params['subsampling']
@@ -144,36 +145,33 @@ class DatasetCSD(Dataset):
         if 'normal' in self.transform:
             transforms.append(sklearn.preprocessing.MinMaxScaler())
 
-        for ep in self.episode_lst:
-            data_train = self.get_feature_mtx(ep).numpy()
-            for tr in transforms:
+        for tr in transforms:
+            for ep in self.episode_lst:
+                data_train = self.get_feature_mtx(ep).numpy()
                 tr.partial_fit(data_train[:, :].reshape(-1, 1))
 
-        for ep in self.episode_lst:
-            data_train = self.get_feature_mtx(ep).numpy()
-            for tr in transforms:
+            for ep in self.episode_lst:
+                data_train = self.get_feature_mtx(ep).numpy()
                 data_train[:, :] = tr.transform(
                     data_train[:, :].reshape(-1, 1)).reshape(data_train.shape[0], data_train.shape[1])
-            data_train = torch.tensor(data_train)
-            self.set_feature_mtx(data_train, ep)
+                data_train = torch.tensor(data_train)
+                self.set_feature_mtx(data_train, ep)
 
-        if test_set is not None:
-            for ep in test_set.episode_lst:
-                data_test = test_set.get_feature_mtx(ep).numpy()
-                for tr in transforms:
+            if test_set is not None:
+                for ep in test_set.episode_lst:
+                    data_test = test_set.get_feature_mtx(ep).numpy()
                     data_test[:, :] = tr.transform(
                         data_test[:, :].reshape(-1, 1)).reshape(data_test.shape[0], data_test.shape[1])
-                data_test = torch.tensor(data_test)
-                test_set.set_feature_mtx(data_test, ep)
+                    data_test = torch.tensor(data_test)
+                    test_set.set_feature_mtx(data_test, ep)
 
-        if val_set is not None:
-            for ep in val_set.episode_lst:
-                data_val = val_set.get_feature_mtx(ep).numpy()
-                for tr in transforms:
+            if val_set is not None:
+                for ep in val_set.episode_lst:
+                    data_val = val_set.get_feature_mtx(ep).numpy()
                     data_val[:, :] = tr.transform(
                         data_val[:, :].reshape(-1, 1)).reshape(data_val.shape[0], data_val.shape[1])
-                data_val = torch.tensor(data_val)
-                val_set.set_feature_mtx(data_val, ep)
+                    data_val = torch.tensor(data_val)
+                    val_set.set_feature_mtx(data_val, ep)
 
     def get_adj(self):
         return self.adj
@@ -284,12 +282,15 @@ class DatasetCSD(Dataset):
                                suffix='Complete',
                                length=50)
 
-            x_loc = torch.tensor(file_mat['alphax'], dtype=torch.float)
-            y_loc = torch.tensor(file_mat['alphay'], dtype=torch.float)
+            x_loc = torch.tensor(file_mat['alphax'], dtype=torch.float).item()
+            y_loc = torch.tensor(file_mat['alphay'], dtype=torch.float).item()
+
+            if len(y.shape) == 1:
+                y = y.unsqueeze(0)
             self.file_dict[ep] = (
                 x[:, :-1 * self.invalid_tail: self.subsampling],
                 y[:, :-1 * self.invalid_tail: self.subsampling],
-                torch.cat([x_loc, y_loc], dim=1),
+                torch.tensor([x_loc, y_loc]),
                 torch.tensor(file_mat['speed_CSD'], dtype=torch.float),
                 torch.tensor(file_mat['width'], dtype=torch.float)
                 )
@@ -315,7 +316,7 @@ class DatasetCSD(Dataset):
                 x_fill.fill(np.nan)
                 x_fill = torch.tensor(x_fill, dtype=torch.float)
 
-                y_fill = np.empty((temp[0].shape[0],length_fill))
+                y_fill = np.empty((temp[1].shape[0],length_fill))
                 y_fill.fill(np.nan)
                 y_fill = torch.tensor(y_fill, dtype=torch.long)
 

@@ -106,7 +106,7 @@ class end2end_single_task(pl.LightningModule):
         avg_d = get_avg_d(g)
         self.g_layers.update_avg_d(avg_d)
 
-    def forward_step(self, batch, val=False):
+    def forward_step(self, batch, val=False, test=False):
         """
         Calculates a forward step and it's loss, metric.
 
@@ -125,7 +125,7 @@ class end2end_single_task(pl.LightningModule):
             y = y.flatten(0, 1)
         y = y.to(self.device)
         if self.task <= 1:
-            loss, metric, fn, fp = get_loss_and_metric(y_hat, y)
+            loss, metric, fn, fp = get_loss_and_metric(y_hat, y, test=test)
             return (loss, metric, fn, fp)
         else:
             self.support = self.support.to(self.device)
@@ -176,7 +176,7 @@ class end2end_single_task(pl.LightningModule):
         return result
 
     def test_step(self, batch, batch_idx):
-        res = self.forward_step(batch)
+        res = self.forward_step(batch, test=True)
         loss = res[0]
         metric = res[1]
         result = pl.EvalResult()
@@ -362,14 +362,15 @@ def convert_origin_to_real(support, y_est, true_est, args):
 
     return y_est_real, x_dist, y_dist
 
-def get_loss_and_metric(y_pred, y_true):
+def get_loss_and_metric(y_pred, y_true, test=False):
     pred_loss = F.nll_loss(
                         y_pred,
                         y_true
                         )
     threshold_pos = 0.5
     y_pred = torch.gt(y_pred[:,1] - y_pred[:,0], threshold_pos - 0.5)
-    # print('\n',sklearn.metrics.confusion_matrix(y_true.cpu().numpy(), y_pred.cpu().numpy()))
+    if test:
+        print('\n',sklearn.metrics.confusion_matrix(y_true.cpu().numpy(), y_pred.cpu().numpy()))
     with warnings.catch_warnings():
         # Ignore the runtime errors caused by 100% correct
         warnings.simplefilter("ignore")

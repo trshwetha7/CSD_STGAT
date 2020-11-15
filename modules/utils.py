@@ -164,7 +164,8 @@ def get_loaders(args, datasets):
                                       batch_size=args.batch_size if dataset_id==0 else len(dataset_processed), 
                                       # finish in one go if not train
                                       shuffle=(dataset_id == 0),
-                                      pin_memory=True))
+                                      pin_memory=True,
+                                      drop_last=True))
         else:
             # When a dataset is not given, just return a None
             loaders.append(None)

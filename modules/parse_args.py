@@ -45,6 +45,7 @@ def parse_main():
     parser.add_argument('--temporal_label_only', action='store_true')
     # If the dataset has only tmeporal label, specify this.
     parser.add_argument('--resume_training', action='store_true')
+    parser.add_argument('--invalid_tail', type=int, default=80)
 
     """
     General hyper-parameters
@@ -130,7 +131,7 @@ def parse_main():
     # Any combination of normal and standard. (can be empty)
 
     args = parser.parse_args()
-    invalid_tail = 80
+    invalid_tail = args.invalid_tail
 
     """
     Reproducibility
