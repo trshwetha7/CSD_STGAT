@@ -1,3 +1,11 @@
+# python main_lightning.py --task 0 \
+#         --dataset_dir_name full_training_mixed_dataset_EEG_elec_20 \
+#         --test_dataset generic_perf_mixed_dataset_EEG_elec_20  \
+#         --EEG_elec 20   \
+#         --test_only \
+#         --transform standard \
+#         --checkpoint_path_load runs/elec20_task0_archive/elec20_task0_trial95_layer6_hid540_lr0.0001_netpna_extinception_wtdc0.0006_neigh9/checkpoint/epoch_val_loss\=0.182.ckpt
+
 python main_lightning.py --task 0 \
         --dataset_dir_name ../../../data_ready/train \
         --test_dataset ../../../data_ready/test  \
@@ -6,6 +14,8 @@ python main_lightning.py --task 0 \
         --custom_sensor_loc ../data_ready/sensor_locs_alphax_alphay_UPMC_19.mat \
         --resume_training  \
         --temporal_label_only \
+        --subsampling 1 \
+        --invalid_tail 1 \
         --checkpoint_path_load runs/elec20_task0_archive/elec20_task0_trial95_layer6_hid540_lr0.0001_netpna_extinception_wtdc0.0006_neigh9/checkpoint/epoch_val_loss\=0.182.ckpt
 
 # --checkpoint_path_load runs/elec32_task0_archive/elec32_task0_trial33_layer2_hid620_lr0.0001_netpna_extinception_wtdc0.0011_neigh5/checkpoint/epoch_val_loss\=0.182.ckpt      
