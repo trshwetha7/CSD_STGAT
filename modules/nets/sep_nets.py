@@ -147,6 +147,7 @@ class end2end_single_task(pl.LightningModule):
             parameter.requires_grad = True
 
     def training_step(self, batch, batch_idx):
+        ### Transfer learning logic
         if self.args.transfer:
             if len(self.val_losses) == 0:
                 self.freeze_all()
@@ -157,6 +158,7 @@ class end2end_single_task(pl.LightningModule):
             elif len(self.val_losses) >= 5 and self.val_losses[-1]-self.val_losses[-2]<1e-4:
                 # TODO: Test if this transfer is successful.
                 self.unfreeze_all()
+        ### Transfer learnig logic
 
         res = self.forward_step(batch)
         loss = res[0]

@@ -143,6 +143,48 @@ class DatasetCSD(Dataset):
         """ Transform the datasets using
             statistics of training set
         """
+        # ### DEBUG
+        # min_tot = 0
+        # max_tot = 0
+        # sum = 0
+        # num = 0
+        # count = 0
+        # std_sum = 0
+        # for ep in self.episode_lst:
+        #     mtx = self.get_feature_mtx(ep)
+        #     mtx = mtx[mtx == mtx] # Remove nan for now
+        #     num += mtx.numel()
+        #     count += 1
+        #     min_tot = min(min_tot, mtx.min())
+        #     max_tot = max(max_tot, mtx.max())
+        #     sum += mtx.sum()
+        #     std_sum += mtx.std()
+        # print(sum / num)
+        # print(std_sum / count)
+        # print(min_tot)
+        # print(max_tot)
+
+        # print('\nTest before transform\n')
+        # min_tot = 0
+        # max_tot = 0
+        # sum = 0
+        # num = 0
+        # count = 0
+        # std_sum = 0
+        # for ep in test_set.episode_lst:
+        #     mtx = test_set.get_feature_mtx(ep)
+        #     mtx = mtx[mtx == mtx] # Remove nan for now
+        #     num += mtx.numel()
+        #     count += 1
+        #     min_tot = min(min_tot, mtx.min())
+        #     max_tot = max(max_tot, mtx.max())
+        #     sum += mtx.sum()
+        #     std_sum += mtx.std()
+        # print(sum / num)
+        # print(std_sum / count)
+        # print(min_tot)
+        # print(max_tot)
+
         transforms = []
         if 'standard' in self.transform:
             transforms.append(sklearn.preprocessing.StandardScaler())
@@ -178,6 +220,52 @@ class DatasetCSD(Dataset):
                         data_val[:, :].reshape(-1, 1)).reshape(data_val.shape[0], data_val.shape[1])
                     data_val = torch.tensor(data_val)
                     val_set.set_feature_mtx(data_val, ep)
+
+        # print('\nTrain after transform\n')
+        # min_tot = 0
+        # max_tot = 0
+        # sum = 0
+        # num = 0
+        # count = 0
+        # std_sum = 0
+        # for ep in self.episode_lst:
+        #     mtx = self.get_feature_mtx(ep)
+        #     mtx = mtx[mtx == mtx] # Remove nan for now
+        #     num += mtx.numel()
+        #     count += 1
+        #     min_tot = min(min_tot, mtx.min())
+        #     max_tot = max(max_tot, mtx.max())
+        #     sum += mtx.sum()
+        #     std_sum += mtx.std()
+        # print(sum / num)
+        # print(std_sum / count)
+        # print(min_tot)
+        # print(max_tot)
+
+        # print('\nTest after transform\n')
+        # min_tot = 0
+        # max_tot = 0
+        # sum = 0
+        # num = 0
+        # count = 0
+        # std_sum = 0
+        # for ep in test_set.episode_lst:
+        #     mtx = test_set.get_feature_mtx(ep)
+        #     mtx = mtx[mtx == mtx] # Remove nan for now
+        #     num += mtx.numel()
+        #     count += 1
+        #     min_tot = min(min_tot, mtx.min())
+        #     max_tot = max(max_tot, mtx.max())
+        #     sum += mtx.sum()
+        #     std_sum += mtx.std()
+        # print(sum / num)
+        # print(std_sum / count)
+        # print(min_tot)
+        # print(max_tot)
+
+
+        # exit(0)
+
 
     def get_adj(self):
         return self.adj

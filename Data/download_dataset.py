@@ -7,7 +7,7 @@ import tarfile
 url_lst = ['https://cmu.box.com/shared/static/aynuwosa6wsm5f2fvrrtughw7xpdpr0t.tar',
             'https://cmu.box.com/shared/static/1w8brbboxnj4pjsjfrmc3yrb3arfrvww.tar',
             'https://cmu.box.com/shared/static/84ss5nvy5tl2iz7j991m3b2a6e15xrve.tar',
-            'https://cmu.box.com/shared/static/xow31t2u9miyaw5u8niyv8r4oavcy5yj.tar']
+            'https://cmu.box.com/shared/static/cx4ku9tzw8t0rjci5cvhva5mrsyuglph.tar']
 
 root_path = './ready_data/'
 for file_id in range(len(url_lst)):
