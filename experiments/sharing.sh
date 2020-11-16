@@ -5,9 +5,9 @@ python main_lightning.py --task 0 \
         --EEG_elec 32   \
         --test_only \
         --update_avg_d \
-        --n_neighb 5 \
+        --n_neighb 3 \
         --preprocess_each_episode \
-        --checkpoint_path_load runs/elec20_task0_archive/elec20_task0_trial24_layer3_hid700_lr0.0000_netpna_extinception_wtdc0.0033_neigh5/checkpoint/epoch_val_loss\=0.264.ckpt
+        --checkpoint_path_load checkpoints/large/epoch_val_loss=0.273.ckpt
 
 # Transfer learning from checkpoint
 python main_lightning.py --task 0 \

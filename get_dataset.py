@@ -144,7 +144,7 @@ class DatasetCSD(Dataset):
         """ Transform the datasets using
             statistics of training set
         """
-        if self.dataset_params['preprocess_each_episode']:
+        if not self.dataset_params['preprocess_each_episode']:
             transforms = []
             if 'standard' in self.transform:
                 transforms.append(sklearn.preprocessing.StandardScaler())
