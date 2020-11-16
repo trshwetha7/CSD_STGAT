@@ -6,7 +6,6 @@ python main_lightning.py --task 0 \
         --transform standard \
         --checkpoint_path_load runs/elec20_task0_archive/elec20_task0_trial95_layer6_hid540_lr0.0001_netpna_extinception_wtdc0.0006_neigh9/checkpoint/epoch_val_loss\=0.182.ckpt
 
-
 # Transfer learning from checkpoint
 python main_lightning.py --task 0 \
         --dataset_dir_name ../../../data_ready/train \
@@ -22,10 +21,11 @@ python main_lightning.py --task 0 \
         --learning_rate 1e-6 \
         --checkpoint_path_save checkpoints/default \
         --checkpoint_path_load checkpoints/large/epoch_val_loss\=0.271.ckpt \
-        --weight_balancing \
         --readout_type mean \
+        --weight_balancing \
         --transfer
 
+# just train on real dataset
 python main_lightning.py --task 0 \
         --dataset_dir_name ../../../data_ready/train \
         --test_dataset ../../../data_ready/test  \
@@ -46,6 +46,7 @@ python main_lightning.py --task 0 \
         --weight_balancing \
         --readout_type mean
 
+# Just train on simulated dataset
 python main_lightning.py --task 0 \
         --dataset_dir_name full_training_mixed_dataset_EEG_elec_20 \
         --val_dataset generic_val_mixed_dataset_EEG_elec_20 \

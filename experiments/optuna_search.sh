@@ -9,12 +9,10 @@ do
                         --val_dataset generic_val_mixed_dataset_EEG_elec_${elec}  \
                         --EEG_elec ${elec}   \
                         --batch_size 40 \
-                        --epochs 100 \
-                        --weight_balancing \
-                        --condensed_dataset
+                        --epochs 10 \
+                        --weight_balancing
         done
 done
-
 
 # python main_lightning.py --task 0 \
 #         --dataset_dir_name full_training_mixed_dataset_EEG_elec_20 \

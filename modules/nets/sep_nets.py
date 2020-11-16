@@ -47,7 +47,6 @@ class end2end_single_task(pl.LightningModule):
         self.val_loader = val_loader
         self.test_loader = test_loader
         self.val_losses = []
-        self.epoch = 0
 
         if args.task > 1:
             self.support = get_support(args)
@@ -121,7 +120,6 @@ class end2end_single_task(pl.LightningModule):
         """
         x, y = batch
         y_hat = self(x)
-
         if len(y.shape)>1:
             y = y.flatten(0, 1)
         y = y.to(self.device)
@@ -154,17 +152,11 @@ class end2end_single_task(pl.LightningModule):
                 self.freeze_all()
                 self.res_MLP.reset_parameters()
                 self.unfreeze(self.res_MLP)
+                self.unfreeze(self.g_layers)
+
             elif len(self.val_losses) >= 5 and self.val_losses[-1]-self.val_losses[-2]<1e-4:
                 # TODO: Test if this transfer is successful.
                 self.unfreeze_all()
-
-            if self.epoch > 50:
-                if self.args.extractor_type == 'inception':
-                    self.unfreeze(self.extractor.block2)
-                    self.unfreeze(self.g_layers)
-                self.epoch = -1
-            elif self.epoch > 0:
-                self.epoch += 1
 
         res = self.forward_step(batch)
         loss = res[0]
@@ -251,6 +243,7 @@ class end2end_single_task(pl.LightningModule):
                 h = self.pool(g, h)
             res = self.res_MLP(h)
             res = F.log_softmax(res, dim=1)
+
         elif self.task > 2:
             h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'].to(self.device))
             h = self.pool(g, h)
