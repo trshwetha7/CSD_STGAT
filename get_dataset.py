@@ -4,11 +4,10 @@ author: Chris Liu
 
 import numpy as np
 import torch
+import torch.nn.functional as F
 from torch.utils.data.dataset import Dataset
 from os import walk
 import os
-import urllib.request
-import tarfile
 import dgl
 import copy
 import scipy
@@ -16,10 +15,6 @@ import sklearn.preprocessing
 import networkx as nx
 from numpy.linalg import norm
 from modules.utils import print_progress_bar, stack_batch_graph, secure_loadmat, load_sensor_loc
-
-url_lst = ['https://cmu.box.com/shared/static/aynuwosa6wsm5f2fvrrtughw7xpdpr0t.tar',
-            'https://cmu.box.com/shared/static/1w8brbboxnj4pjsjfrmc3yrb3arfrvww.tar',
-            'https://cmu.box.com/shared/static/84ss5nvy5tl2iz7j991m3b2a6e15xrve.tar']
 
 class DatasetCSD(Dataset):
     def __init__(
@@ -81,34 +76,8 @@ class DatasetCSD(Dataset):
                 self.episode_lst = copy.copy(list(self.file_dict.keys()))
             # If list is empty, will download dataset.
             else:
-                # If the required files are not present
-                print('Data not found. Downloading...')
-                for file_id in range(len(url_lst)):
-                    filename = os.path.join(root_path, 'temp{}.tar'.format(file_id))
-                    urllib.request.urlretrieve(url_lst[file_id], filename)
-                    print('Finished downloading to ' + filename)
-
-                    # Downloaded file will be an archive file. Need to unpack it
-                    # first.
-                    print('Unpacking archive...')
-                    tar_temp = tarfile.open(filename)
-                    tar_temp.extractall(root_path)
-                    tar_temp.close()
-                    print('Finished unpacking.')
-
-                    # After finishing with unpacking, will delete the archive file.
-                    os.remove(filename)
-
-                # Init call again
-                self.__init__(
-                    episode_lst=episode_lst,
-                    file_dict=None,
-                    transform=transform,
-                    max_episodes=max_episodes,
-                    invalid_tail=invalid_tail,
-                    g_params=g_params,
-                    dataset_params=dataset_params)
-                return
+                print('No data found! Please run download_dataset.py')
+                exit(1)
 
             self.read()
 
@@ -251,7 +220,10 @@ class DatasetCSD(Dataset):
                 slice_dist = -1 * dist_mtx[i, :]
                 ind = torch.topk(torch.tensor(slice_dist), num_nodes - params['n_neighb'])[1].numpy()
                 dist_mtx[i, ind] = 0
-            dist_mtx = torch.nn.functional.softmin(torch.tensor(dist_mtx), dim=0).numpy()
+            dist_mtx = torch.tensor(dist_mtx)
+            for i in range(num_nodes):
+                dist_mtx[:, i][dist_mtx[:, i]!=0] = F.softmin(dist_mtx[:, i][dist_mtx[:, i]!=0], dim=0)
+            dist_mtx = dist_mtx.numpy()
             new = (dist_mtx + dist_mtx.T) / 2
 
         if params['normalize'] is not None:
@@ -266,7 +238,6 @@ class DatasetCSD(Dataset):
 
         if params['self_loop']:
             new[np.arange(dist_mtx.shape[0]), np.arange(dist_mtx.shape[0])] = 1
-
         return new
 
     def get_dgl_graph(self):

@@ -7,7 +7,7 @@ python main_lightning.py --task 0 \
         --update_avg_d \
         --n_neighb 3 \
         --preprocess_each_episode \
-        --checkpoint_path_load checkpoints/large/epoch_val_loss=0.273.ckpt
+        --checkpoint_path_load checkpoints/large/epoch_val_loss=0.311.ckpt
 
 # Transfer learning from checkpoint
 python main_lightning.py --task 0 \
@@ -24,7 +24,7 @@ python main_lightning.py --task 0 \
         --preprocess_each_episode \
         --learning_rate 1e-5 \
         --checkpoint_path_save checkpoints/default \
-        --checkpoint_path_load checkpoints/large/epoch_val_loss=0.273.ckpt \
+        --checkpoint_path_load checkpoints/large/epoch_val_loss=0.311.ckpt \
         --readout_type mean \
         --weight_balancing \
         --transfer
@@ -57,12 +57,12 @@ python main_lightning.py --task 0 \
         --test_dataset generic_perf_mixed_dataset_EEG_elec_20  \
         --EEG_elec 20   \
         --layers 2 \
-        --extractor_type inception \
+        --extractor_type MS_resnet \
         --preprocess_each_episode \
         --hiddens 256 \
-        --epochs 3 \
+        --epochs 10 \
         --batch_size 40 \
-        --learning_rate 1e-5 \
+        --learning_rate 1e-4 \
         --checkpoint_path_save checkpoints/large \
         --n_neighb 6 \
         --weight_balancing
