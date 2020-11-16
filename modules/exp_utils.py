@@ -18,7 +18,6 @@ def base_alt(trial, args):
     args.layers = trial.suggest_int('layers', 2, 5)
     args.hiddens = trial.suggest_int('hiddens', 400, 700, 4)
     args.net = trial.suggest_categorical('net', ['pna', 'MLP']) # Just pna and MLP for now
-    args.transform = trial.suggest_categorical('transform', ['standard','normal','standard,normal'])
     if args.net != 'MLP': # MLP doesn't use grpah
         args.n_neighb = trial.suggest_int('n_neighb', 2, 10)
     args.extractor_type = trial.suggest_categorical('extractor', ['MS_resnet','inception']) # excluding resnet for now

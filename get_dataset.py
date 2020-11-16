@@ -50,6 +50,7 @@ class DatasetCSD(Dataset):
         self.invalid_tail = invalid_tail
         self.g_params = g_params
         self.adj = None
+        self.dataset_params = dataset_params
 
         if 'subsampling' in dataset_params.keys():
             self.subsampling = dataset_params['subsampling']
@@ -143,129 +144,78 @@ class DatasetCSD(Dataset):
         """ Transform the datasets using
             statistics of training set
         """
-        # ### DEBUG
-        # min_tot = 0
-        # max_tot = 0
-        # sum = 0
-        # num = 0
-        # count = 0
-        # std_sum = 0
-        # for ep in self.episode_lst:
-        #     mtx = self.get_feature_mtx(ep)
-        #     mtx = mtx[mtx == mtx] # Remove nan for now
-        #     num += mtx.numel()
-        #     count += 1
-        #     min_tot = min(min_tot, mtx.min())
-        #     max_tot = max(max_tot, mtx.max())
-        #     sum += mtx.sum()
-        #     std_sum += mtx.std()
-        # print(sum / num)
-        # print(std_sum / count)
-        # print(min_tot)
-        # print(max_tot)
+        if self.dataset_params['preprocess_each_episode']:
+            transforms = []
+            if 'standard' in self.transform:
+                transforms.append(sklearn.preprocessing.StandardScaler())
+            if 'normal' in self.transform:
+                transforms.append(sklearn.preprocessing.MinMaxScaler())
 
-        # print('\nTest before transform\n')
-        # min_tot = 0
-        # max_tot = 0
-        # sum = 0
-        # num = 0
-        # count = 0
-        # std_sum = 0
-        # for ep in test_set.episode_lst:
-        #     mtx = test_set.get_feature_mtx(ep)
-        #     mtx = mtx[mtx == mtx] # Remove nan for now
-        #     num += mtx.numel()
-        #     count += 1
-        #     min_tot = min(min_tot, mtx.min())
-        #     max_tot = max(max_tot, mtx.max())
-        #     sum += mtx.sum()
-        #     std_sum += mtx.std()
-        # print(sum / num)
-        # print(std_sum / count)
-        # print(min_tot)
-        # print(max_tot)
-
-        transforms = []
-        if 'standard' in self.transform:
-            transforms.append(sklearn.preprocessing.StandardScaler())
-        if 'normal' in self.transform:
-            transforms.append(sklearn.preprocessing.MinMaxScaler())
-
-        for tr in transforms:
-            for ep in self.episode_lst:
-                data_train = self.get_feature_mtx(ep).numpy()
-                tr.partial_fit(data_train[:, :].reshape(-1, 1))
-
-            for ep in self.episode_lst:
-                data_train = self.get_feature_mtx(ep).numpy()
-                data_train[:, :] = tr.transform(
-                    data_train[:, :].reshape(-1, 1)).reshape(data_train.shape[0], data_train.shape[1])
-                data_train = torch.tensor(data_train)
-                self.set_feature_mtx(data_train, ep)
-
-        if test_set is not None:
             for tr in transforms:
-                for ep in test_set.episode_lst:
-                    data_test = test_set.get_feature_mtx(ep).numpy()
-                    data_test[:, :] = tr.transform(
-                        data_test[:, :].reshape(-1, 1)).reshape(data_test.shape[0], data_test.shape[1])
-                    data_test = torch.tensor(data_test)
-                    test_set.set_feature_mtx(data_test, ep)
+                for ep in self.episode_lst:
+                    data_train = self.get_feature_mtx(ep).numpy()
+                    tr.partial_fit(data_train[:, :].reshape(-1, 1))
 
-        if val_set is not None:
+                for ep in self.episode_lst:
+                    data_train = self.get_feature_mtx(ep).numpy()
+                    data_train[:, :] = tr.transform(
+                        data_train[:, :].reshape(-1, 1)).reshape(data_train.shape[0], data_train.shape[1])
+                    data_train = torch.tensor(data_train)
+                    self.set_feature_mtx(data_train, ep)
+
+            if test_set is not None:
+                for tr in transforms:
+                    for ep in test_set.episode_lst:
+                        data_test = test_set.get_feature_mtx(ep).numpy()
+                        data_test[:, :] = tr.transform(
+                            data_test[:, :].reshape(-1, 1)).reshape(data_test.shape[0], data_test.shape[1])
+                        data_test = torch.tensor(data_test)
+                        test_set.set_feature_mtx(data_test, ep)
+
+            if val_set is not None:
+                for tr in transforms:
+                    for ep in val_set.episode_lst:
+                        data_val = val_set.get_feature_mtx(ep).numpy()
+                        data_val[:, :] = tr.transform(
+                            data_val[:, :].reshape(-1, 1)).reshape(data_val.shape[0], data_val.shape[1])
+                        data_val = torch.tensor(data_val)
+                        val_set.set_feature_mtx(data_val, ep)
+        else:
+            transforms = []
+            if 'standard' in self.transform:
+                transforms.append(sklearn.preprocessing.StandardScaler())
+            if 'normal' in self.transform:
+                transforms.append(sklearn.preprocessing.MinMaxScaler())
+
+            # Training set
             for tr in transforms:
-                for ep in val_set.episode_lst:
-                    data_val = val_set.get_feature_mtx(ep).numpy()
-                    data_val[:, :] = tr.transform(
-                        data_val[:, :].reshape(-1, 1)).reshape(data_val.shape[0], data_val.shape[1])
-                    data_val = torch.tensor(data_val)
-                    val_set.set_feature_mtx(data_val, ep)
+                for ep in self.episode_lst:
+                    data_train = self.get_feature_mtx(ep).numpy()
+                    tr.fit(data_train[:, :].reshape(-1, 1))
+                    data_train[:, :] = tr.transform(
+                        data_train[:, :].reshape(-1, 1)).reshape(data_train.shape[0], data_train.shape[1])
+                    data_train = torch.tensor(data_train)
+                    self.set_feature_mtx(data_train, ep)
 
-        # print('\nTrain after transform\n')
-        # min_tot = 0
-        # max_tot = 0
-        # sum = 0
-        # num = 0
-        # count = 0
-        # std_sum = 0
-        # for ep in self.episode_lst:
-        #     mtx = self.get_feature_mtx(ep)
-        #     mtx = mtx[mtx == mtx] # Remove nan for now
-        #     num += mtx.numel()
-        #     count += 1
-        #     min_tot = min(min_tot, mtx.min())
-        #     max_tot = max(max_tot, mtx.max())
-        #     sum += mtx.sum()
-        #     std_sum += mtx.std()
-        # print(sum / num)
-        # print(std_sum / count)
-        # print(min_tot)
-        # print(max_tot)
+            if test_set is not None:
+                for tr in transforms:
+                    for ep in test_set.episode_lst:
+                        data_test = test_set.get_feature_mtx(ep).numpy()
+                        tr.fit(data_test[:, :].reshape(-1, 1))
+                        data_test[:, :] = tr.transform(
+                            data_test[:, :].reshape(-1, 1)).reshape(data_test.shape[0], data_test.shape[1])
+                        data_test = torch.tensor(data_test)
+                        test_set.set_feature_mtx(data_test, ep)
 
-        # print('\nTest after transform\n')
-        # min_tot = 0
-        # max_tot = 0
-        # sum = 0
-        # num = 0
-        # count = 0
-        # std_sum = 0
-        # for ep in test_set.episode_lst:
-        #     mtx = test_set.get_feature_mtx(ep)
-        #     mtx = mtx[mtx == mtx] # Remove nan for now
-        #     num += mtx.numel()
-        #     count += 1
-        #     min_tot = min(min_tot, mtx.min())
-        #     max_tot = max(max_tot, mtx.max())
-        #     sum += mtx.sum()
-        #     std_sum += mtx.std()
-        # print(sum / num)
-        # print(std_sum / count)
-        # print(min_tot)
-        # print(max_tot)
-
-
-        # exit(0)
-
+            if val_set is not None:
+                for tr in transforms:
+                    for ep in val_set.episode_lst:
+                        data_val = val_set.get_feature_mtx(ep).numpy()
+                        tr.fit(data_val[:, :].reshape(-1, 1))
+                        data_val[:, :] = tr.transform(
+                            data_val[:, :].reshape(-1, 1)).reshape(data_val.shape[0], data_val.shape[1])
+                        data_val = torch.tensor(data_val)
+                        val_set.set_feature_mtx(data_val, ep)
 
     def get_adj(self):
         return self.adj

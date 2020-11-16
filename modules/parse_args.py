@@ -49,6 +49,7 @@ def parse_main():
     parser.add_argument('--condensed_dataset', action='store_true')
     parser.add_argument('--weight_balancing', action='store_true')
     parser.add_argument('--transfer', action='store_true')
+    parser.add_argument('--preprocess_each_episode', action='store_true')
 
     """
     General hyper-parameters
@@ -159,7 +160,8 @@ def parse_main():
     # argument dict for dataset formation
     dataset_params = {
         'dataset_dir': args.dataset_dir_name,
-        'subsampling': args.subsampling
+        'subsampling': args.subsampling,
+        'preprocess_each_episode': args.preprocess_each_episode
     }
 
     train_dataset = DatasetCSD(episode_lst=episodes,

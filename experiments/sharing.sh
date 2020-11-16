@@ -1,10 +1,12 @@
 # Testing checkpoint
 python main_lightning.py --task 0 \
-        --dataset_dir_name full_training_mixed_dataset_EEG_elec_20 \
-        --test_dataset generic_perf_mixed_dataset_EEG_elec_20  \
-        --EEG_elec 20   \
+        --dataset_dir_name full_training_mixed_dataset_EEG_elec_32 \
+        --test_dataset generic_perf_mixed_dataset_EEG_elec_32  \
+        --EEG_elec 32   \
         --test_only \
-        --transform normal \
+        --update_avg_d \
+        --n_neighb 5 \
+        --preprocess_each_episode \
         --checkpoint_path_load runs/elec20_task0_archive/elec20_task0_trial24_layer3_hid700_lr0.0000_netpna_extinception_wtdc0.0033_neigh5/checkpoint/epoch_val_loss\=0.264.ckpt
 
 # Transfer learning from checkpoint
@@ -18,11 +20,11 @@ python main_lightning.py --task 0 \
         --invalid_tail 1 \
         --subsampling 1 \
         --batch_size 40 \
-        --transform normal \
         --update_avg_d \
+        --preprocess_each_episode \
         --learning_rate 1e-5 \
         --checkpoint_path_save checkpoints/default \
-        --checkpoint_path_load runs/elec20_task0_archive/elec20_task0_trial24_layer3_hid700_lr0.0000_netpna_extinception_wtdc0.0033_neigh5/checkpoint/epoch_val_loss\=0.264.ckpt \
+        --checkpoint_path_load checkpoints/large/epoch_val_loss=0.273.ckpt \
         --readout_type mean \
         --weight_balancing \
         --transfer
@@ -37,12 +39,12 @@ python main_lightning.py --task 0 \
         --subsampling 1 \
         --invalid_tail 1 \
         --layers 2 \
+        --preprocess_each_episode \
         --extractor_type inception \
         --hiddens 128 \
         --epochs 50 \
         --batch_size 40 \
         --learning_rate 5e-5 \
-        --transform normal \
         --checkpoint_path_save checkpoints/default \
         --n_neighb 6 \
         --weight_balancing \
@@ -54,15 +56,13 @@ python main_lightning.py --task 0 \
         --val_dataset generic_val_mixed_dataset_EEG_elec_20 \
         --test_dataset generic_perf_mixed_dataset_EEG_elec_20  \
         --EEG_elec 20   \
-        --subsampling 3 \
-        --invalid_tail 80 \
         --layers 2 \
         --extractor_type inception \
+        --preprocess_each_episode \
         --hiddens 256 \
         --epochs 3 \
         --batch_size 40 \
-        --learning_rate 1e-4 \
-        --transform normal \
+        --learning_rate 1e-5 \
         --checkpoint_path_save checkpoints/large \
         --n_neighb 6 \
         --weight_balancing
