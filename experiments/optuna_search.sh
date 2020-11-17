@@ -1,9 +1,15 @@
+#!/bin/bash
+#SBATCH -p GPU
+#SBATCH -t 24:00:00
+#SBATCH --gres=gpu:p100:1
+#SBATCH --mail-type=ALL
+#SBATCH --mail-user=xujinl
 
 for elec in 20
 do
-        for task in 0
+        for task in 4
         do
-                python search_hparams.py --task ${task} \
+                CUDA_VISIBLE_DEVICES=1 python search_hparams.py --task ${task} \
                         --dataset_dir_name full_training_mixed_dataset_EEG_elec_${elec} \
                         --test_dataset generic_perf_mixed_dataset_EEG_elec_${elec}  \
                         --val_dataset generic_val_mixed_dataset_EEG_elec_${elec}  \

@@ -398,6 +398,7 @@ def get_est_loss_percent(true_est, args, y_est, support, val=False):
     loss = F.mse_loss(y_est_real, true_est)
 
     metric = F.l1_loss(y_est_real, true_est, reduction='none') / true_est
+    metric = metric.mean()
     # Percentage metric
     return y_est, loss, metric
 
