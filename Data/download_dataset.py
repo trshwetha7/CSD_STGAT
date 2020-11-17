@@ -9,6 +9,7 @@ url_lst = ['https://cmu.box.com/shared/static/aynuwosa6wsm5f2fvrrtughw7xpdpr0t.t
             'https://cmu.box.com/shared/static/84ss5nvy5tl2iz7j991m3b2a6e15xrve.tar',
             'https://cmu.box.com/shared/static/cx4ku9tzw8t0rjci5cvhva5mrsyuglph.tar']
 
+
 root_path = './ready_data/'
 for file_id in range(len(url_lst)):
     print('Downloading {} of {}...'.format(file_id+1, len(url_lst)))
@@ -28,8 +29,8 @@ for file_id in range(len(url_lst)):
     os.remove(filename)
 
 # Download each part of dataset 5
-url_parts_lst = ['https://cmu.box.com/shared/static/780zgrfn7jssqzuhwou7wtwhxszdg2tp',
-                'https://cmu.box.com/shared/static/o86diz1ecfnw4h5dl5xs86w0ezwzhpat']
+url_parts_lst = ['https://cmu.box.com/shared/static/yzjg0fm1ppgo6r17fj0agcfk6tbbb2l4',
+                'https://cmu.box.com/shared/static/mczwqxnm90fj1vgtxnt0enysf1s50bhe']
 root_path = './ready_data/'
 for file_part_id in range(len(url_parts_lst)):
     print('Downloading part {} of dataset 5...'.format(file_part_id))

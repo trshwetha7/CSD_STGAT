@@ -53,10 +53,10 @@ python main_lightning.py --task 0 \
 
 # Just train on simulated dataset
 python main_lightning.py --task 0 \
-        --dataset_dir_name full_training_mixed_dataset_EEG_elec_20 \
-        --val_dataset generic_val_mixed_dataset_EEG_elec_20 \
-        --test_dataset generic_perf_mixed_dataset_EEG_elec_20  \
-        --EEG_elec 20   \
+        --dataset_dir_name full_training_mixed_dataset_EEG_elec_32 \
+        --val_dataset generic_val_mixed_dataset_EEG_elec_32 \
+        --test_dataset generic_perf_mixed_dataset_EEG_elec_32  \
+        --EEG_elec 32   \
         --net gat \
         --layers 2 \
         --extractor_type inception \

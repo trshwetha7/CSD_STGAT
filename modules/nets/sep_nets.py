@@ -133,11 +133,11 @@ class end2end_single_task(pl.LightningModule):
             y = y.flatten(0, 1)
         y = y.to(self.device)
         if self.task <= 1:
-            loss, metric, fn, fp = get_loss_and_metric(y_hat, y, weight_balancing=self.args.weight_balancing, test=test)
-            return (loss, metric, fn, fp)
+            loss, metric, fn, fp, var = get_loss_and_metric(y_hat, y, weight_balancing=self.args.weight_balancing, test=test)
+            return (loss, metric, fn, fp, var)
         else:
             self.support = self.support.to(self.device)
-            _, loss, metric = get_est_loss(y, self.args, y_hat, self.support, val=val)
+            _, loss, metric = get_est_loss_percent(y, self.args, y_hat, self.support, val=val)
             return (loss, metric)
 
     def freeze_all(self):
@@ -388,8 +388,17 @@ def get_est_loss(true_est, args, y_est, support, val=False):
     else:
         y_est_real = (y_est * support.repeat(y_est.shape[0], 1)).sum(dim=1, keepdim=True)
         loss = F.mse_loss(y_est_real, true_est)
-    
+
     metric = F.l1_loss(y_est_real, true_est)
+    return y_est, loss, metric
+
+def get_est_loss_percent(true_est, args, y_est, support, val=False):
+    assert args.task >= 3
+    y_est_real = (y_est * support.repeat(y_est.shape[0], 1)).sum(dim=1, keepdim=True)
+    loss = F.mse_loss(y_est_real, true_est)
+
+    metric = F.l1_loss(y_est_real, true_est, reduction='none') / true_est
+    # Percentage metric
     return y_est, loss, metric
 
 def convert_origin_to_real(support, y_est, true_est, args):
@@ -433,5 +442,6 @@ def get_loss_and_metric(y_pred, y_true, weight_balancing=False, test=False):
     true_positive = torch.logical_and(y_pred==1, y_true==1).float().sum()
     false_negative = torch.logical_and(y_pred==0, y_true!=0).float().sum()
     false_positive = torch.logical_and(y_pred!=0, y_true==0).float().sum()
+    var = y_pred.std().item()
 
-    return pred_loss, score, false_negative/(false_negative+true_positive), false_positive/(false_positive+true_negative)
+    return pred_loss, score, false_negative/(false_negative+true_positive), false_positive/(false_positive+true_negative), var
