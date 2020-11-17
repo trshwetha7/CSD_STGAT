@@ -106,7 +106,7 @@ class end2end_single_task(pl.LightningModule):
         avg_d = get_avg_d(g)
         self.g_layers.update_avg_d(avg_d)
 
-    def forward_step(self, batch, val=False, test=False):
+    def forward_step(self, batch, val=False, test=False, rep=None):
         """
         Calculates a forward step and it's loss, metric.
 
@@ -119,7 +119,16 @@ class end2end_single_task(pl.LightningModule):
             fn: False negative. will only return this when task 0, 1
         """
         x, y = batch
-        y_hat = self(x)
+        if rep is None:
+            y_hat = self(x)
+        else:
+            self.train()
+            y_hat = self(x)
+            res = torch.zeros((y_hat.shape[0], y_hat.shape[1], rep), device=x.device)
+            res[:,:,0] = y_hat
+            for rep_id in range(rep-1):
+                res[:,:,rep_id+1] = self(x)
+            y_hat = res.mean(dim=-1)
         if len(y.shape)>1:
             y = y.flatten(0, 1)
         y = y.to(self.device)
@@ -203,7 +212,7 @@ class end2end_single_task(pl.LightningModule):
         return result
 
     def test_step(self, batch, batch_idx):
-        res = self.forward_step(batch, test=True)
+        res = self.forward_step(batch, test=True, rep=None)
         loss = res[0]
         metric = res[1]
         result = pl.EvalResult()

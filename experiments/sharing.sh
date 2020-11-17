@@ -5,9 +5,10 @@ python main_lightning.py --task 0 \
         --EEG_elec 32   \
         --test_only \
         --update_avg_d \
-        --n_neighb 3 \
+        --net gat \
+        --n_neighb 5 \
         --preprocess_each_episode \
-        --checkpoint_path_load checkpoints/large/epoch_val_loss=0.311.ckpt
+        --checkpoint_path_load checkpoints/large/epoch_val_loss=0.297.ckpt
 
 # Transfer learning from checkpoint
 python main_lightning.py --task 0 \
@@ -56,15 +57,16 @@ python main_lightning.py --task 0 \
         --val_dataset generic_val_mixed_dataset_EEG_elec_20 \
         --test_dataset generic_perf_mixed_dataset_EEG_elec_20  \
         --EEG_elec 20   \
+        --net gat \
         --layers 2 \
-        --extractor_type MS_resnet \
+        --extractor_type inception \
         --preprocess_each_episode \
-        --hiddens 256 \
+        --hiddens 512 \
         --epochs 10 \
         --batch_size 40 \
         --learning_rate 1e-4 \
         --checkpoint_path_save checkpoints/large \
-        --n_neighb 6 \
+        --n_neighb 4 \
         --weight_balancing
 
 # --checkpoint_path_load runs/elec32_task0_archive/elec32_task0_trial33_layer2_hid620_lr0.0001_netpna_extinception_wtdc0.0011_neigh5/checkpoint/epoch_val_loss\=0.182.ckpt      

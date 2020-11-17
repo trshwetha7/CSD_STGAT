@@ -10,6 +10,7 @@ do
                         --EEG_elec ${elec}   \
                         --batch_size 40 \
                         --epochs 10 \
+                        --gpus 1 \
                         --weight_balancing
         done
 done
