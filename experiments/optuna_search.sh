@@ -11,6 +11,7 @@ do
                         --batch_size 40 \
                         --epochs 10 \
                         --gpus 1 \
+                        --trials 200 \
                         --weight_balancing
         done
 done

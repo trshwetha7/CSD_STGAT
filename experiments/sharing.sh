@@ -1,14 +1,14 @@
 # Testing checkpoint
 python main_lightning.py --task 0 \
-        --dataset_dir_name full_training_mixed_dataset_EEG_elec_32 \
-        --test_dataset generic_perf_mixed_dataset_EEG_elec_32  \
-        --EEG_elec 32   \
+        --dataset_dir_name full_training_mixed_dataset_EEG_elec_64 \
+        --test_dataset generic_perf_mixed_dataset_EEG_elec_64  \
+        --EEG_elec 64   \
         --test_only \
         --update_avg_d \
         --net gat \
         --n_neighb 5 \
         --preprocess_each_episode \
-        --checkpoint_path_load checkpoints/large/epoch_val_loss=0.297.ckpt
+        --checkpoint_path_load checkpoints/large_wrong/epoch_val_loss=0.266.ckpt
 
 # Transfer learning from checkpoint
 python main_lightning.py --task 0 \
@@ -66,7 +66,7 @@ python main_lightning.py --task 0 \
         --batch_size 40 \
         --learning_rate 1e-4 \
         --checkpoint_path_save checkpoints/large \
-        --n_neighb 4 \
+        --n_neighb 6 \
         --weight_balancing
 
 # --checkpoint_path_load runs/elec32_task0_archive/elec32_task0_trial33_layer2_hid620_lr0.0001_netpna_extinception_wtdc0.0011_neigh5/checkpoint/epoch_val_loss\=0.182.ckpt      

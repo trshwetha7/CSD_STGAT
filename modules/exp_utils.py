@@ -15,8 +15,8 @@ def alter_arg_34(trial, args):
 def base_alt(trial, args):
     args.learning_rate = trial.suggest_loguniform('learning_rate', 1e-5, 1e-3)
     args.weight_decay = trial.suggest_loguniform('weight_decay', 5e-4, 1e-2)
-    args.layers = trial.suggest_int('layers', 2, 5)
-    args.hiddens = trial.suggest_int('hiddens', 400, 700, 4)
+    args.layers = trial.suggest_int('layers', 2, 4)
+    args.hiddens = trial.suggest_int('hiddens', 400, 700, 32)
     args.net = trial.suggest_categorical('net', ['pna', 'MLP', 'gat']) # Just pna, gat and MLP for now
     if args.net != 'MLP': # MLP doesn't use grpah
         args.n_neighb = trial.suggest_int('n_neighb', 2, 10)
