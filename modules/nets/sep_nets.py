@@ -443,6 +443,6 @@ def get_loss_and_metric(y_pred, y_true, weight_balancing=False, test=False):
     true_positive = torch.logical_and(y_pred==1, y_true==1).float().sum()
     false_negative = torch.logical_and(y_pred==0, y_true!=0).float().sum()
     false_positive = torch.logical_and(y_pred!=0, y_true==0).float().sum()
-    var = y_pred.std().item()
+    var = y_pred.float().std().item()
 
     return pred_loss, score, false_negative/(false_negative+true_positive), false_positive/(false_positive+true_negative), var
