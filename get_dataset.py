@@ -114,44 +114,7 @@ class DatasetCSD(Dataset):
             statistics of training set
         """
         wrong_preprocessing = True
-        if not self.dataset_params['preprocess_each_episode']:
-            transforms = []
-            if 'standard' in self.transform:
-                transforms.append(sklearn.preprocessing.StandardScaler())
-            if 'normal' in self.transform:
-                transforms.append(sklearn.preprocessing.MinMaxScaler())
-
-            for tr in transforms:
-                for ep in self.episode_lst:
-                    data_train = self.get_feature_mtx(ep).numpy()
-                    tr.partial_fit(data_train[:, :].reshape(-1, 1))
-
-                for ep in self.episode_lst:
-                    data_train = self.get_feature_mtx(ep).numpy()
-                    data_train[:, :] = tr.transform(
-                        data_train[:, :].reshape(-1, 1)).reshape(data_train.shape[0], data_train.shape[1])
-                    data_train = torch.tensor(data_train)
-                    self.set_feature_mtx(data_train, ep)
-
-            if test_set is not None:
-                for tr in transforms:
-                    for ep in test_set.episode_lst:
-                        data_test = test_set.get_feature_mtx(ep).numpy()
-                        data_test[:, :] = tr.transform(
-                            data_test[:, :].reshape(-1, 1)).reshape(data_test.shape[0], data_test.shape[1])
-                        data_test = torch.tensor(data_test)
-                        test_set.set_feature_mtx(data_test, ep)
-
-            if val_set is not None:
-                for tr in transforms:
-                    for ep in val_set.episode_lst:
-                        data_val = val_set.get_feature_mtx(ep).numpy()
-                        data_val[:, :] = tr.transform(
-                            data_val[:, :].reshape(-1, 1)).reshape(data_val.shape[0], data_val.shape[1])
-                        data_val = torch.tensor(data_val)
-                        val_set.set_feature_mtx(data_val, ep)
-
-        elif wrong_preprocessing:
+        if wrong_preprocessing:
             transforms = []
             if 'standard' in self.transform:
                 transforms.append(sklearn.preprocessing.StandardScaler())
@@ -193,6 +156,44 @@ class DatasetCSD(Dataset):
                             data_val[:, :].reshape(-1, 1)).reshape(data_val.shape[0], data_val.shape[1])
                         data_val = torch.tensor(data_val)
                         val_set.set_feature_mtx(data_val, ep)
+
+        elif not self.dataset_params['preprocess_each_episode']:
+            transforms = []
+            if 'standard' in self.transform:
+                transforms.append(sklearn.preprocessing.StandardScaler())
+            if 'normal' in self.transform:
+                transforms.append(sklearn.preprocessing.MinMaxScaler())
+
+            for tr in transforms:
+                for ep in self.episode_lst:
+                    data_train = self.get_feature_mtx(ep).numpy()
+                    tr.partial_fit(data_train[:, :].reshape(-1, 1))
+
+                for ep in self.episode_lst:
+                    data_train = self.get_feature_mtx(ep).numpy()
+                    data_train[:, :] = tr.transform(
+                        data_train[:, :].reshape(-1, 1)).reshape(data_train.shape[0], data_train.shape[1])
+                    data_train = torch.tensor(data_train)
+                    self.set_feature_mtx(data_train, ep)
+
+            if test_set is not None:
+                for tr in transforms:
+                    for ep in test_set.episode_lst:
+                        data_test = test_set.get_feature_mtx(ep).numpy()
+                        data_test[:, :] = tr.transform(
+                            data_test[:, :].reshape(-1, 1)).reshape(data_test.shape[0], data_test.shape[1])
+                        data_test = torch.tensor(data_test)
+                        test_set.set_feature_mtx(data_test, ep)
+
+            if val_set is not None:
+                for tr in transforms:
+                    for ep in val_set.episode_lst:
+                        data_val = val_set.get_feature_mtx(ep).numpy()
+                        data_val[:, :] = tr.transform(
+                            data_val[:, :].reshape(-1, 1)).reshape(data_val.shape[0], data_val.shape[1])
+                        data_val = torch.tensor(data_val)
+                        val_set.set_feature_mtx(data_val, ep)
+
         else:
             transforms = []
             if 'standard' in self.transform:
