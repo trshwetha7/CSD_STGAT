@@ -437,8 +437,6 @@ def get_loss_and_metric(y_pred, y_true, weight_balancing=False, test=False):
                             )
     threshold_pos = 0.5
     y_pred = torch.gt(y_pred[:,1] - y_pred[:,0], threshold_pos - 0.5)
-    if test:
-        print('\n',sklearn.metrics.confusion_matrix(y_true.cpu().numpy(), y_pred.cpu().numpy()))
     with warnings.catch_warnings():
         # Ignore the runtime errors caused by 100% correct
         warnings.simplefilter("ignore")
