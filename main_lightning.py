@@ -5,6 +5,7 @@ from modules.utils import get_loaders
 from pytorch_lightning.callbacks import EarlyStopping, ModelCheckpoint
 import os
 import numpy as np
+from sklearn.metrics import cohen_kappa_score, confusion_matrix
 
 datasets, args, DGL_g = parse_main()
 train_loader, test_loader, val_loader = get_loaders(args, datasets)
@@ -75,3 +76,15 @@ else:
         model.update_avg_d(DGL_g)
 
     trainer.test(model=model)
+
+    # Measure performance on test
+    preds = [] 
+    true = []
+    for item in model.test_labels_pred:
+        preds.append(item.flatten().tolist())
+    for item in model.test_labels_true:
+        true.append(item.flatten().tolist())
+    preds = np.array(preds)
+    true = np.array(true)
+    print('Cohen Kappa score is: ', cohen_kappa_score(preds, true))
+    print('Confusion matrix: ', confusion_matrix(true, preds))

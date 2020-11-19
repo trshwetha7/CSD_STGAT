@@ -47,6 +47,8 @@ class end2end_single_task(pl.LightningModule):
         self.val_loader = val_loader
         self.test_loader = test_loader
         self.val_losses = []
+        self.test_labels_true = []
+        self.test_labels_pred = []
 
         if args.task > 1:
             self.support = get_support(args)
@@ -129,15 +131,23 @@ class end2end_single_task(pl.LightningModule):
             for rep_id in range(rep-1):
                 res[:,:,rep_id+1] = self(x)
             y_hat = res.mean(dim=-1)
+
         if len(y.shape)>1:
             y = y.flatten(0, 1)
         y = y.to(self.device)
+
         if self.task <= 1:
-            loss, metric, fn, fp, var = get_loss_and_metric(y_hat, y, weight_balancing=self.args.weight_balancing, test=test)
+            loss, metric, fn, fp, var, res = get_loss_and_metric(y_hat, y, weight_balancing=self.args.weight_balancing, test=test)
+            if test:
+                self.test_labels_pred.append(res.detach())
+                self.test_labels_true.append(y.detach())
             return (loss, metric, fn, fp, var)
         else:
             self.support = self.support.to(self.device)
-            _, loss, metric = get_est_loss_percent(y, self.args, y_hat, self.support, val=val)
+            res, loss, metric = get_est_loss_percent(y, self.args, y_hat, self.support, val=val)
+            if test:
+                self.test_labels_pred.append(res.detach())
+                self.test_labels_true.append(y.detach())
             return (loss, metric)
 
     def freeze_all(self):
@@ -445,4 +455,4 @@ def get_loss_and_metric(y_pred, y_true, weight_balancing=False, test=False):
     false_positive = torch.logical_and(y_pred!=0, y_true==0).float().sum()
     var = y_pred.float().std().item()
 
-    return pred_loss, score, false_negative/(false_negative+true_positive), false_positive/(false_positive+true_negative), var
+    return pred_loss, score, false_negative/(false_negative+true_positive), false_positive/(false_positive+true_negative), var, y_pred
