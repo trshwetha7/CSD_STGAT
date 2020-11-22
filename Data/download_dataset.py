@@ -29,13 +29,15 @@ for file_id in range(len(url_lst)):
     os.remove(filename)
 
 # Download each part of dataset 5
-url_parts_lst = ['https://cmu.box.com/shared/static/yzjg0fm1ppgo6r17fj0agcfk6tbbb2l4',
-                'https://cmu.box.com/shared/static/mczwqxnm90fj1vgtxnt0enysf1s50bhe']
+url_parts_lst = [
+                'https://cmu.box.com/shared/static/h8smvud07tif961a0ndk4mfl9utzlxj7',
+                'https://cmu.box.com/shared/static/tfvlhiau15n59rpx1ffq8suwed7woewu'
+                ]
 root_path = './ready_data/'
 for file_part_id in range(len(url_parts_lst)):
     print('Downloading part {} of dataset 5...'.format(file_part_id))
     filename = os.path.join(root_path, 'part{}'.format(file_part_id))
-    urllib.request.urlretrieve(url_lst[file_id], filename)
+    urllib.request.urlretrieve(url_parts_lst[file_part_id], filename)
     print('Finished downloading to ' + filename)
 
 # Combining each part into the original .tar

@@ -154,7 +154,6 @@ def get_loaders(args, datasets):
         loaders 1,2,3: The loaders in corresponding order of input.
     """
     loaders = []
-    assert datasets[0] is not None # Training set can't be None
     for dataset_id in range(len(datasets)):
         dataset = datasets[dataset_id]
         if dataset is not None:

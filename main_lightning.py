@@ -4,6 +4,7 @@ from modules.parse_args import parse_main
 from modules.utils import get_loaders
 from pytorch_lightning.callbacks import EarlyStopping, ModelCheckpoint
 import os
+from sklearn.metrics import cohen_kappa_score, confusion_matrix
 import numpy as np
 from sklearn.metrics import cohen_kappa_score, confusion_matrix
 
@@ -77,14 +78,20 @@ else:
 
     trainer.test(model=model)
 
-    # Measure performance on test
-    preds = [] 
-    true = []
-    for item in model.test_labels_pred:
-        preds.append(item.flatten().tolist())
-    for item in model.test_labels_true:
-        true.append(item.flatten().tolist())
-    preds = np.array(preds)
-    true = np.array(true)
-    print('Cohen Kappa score is: ', cohen_kappa_score(preds, true))
-    print('Confusion matrix: ', confusion_matrix(true, preds))
+    if args.task <= 1:
+        # Measure performance on test
+        preds = []
+        true = []
+        for item in model.test_labels_pred:
+            preds.append(item.flatten().tolist())
+        for item in model.test_labels_true:
+            true.append(item.flatten().tolist())
+        preds = np.array(preds).flatten()
+        true = np.array(true).flatten()
+        print('Cohen Kappa score is: \n', cohen_kappa_score(preds, true))
+        print('standard error is: \n', preds.std()/(preds.shape[0]*preds.shape[1]))
+        conf_mtx = confusion_matrix(true, preds)
+        print('Confusion matrix: \n', conf_mtx)
+        print('False positive: \n', conf_mtx[0,1]/(conf_mtx[0,0]+conf_mtx[0,1]))
+    else:
+        pass

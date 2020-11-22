@@ -13,9 +13,9 @@ source ~/.bashrc
 conda activate CSD
 for elec in 128
 do
-        for task in 0
+        for task in 1
         do
-                python search_hparams.py --task ${task} \
+                	python search_hparams.py --task ${task} \
                         --dataset_dir_name full_training_mixed_dataset_EEG_elec_${elec} \
                         --test_dataset generic_perf_mixed_dataset_EEG_elec_${elec}  \
                         --val_dataset generic_val_mixed_dataset_EEG_elec_${elec}  \

@@ -16,3 +16,5 @@ visualizations/
 **/__pycache__/
 *.out
 studies/
+**/part0
+**/part1

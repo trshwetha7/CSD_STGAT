@@ -120,6 +120,7 @@ class end2end_single_task(pl.LightningModule):
             fp: False positive. will only return this when task 0, 1
             fn: False negative. will only return this when task 0, 1
         """
+        threshold_pos = 0.75 # The threshold for CSD positive
         x, y = batch
         if rep is None:
             y_hat = self(x)
@@ -137,7 +138,7 @@ class end2end_single_task(pl.LightningModule):
         y = y.to(self.device)
 
         if self.task <= 1:
-            loss, metric, fn, fp, var, res = get_loss_and_metric(y_hat, y, weight_balancing=self.args.weight_balancing, test=test)
+            loss, metric, fn, fp, var, res = get_loss_and_metric(y_hat, y, self.args.weight_balancing, test, threshold_pos)
             if test:
                 self.test_labels_pred.append(res.detach())
                 self.test_labels_true.append(y.detach())
@@ -425,7 +426,7 @@ def convert_origin_to_real(support, y_est, true_est, args):
 
     return y_est_real, x_dist, y_dist
 
-def get_loss_and_metric(y_pred, y_true, weight_balancing=False, test=False):
+def get_loss_and_metric(y_pred, y_true, weight_balancing=False, test=False, threshold_pos=0.5):
     if not weight_balancing:
         pred_loss = F.nll_loss(y_pred,
                                y_true)
@@ -435,7 +436,6 @@ def get_loss_and_metric(y_pred, y_true, weight_balancing=False, test=False):
                             y_true,
                             weight=torch.tensor([0.4,1.6],device=y_pred.device)
                             )
-    threshold_pos = 0.5
     y_pred = torch.gt(y_pred[:,1] - y_pred[:,0], threshold_pos - 0.5)
     with warnings.catch_warnings():
         # Ignore the runtime errors caused by 100% correct

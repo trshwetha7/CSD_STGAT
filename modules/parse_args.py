@@ -48,6 +48,7 @@ def parse_main():
     parser.add_argument('--invalid_tail', type=int, default=80)
     parser.add_argument('--condensed_dataset', action='store_true')
     parser.add_argument('--weight_balancing', action='store_true')
+    parser.add_argument('--threshold_pos',type=float, default=0.5)
     parser.add_argument('--transfer', action='store_true')
     parser.add_argument('--preprocess_each_episode', action='store_true')
 
@@ -80,7 +81,7 @@ def parse_main():
     """
     Dataset generation specifics
     """
-    parser.add_argument('--dataset_dir_name', type=str, default='full_training_dataset_EEG_elec_20_Subject_124')
+    parser.add_argument('--dataset_dir_name', type=str, default=None)
     # The name of the directory that contains the training data in Data/ready_data/.
     # Even if you are not training, still need to include since need to use training
     # data statistics to transform test or val set.
@@ -164,13 +165,14 @@ def parse_main():
         'preprocess_each_episode': args.preprocess_each_episode
     }
 
-    train_dataset = DatasetCSD(episode_lst=episodes,
-                        dataset_params=dataset_params,
-                        invalid_tail=invalid_tail,
-                        transform=args.transform,
-                        g_params=g_params,
-                        condense=args.condensed_dataset)
-    DGL_g = train_dataset.get_dgl_graph()
+    if args.dataset_dir_name is not None:
+        train_dataset = DatasetCSD(episode_lst=episodes,
+                            dataset_params=dataset_params,
+                            invalid_tail=invalid_tail,
+                            transform=args.transform,
+                            g_params=g_params,
+                            condense=args.condensed_dataset)
+        DGL_g = train_dataset.get_dgl_graph()
 
     if args.test_dataset is not None:
         dataset_params['dataset_dir'] = args.test_dataset
@@ -192,8 +194,14 @@ def parse_main():
     else:
         val_dataset = None
 
+    if args.dataset_dir_name is not None:
     # Transform test, val dataset if available using the stat of training set
-    train_dataset.transform_dataset(test_dataset, val_dataset)
+        train_dataset.transform_dataset(test_dataset, val_dataset)
+    else:
+        train_dataset = None
+        assert args.test_only
+        test_dataset.transform_dataset(None, None)
+        DGL_g = test_dataset.get_dgl_graph()
     datasets = [train_dataset, test_dataset, val_dataset]
 
     return datasets, args, DGL_g
