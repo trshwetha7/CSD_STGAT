@@ -6,7 +6,28 @@ python main_lightning.py --task 0 \
         --net gat \
         --update_avg_d \
         --n_neighb 10 \
-        --checkpoint_path_load runs/elec128_task0/epoch_val_loss=0.242.ckpt
+        --checkpoint_path_load runs/elec128_task0_temp/epoch_val_loss=0.242.ckpt
+
+# Testing checkpoint
+python main_lightning.py --task 0 \
+        --test_dataset patient_perf_mixed_dataset_EEG_elec_128 \
+        --EEG_elec 128   \
+        --test_only \
+        --net gat \
+        --update_avg_d \
+        --n_neighb 10 \
+        --checkpoint_path_load runs/elec128_task0_temp/epoch_val_loss=0.242.ckpt
+
+# Testing checkpoint on partial test set
+python main_lightning.py --task 0 \
+        --test_dataset ../../../data_ready/ready_data/test_0_2_mixed_dataset_EEG_elec_20 \
+        --EEG_elec 20   \
+        --test_only \
+        --net gat \
+        --update_avg_d \
+        --n_neighb 8 \
+        --checkpoint_path_load runs/elec20_task0_temp/epoch_val_loss=0.253.ckpt
+# Elec's: 8,7,8,10
 
 # Transfer learning from checkpoint
 python main_lightning.py --task 0 \

@@ -89,7 +89,7 @@ else:
         preds = np.array(preds).flatten()
         true = np.array(true).flatten()
         print('Cohen Kappa score is: \n', cohen_kappa_score(preds, true))
-        print('standard error is: \n', preds.std()/(preds.shape[0]*preds.shape[1]))
+        print('standard error is: \n', preds.std()/np.sqrt(preds.shape[0]))
         conf_mtx = confusion_matrix(true, preds)
         print('Confusion matrix: \n', conf_mtx)
         print('False positive: \n', conf_mtx[0,1]/(conf_mtx[0,0]+conf_mtx[0,1]))

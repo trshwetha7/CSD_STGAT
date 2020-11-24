@@ -19,7 +19,10 @@ def base_alt(trial, args):
     args.hiddens = trial.suggest_int('hiddens', 400, 700, 32)
     args.net = trial.suggest_categorical('net', ['pna', 'MLP', 'gat']) # Just pna, gat and MLP for now
     if args.net != 'MLP': # MLP doesn't use grpah
-        args.n_neighb = trial.suggest_int('n_neighb', 2, 10)
+        if args.EEG_elec >= 128:
+            args.n_neighb = trial.suggest_int('n_neighb', 10, 40)
+        else:
+            args.n_neighb = trial.suggest_int('n_neighb', 2, 10)
     args.extractor_type = trial.suggest_categorical('extractor', ['MS_resnet','inception']) # excluding resnet for now
 
     args.log_path = 'runs/elec{}_task{}_archive/elec{}_task{}_trial{}_layer{}_hid{}_lr{:.4f}_net{}_ext{}_wtdc{:.4f}_neigh{}'.format(
