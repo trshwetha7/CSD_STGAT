@@ -1,15 +1,14 @@
-function [EEG_preprocessed_all, EEG_labels_all] = dataset_generation(subject_index, num_electrodes, speed_mm_per_min, width_CSD_cm, num_episodes, seed, noise_percent, visualize)
+function [EEG_preprocessed_all, EEG_labels_all, alphaxs, alphays, actual_speed] = dataset_generation(subject_index, num_electrodes, speed_mm_per_min, width_CSD_cm, num_episodes, noise_percent, visualize)
 
 brain_radius = 7.8; % unit: cm
 elevation_threshold = 150;
-rng(seed);
-% width_CSD = brain_radius * sector_widths/180 * pi;
-uniform_width_degree = floor((180 * width_CSD_cm)/(pi * brain_radius));
+uniform_width_degree = round((180 * width_CSD_cm)/(pi * brain_radius));
 sphere_space_over_steps = zeros(180,359,3000); % old I
 num_sphere_sectors = 7;
 sector_elevations = zeros(1,num_sphere_sectors);
 sector_widths = uniform_width_degree * ones(1,num_sphere_sectors); % old W. degree of elevation
 sphere_space_over_steps(1:2, :, 100) = 1;
+width_CSD = brain_radius * sector_widths/180 * pi;
 max_theta = size(sphere_space_over_steps,1);
 max_phi = size(sphere_space_over_steps,2);
 
@@ -19,13 +18,20 @@ mm_per_cm = 10;
 distance_travelled = brain_radius * mm_per_cm * deg2rad(elevation_threshold);
 total_duration = distance_travelled / speed_mm_per_min;
 max_step_float = total_duration / (delta_t * min_per_sec);
-num_steps_per_inc = ceil(max_step_float / elevation_threshold);
+num_steps_per_inc = ceil(max_step_float / elevation_threshold); 
+
+% calculate actual speed
+actual_total_duration = num_steps_per_inc * elevation_threshold * delta_t * min_per_sec;
+actual_speed = distance_travelled / actual_total_duration;
+
+alphaxs = zeros(num_episodes,1);
+alphays = zeros(num_episodes,1);
 
 %% Generating CSD waves on the sphere:
 % Each time sample = 1.2 sec. -> speed: speed_CSD
 step = 0;
 phi_per_sec = floor(max_phi/num_sphere_sectors);
-while(max(sector_elevations)< elevation_threshold)
+while(max(sector_elevations)+uniform_width_degree< elevation_threshold)
     step = step + 1;
     %disp(step);
     elevation_inc = double(mod(step, num_steps_per_inc)==0);% CSD speed = elevation degree per time point
@@ -43,7 +49,7 @@ end
 max_step = step-1;
 step_range = 1:max_step;
 sphere_space_over_steps = sphere_space_over_steps(:, :, step_range);
-max_time_steps = max_step;
+sphere_space_over_steps = cat(3,sphere_space_over_steps,zeros(180,359,1800));
 
 
 %[thetas, ~] = find(sphere_space_over_steps(:, :, max_step));
@@ -52,6 +58,11 @@ real_distance = brain_radius * mm_per_cm * deg2rad(max(final_elevation));
 real_duration = max_step * delta_t * min_per_sec;
 speed_CSD = real_distance / real_duration;
 disp('speed is'); disp(speed_CSD);
+
+
+max_step = max_step+1800;
+max_time_steps = max_step;
+
 
 % first visualization: CSD wave over flatten sphere
 if visualize
@@ -80,6 +91,8 @@ for rep=1:num_episodes
     Alphax = 80*(rand(1)-0.5)+step*0;
     Alphay = 80*(rand(1)-0.5)+step*0;
     Alphaz = 0+step*0;
+    alphaxs(rep) = Alphax;
+    alphays(rep) = Alphay;
 
     Rx = [1 0 0; 
           0 cosd(Alphax) -sind(Alphax);
@@ -139,18 +152,18 @@ for rep=1:num_episodes
     
     % Headmodel subsampling:
     disp(subject_index)
-    headmodel_name = sprintf('%d_headmodel.mat', subject_index);
-    location_model_name = sprintf('leadfield_%d-%d', subject_index, num_electrodes);
+    headmodel_name = sprintf('headmodel_leadfield/headmodel_%d-%d.mat', subject_index, num_electrodes);
+    location_model_name = sprintf('headmodel_leadfield/leadfield_%d-%d.mat', subject_index, num_electrodes);
     load(location_model_name, 'L', 'sensor_locs')
-    load(headmodel_name, 'headmodel', 'pial_wm_surfaces')
+    load(headmodel_name, 'headmodel', 'Cortex')
     assert(size(L,1)==num_electrodes)
     assert(size(sensor_locs,1)==num_electrodes)
-    cortex = pial_wm_surfaces.pial;
+    cortex = Cortex.Pial;
     reduced_cortex = reducepatch(cortex,(1/25));
     %Create an index of the preserved vertex.
     [ind,~] = ismember(cortex.vertices, reduced_cortex.vertices, 'rows');
     ind = find(ind);
-    sulc = pial_wm_surfaces.pial_sulc;
+    sulc = Cortex.Sulc;
     duplicated_faces = [];
     %Remove repeated faces after subsampling:
     faces_temp = sort(reduced_cortex.faces,2);
@@ -162,18 +175,18 @@ for rep=1:num_episodes
         duplicated_faces = [duplicated_faces;face_ind];
     end
     reduced_cortex.faces(duplicated_faces,:) = [];
-    pial_wm_surfaces.pial_sulc = sulc(ind);
-    pial_wm_surfaces.pial.faces = reduced_cortex.faces;
-    pial_wm_surfaces.pial.vertices = reduced_cortex.vertices;
+    Cortex.Sulc = sulc(ind);
+    Cortex.Pial.faces = reduced_cortex.faces;
+    Cortex.Pial.vertices = reduced_cortex.vertices;
     Laplacian = L(:,ind);
     
     subsampled_file_name = [subject_index '_headmodel_subsampled.mat'];
-    save(subsampled_file_name, 'pial_wm_surfaces', 'headmodel', '-v7.3');
+    save(subsampled_file_name, 'Cortex', 'headmodel', '-v7.3');
 
-    pial_wm_surfaces.pial.vertices = pial_wm_surfaces.pial.vertices/100;
-    xs = pial_wm_surfaces.pial.vertices(:, 1);
-    ys = pial_wm_surfaces.pial.vertices(:, 2);
-    zs = pial_wm_surfaces.pial.vertices(:, 3);
+    Cortex.Pial.vertices = Cortex.Pial.vertices/100;
+    xs = Cortex.Pial.vertices(:, 1);
+    ys = Cortex.Pial.vertices(:, 2);
+    zs = Cortex.Pial.vertices(:, 3);
     [phi, theta, ~] = cart2sph(xs, ys, zs);
     % wrap around spherical angle after conversion
     neg_phis = phi < 0;
@@ -185,7 +198,7 @@ for rep=1:num_episodes
     theta = floor(rad2deg(theta));
     phi = floor(rad2deg(phi));
 
-    num_sulc = size(pial_wm_surfaces.pial_sulc, 1);
+    num_sulc = size(Cortex.Sulc, 1);
     ECoG = zeros(num_sulc, max_step);
     for i=1:num_sulc
         if(theta(i)>0 && theta(i)<=180 && phi(i)>0 && phi(i)<360)
@@ -254,7 +267,7 @@ for rep=1:num_episodes
     EEG_preprocessed = zeros(size(EEG,1),size(EEG,2));
     WL = 20;
     for i=WL:size(EEG,2)
-        if(strcmp(num_electrodes,'340') && uniform_width_degree <2)
+        if(num_electrodes>=340 && width_CSD(1)<2)
             EEG_preprocessed(:,i-WL+1:i) = repmat(mean(EEG_LSF(:,i-WL+1:i).^2,2),1,WL);
         else
             EEG_preprocessed(:,i-WL+1:i) = repmat(mean(EEG(:,i-WL+1:i).^2,2),1,WL);
@@ -271,7 +284,7 @@ for rep=1:num_episodes
 
 
         figure;
-        plot_source_space_signal_vII(ECoG(:, 150), pial_wm_surfaces.pial, pial_wm_surfaces.pial_sulc);
+        plot_source_space_signal_vII(ECoG(:, 150), Cortex.Pial, Cortex.Sulc);
         axis equal;
         axis(gca,'off')
         az = 0;
