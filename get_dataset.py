@@ -342,7 +342,6 @@ class DatasetCSD(Dataset):
                                prefix='Reading files:\t',
                                suffix='Complete',
                                length=50)
-
             x_loc = torch.tensor(file_mat['alphax'], dtype=torch.float).item()
             y_loc = torch.tensor(file_mat['alphay'], dtype=torch.float).item()
 
@@ -399,6 +398,7 @@ class DatasetCSD(Dataset):
         old_ep_list = self.episode_lst
         old_file_dict = self.file_dict
         D = dict()
+        num_windows = 0
         for ep in old_ep_list:
             count_ep += 1
             print_progress_bar(count_ep,
@@ -427,6 +427,7 @@ class DatasetCSD(Dataset):
                         if np.isnan(x_segment.sum()):
                             # Skip if containing padding units
                             break
+                        num_windows += 1
                         D[new_ep_id] = (
                             x_segment,
                             labels[:, t+args.step_feat//2]

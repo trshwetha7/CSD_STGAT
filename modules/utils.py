@@ -169,3 +169,25 @@ def get_loaders(args, datasets):
             # When a dataset is not given, just return a None
             loaders.append(None)
     return loaders[0], loaders[1], loaders[2]
+
+def standard_error_kappa(conf_mtx):
+    # https://ncss-wpengine.netdna-ssl.com/wp-content/themes/ncss/pdf/Procedures/PASS/Confidence_Intervals_for_Kappa.pdf
+    N = np.sum(conf_mtx)
+    conf_mtx = conf_mtx / N
+
+    P_1 = np.sum(conf_mtx, axis=1)[0]
+    P1_ = np.sum(conf_mtx, axis=0)[0]
+    P11 = conf_mtx[0,0]
+    P12 = conf_mtx[0,1]
+    P_2 = np.sum(conf_mtx, axis=1)[1]
+    P2_ = np.sum(conf_mtx, axis=1)[1]
+    P22 = conf_mtx[1,1]
+    P21 = conf_mtx[1,0]
+    PO = np.sum(np.diagonal(conf_mtx))
+    PE = P_1 * P1_ + P_2 * P2_
+
+    temp = PO * (1-PE)**2
+    temp -= (PO * PE - 2*PE + PO)**2
+    temp += 2 * (1-PO) * (1-PE) * ((P11 * (P_1 + P1_))**2 + (P22 * (P_2 + P2_))**2)
+    temp += (1-PO)**2*( P12 * (P_1 + P2_)**2 + P21 * (P_2 + P1_)**2 )
+    return np.sqrt(temp)/(1-PE)**2/np.sqrt(N)

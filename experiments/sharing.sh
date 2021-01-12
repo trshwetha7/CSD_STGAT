@@ -1,33 +1,54 @@
 # Testing checkpoint
 python main_lightning.py --task 0 \
-        --test_dataset generic_perf_mixed_dataset_EEG_elec_128 \
-        --EEG_elec 128   \
+        --test_dataset /home/chris/With_NoCSD/ready_data/generic_perf_mixed_dataset_EEG_elec_32/ \
+        --EEG_elec 32  \
         --test_only \
         --net gat \
+        --update_avg_d \
+        --transform standard \
+        --n_neighb 3 \
+        --batch_size 500 \
+        --overlap_window \
+        --checkpoint_path_load runs/elec32_task0_temp/epoch_val_loss=0.178.ckpt
+
+# runs/elec20_task0_temp/epoch_val_loss=0.181.ckpt 7 
+# runs/elec32_task0_temp/epoch_val_loss=0.178.ckpt 9 Trial 71, lr=1.5e-5, hid=464, layers=2, wtdc=7.86e-4
+# runs/elec64_task0_temp/epoch_val_loss=0.170.ckpt 10
+# runs/elec128_task0_temp/epoch_val_loss=0.168.ckpt 25 
+# runs/elec256_task0_temp/epoch_val_loss=0.154.ckpt 40 Trial 9, lr=1.8e-5, hid=624, layers=2, wtdc=1.5e-3
+
+# Testing checkpoint patient generalization
+python main_lightning.py --task 0 \
+        --test_dataset patient_perf_mixed_dataset_EEG_elec_256 \
+        --EEG_elec 256   \
+        --test_only \
+        --net gat \
+        --transform standard \
+        --update_avg_d \
+        --n_neighb 40 \
+        --checkpoint_path_load runs/elec256_task0_temp/epoch_val_loss=0.154.ckpt
+
+python main_lightning.py --task 0 \
+        --test_dataset /home/chris/data_ready/ready_data_64 \
+        --EEG_elec 64   \
+        --test_only \
+        --net gat \
+        --transform standard \
         --update_avg_d \
         --n_neighb 10 \
-        --checkpoint_path_load runs/elec128_task0_temp/epoch_val_loss=0.242.ckpt
+        --checkpoint_path_load runs/elec64_task0_temp/epoch_val_loss=0.170.ckpt
+#64 generalization data is in /home/chris/data_ready/ready_data_64
 
-# Testing checkpoint
+# Testing checkpoint on partial range test set
 python main_lightning.py --task 0 \
-        --test_dataset patient_perf_mixed_dataset_EEG_elec_128 \
-        --EEG_elec 128   \
+        --test_dataset ../../../data_ready/ready_data/test_5_6_mixed_dataset_EEG_elec_256 \
+        --EEG_elec 256   \
         --test_only \
+        --transform standard \
         --net gat \
         --update_avg_d \
-        --n_neighb 10 \
-        --checkpoint_path_load runs/elec128_task0_temp/epoch_val_loss=0.242.ckpt
-
-# Testing checkpoint on partial test set
-python main_lightning.py --task 0 \
-        --test_dataset ../../../data_ready/ready_data/test_0_2_mixed_dataset_EEG_elec_20 \
-        --EEG_elec 20   \
-        --test_only \
-        --net gat \
-        --update_avg_d \
-        --n_neighb 8 \
-        --checkpoint_path_load runs/elec20_task0_temp/epoch_val_loss=0.253.ckpt
-# Elec's: 8,7,8,10
+        --n_neighb 3 \
+        --checkpoint_path_load runs/elec256_task0_temp/epoch_val_loss=0.154.ckpt
 
 # Transfer learning from checkpoint
 python main_lightning.py --task 0 \
@@ -72,20 +93,21 @@ python main_lightning.py --task 0 \
 
 # Just train on simulated dataset
 python main_lightning.py --task 0 \
-        --dataset_dir_name full_training_mixed_dataset_EEG_elec_32 \
-        --val_dataset generic_val_mixed_dataset_EEG_elec_32 \
-        --test_dataset generic_perf_mixed_dataset_EEG_elec_32  \
+        --dataset_dir_name full_training_mixed_dataset_EEG_elec_256 \
+        --val_dataset generic_val_mixed_dataset_EEG_elec_256 \
+        --test_dataset generic_perf_mixed_dataset_EEG_elec_256  \
         --EEG_elec 32   \
         --net gat \
         --layers 2 \
-        --extractor_type inception \
-        --preprocess_each_episode \
         --hiddens 512 \
+        --extractor_type MS_resnet \
+        --preprocess_each_episode \
         --epochs 10 \
         --batch_size 40 \
-        --learning_rate 1e-4 \
+        --learning_rate 1.5e-4 \
         --checkpoint_path_save checkpoints/large \
-        --n_neighb 6 \
+        --n_neighb  \
+        --transform standard \
         --weight_balancing
 
 # --checkpoint_path_load runs/elec32_task0_archive/elec32_task0_trial33_layer2_hid620_lr0.0001_netpna_extinception_wtdc0.0011_neigh5/checkpoint/epoch_val_loss\=0.182.ckpt      

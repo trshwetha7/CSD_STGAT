@@ -132,6 +132,7 @@ class end2end_single_task(pl.LightningModule):
             for rep_id in range(rep-1):
                 res[:,:,rep_id+1] = self(x)
             y_hat = res.mean(dim=-1)
+            self.eval()
 
         if len(y.shape)>1:
             y = y.flatten(0, 1)
@@ -437,11 +438,11 @@ def get_loss_and_metric(y_pred, y_true, weight_balancing=False, test=False, thre
                             weight=torch.tensor([0.4,1.6],device=y_pred.device)
                             )
     y_pred = torch.gt(y_pred[:,1] - y_pred[:,0], threshold_pos - 0.5)
+    y_true = torch.flatten(y_true)
+    y_pred = torch.flatten(y_pred)
     with warnings.catch_warnings():
         # Ignore the runtime errors caused by 100% correct
         warnings.simplefilter("ignore")
-        y_true = torch.flatten(y_true)
-        y_pred = torch.flatten(y_pred)
         score = torch.tensor(cohen_kappa_score(y_pred.cpu().numpy(), y_true.cpu().numpy()), device=y_pred.device)
     if torch.isnan(score):
         # Cohen's kappa can't return 1
