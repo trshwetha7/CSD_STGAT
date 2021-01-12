@@ -7,7 +7,7 @@ python main_lightning.py --task 0 \
         --update_avg_d \
         --transform standard \
         --n_neighb 3 \
-        --batch_size 500 \
+        --batch_size 1 \
         --overlap_window \
         --checkpoint_path_load runs/elec32_task0_temp/epoch_val_loss=0.178.ckpt
 

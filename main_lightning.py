@@ -90,6 +90,7 @@ else:
         pred_torch = torch.tensor(preds).transpose(0, -1)
         true_torch = torch.tensor(true).transpose(0, -1)
 
+        # The actual predictions (Nodewise)
         pred_torch = pred_torch.reshape(args.EEG_elec, -1)
         true_torch = true_torch.reshape(args.EEG_elec, -1)
 
@@ -102,7 +103,7 @@ else:
                     individual_time_pred_labels[elec_id, time_ind] = 1
                 if true_torch[elec_id, time_ind] and true_torch[elec_id, time_ind]:
                     individual_time_true_labels[elec_id, time_ind] = 1
-        
+
         time_preds = np.array(individual_time_pred_labels).flatten()
         time_true = np.array(individual_time_true_labels).flatten()
         print('Individual Temporal Cohen Kappa score is: \n', cohen_kappa_score(time_preds, time_true))
@@ -110,7 +111,7 @@ else:
         print('Individual Temporal Kappa standard error is: \n', standard_error_kappa(conf_mtx))
         print('Individual Temporal Confusion matrix: \n', conf_mtx)
         print('Individual Temporal False positive: \n', conf_mtx[0,1]/(conf_mtx[0,0]+conf_mtx[0,1]))
-        
+
         # Whole Cap temporal result
         elec_threshold = 3
         time_pred_labels = torch.zeros((pred_torch.shape[-1],))
@@ -133,6 +134,10 @@ else:
                 transision_end.append(time_ind)
             if not time_true_labels[time_ind] and time_true_labels[time_ind+1]:
                 transition_start.append(time_ind+1)
+
+        # These are the temporal labels you can use
+        time_pred_labels
+        time_true_labels
 
         agree = time_pred_labels == time_true_labels
         chunks_indicator = torch.zeros((len(transition_start),))
