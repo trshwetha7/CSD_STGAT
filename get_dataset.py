@@ -290,6 +290,7 @@ class DatasetCSD(Dataset):
         Returns:
             adj: the DGL graph of the dataset.
         """
+
         A = nx.from_numpy_array(self.adj)
         g = dgl.DGLGraph()
         g.from_networkx(A)
@@ -297,7 +298,8 @@ class DatasetCSD(Dataset):
         pairs = g.all_edges('all')
         g.edata['weight'] = torch.zeros((g.number_of_edges(), 1))
         for i in range(len(pairs[2])):
-            g.edata['weight'][pairs[2]] = self.adj[pairs[0][i], pairs[1][i]]
+            g.edata['weight'][i] = self.adj[pairs[0][i], pairs[1][i]]
+
         return g
 
     def split(self, lst):

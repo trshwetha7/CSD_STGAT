@@ -135,10 +135,6 @@ else:
             if not time_true_labels[time_ind] and time_true_labels[time_ind+1]:
                 transition_start.append(time_ind+1)
 
-        # These are the temporal labels you can use
-        time_pred_labels
-        time_true_labels
-
         agree = time_pred_labels == time_true_labels
         chunks_indicator = torch.zeros((len(transition_start),))
         for chunk_id in range(len(transition_start)):
@@ -161,6 +157,14 @@ else:
         print('Kappa standard error is: \n', standard_error_kappa(conf_mtx))
         print('Confusion matrix: \n', conf_mtx)
         print('False positive: \n', conf_mtx[0,1]/(conf_mtx[0,0]+conf_mtx[0,1]))
+
+
+        # These are the temporal labels you can use
+        time_pred_labels
+        time_true_labels
+        # The actual predictions (Nodewise)
+        pred_torch
+        true_torch
         
         
     else:
