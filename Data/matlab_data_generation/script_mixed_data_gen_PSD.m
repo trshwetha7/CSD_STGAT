@@ -1,0 +1,42 @@
+prefixes =  {'new_dataset_PSD_'};
+for EEG_elec = [32, 64, 128, 256]
+    for prefix_ind = 1:length(prefixes)
+        prefix = prefixes{prefix_ind};
+        if  strcmpi(prefix, 'new_dataset_PSD_')
+            width_lst = [0.5]; 
+            speed_lst = [2]; 
+            seed = 1;
+            subject_id_lst = [5]; 
+            CSD_depth_lst = [0.3];
+            Noise_pow_lst = [5e-8];
+            num_episodes_per_type = 1; 
+        end
+        folder_name = char(strcat('../ready_data/',prefix,'mixed_dataset_EEG_elec_',string(EEG_elec),'/'));
+
+        tot_ep = 0;
+        dist_mtx = dist_mtx_generation(1, EEG_elec);
+        mkdir(folder_name) 
+        save([folder_name, 'dist_mtx.mat'], 'dist_mtx');
+
+        rng(seed);
+        for width = width_lst
+            for speed = speed_lst
+                for subject_id = subject_id_lst
+                    for Noise_pow = Noise_pow_lst
+                        for CSD_depth = CSD_depth_lst
+                            [EEG_preprocessed, EEG_labels, alphaxs, alphays, speed_CSD] = dataset_generation_PSD(subject_id, EEG_elec, speed, width, num_episodes_per_type, CSD_depth, Noise_pow, false);
+                            for ep = 1:num_episodes_per_type
+                                tot_ep = tot_ep + 1;
+                                readings = EEG_preprocessed(:,:, ep);
+                                labels = EEG_labels(:,:,ep);
+                                alphax = alphaxs(ep);
+                                alphay = alphays(ep);
+                                save([folder_name, int2str(tot_ep-1), '.mat'], 'readings', 'labels', 'alphax', 'alphay', 'speed_CSD', 'width', 'noise_perc', 'subject_id');
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
