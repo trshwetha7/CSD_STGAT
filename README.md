@@ -23,7 +23,7 @@ Since github doesn't track empty folders, a few important folders will have to b
 ## 1. Download dataset
 Run the 'download_dataset.py' file to download:
 ```cd Data && python download_dataset.py```
-It will download all dataset files to the 'Data/ready_data' directory. Make sure you have 20GB space. 
+It will download all dataset files to the 'Data/ready_data' directory. Make sure you have 20GB space. Update: This only includes the old datasets.
 ## 2. Install the environment provided by us.
 Refer to the part 'Guide to GPU setup'.
 ## 3. Now you can run things.
@@ -98,7 +98,7 @@ python main_lightning.py --task 0 \
 ```
 You need to specify the correct task, number of EEG sensors,and train, test datasets. Train dataset is not used to train it but to calculate pre-processing, to prevent data leakage from test dataset. It is therefore preferably the training set that you used to train the original model. If you are testing a model using pna network that is trained on a different density than being tested on, you need to add a flag '--update_avg_d'.
 
-# How to keep training checkpoints on real dataset
+# How to finetune checkpoints on real dataset
 If you have a checkpoint trained on simulated dataset and a real dataset that has only tepmoral label, 
 ```
 python main_lightning.py  --dataset_dir_name PATH_REAL_DATASET_train \
