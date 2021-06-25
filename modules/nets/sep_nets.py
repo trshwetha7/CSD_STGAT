@@ -276,7 +276,7 @@ class end2end_single_task(pl.LightningModule):
             h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'].to(self.device))
             res = self.res_MLP(h)
             res = res.reshape(-1, self.args.EEG_elec)
-            res = F.log_softmax(res, dim=1)
+            res = F.softmax(res, dim=1)
         return res
 
     def reset_parameters(self):
