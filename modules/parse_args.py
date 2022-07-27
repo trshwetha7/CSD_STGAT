@@ -36,8 +36,8 @@ def parse_main():
     # The number of time steps to look ahead when generating the prediction ground truth.
     parser.add_argument('--task', type=int, default=0)
     # The task to perform, 0-5.
-    # 0: Classification; 1: prediction; 2: X origin estimate; 3: Y origin estimate;
-    # 4: Speed estimate; 5: Width estimate.
+    # 0: Classification; 1: prediction; 2: X origin estimate & Y origin estimate;
+    # 3: Speed estimate; 4: Width estimate.
     parser.add_argument('--test_only', action='store_true')
     # If specified, will only load the checkpoints and test (and val if available).
     parser.add_argument('--update_avg_d', action='store_true')
