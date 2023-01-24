@@ -40,8 +40,8 @@ def parse_main():
                                                             # prediction is taken from the future (hence the name predict). The actual number of steps into
                                                             # the future should be in the parse_arg file.
     # The task to perform, 0-5.
-    # 0: Classification; 1: prediction (note: ill-defined); 2: X origin estimate; 3: Y origin estimate;
-    # 4: Speed estimate; 5: Width estimate.
+    # 0: Classification; 1: prediction; 2: X origin estimate & Y origin estimate;
+    # 3: Speed estimate; 4: Width estimate.
     parser.add_argument('--test_only', action='store_true')
     # If specified, will only load the checkpoints and test (and val if available).
     parser.add_argument('--prediction', action='store_true')
