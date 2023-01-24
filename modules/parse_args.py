@@ -45,7 +45,7 @@ def parse_main():
     parser.add_argument('--test_only', action='store_true')
     # If specified, will only load the checkpoints and test (and val if available).
     parser.add_argument('--prediction', action='store_true')
-    # If specified, will calculate the time of predicting one time_step input.
+    # If specified, will calculate the Avergae inference time one time_step input (set --batch_size 1).
     parser.add_argument('--update_avg_d', action='store_true')  # not used
     # If specified, will update the avg_d field in pna nets.
     parser.add_argument('--temporal_label_only', action='store_true')  # temporal_label refers to the fact that we hv only 1 label
