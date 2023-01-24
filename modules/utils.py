@@ -129,12 +129,12 @@ def get_support(args):
     if args.task == 2:
         support = load_sensor_loc(args)
     else:
-        if args.task == 3:
+        if args.task == 3:  # speed
             start = 0.0
             end = 7.0
-        else:
+        else:               # width
             start = 0.0
-            end = 9.0
+            end = 6.5 
         support = torch.linspace(start=start,
                                  end=end,
                                  steps=args.support_size).unsqueeze(0)
