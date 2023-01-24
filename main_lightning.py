@@ -1,7 +1,5 @@
 import pytorch_lightning as pl
-# from modules.nets.sep_nets import end2end_single_task   # ??? does import "end2end_single_task" class also imports the functions not defined in it? (i think no)
 from modules.nets.sep_nets import end2end_single_task
-# from modules.parse_args import parse_main
 from modules.parse_args import parse_main
 from modules.utils import get_loaders, standard_error_kappa
 from pytorch_lightning.callbacks import EarlyStopping, ModelCheckpoint
@@ -55,7 +53,7 @@ def main():
                             num_nodes=args.nodes,               
                             min_epochs=5,
                             max_epochs=args.epochs,             
-                            distributed_backend='ddp' if args.gpus>0 else None, 
+                            distributed_backend='ddp' if args.gpus>0 else None,  
                             checkpoint_callback=checkpointing,
                             callbacks=[EarlyStopping(monitor="val_loss", mode="min", patience=5)],  
                             weights_summary='top')   # shorten epochs
