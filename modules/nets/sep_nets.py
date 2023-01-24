@@ -5,6 +5,7 @@ from .linear import MLP
 from .gat import GAT
 from .gcn import GCN
 from .pna_net import PNANet
+from .stgat import STGAT 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -19,83 +20,108 @@ import numpy as np
 from argparse import Namespace
 import sklearn
 
+
 class end2end_single_task(pl.LightningModule):
-    def __init__(self, g, args, args2=None, temporal_label_only=False, train_loader=None, val_loader=None, test_loader=None):
+    def __init__(self, g, args, args2=None, temporal_label_only=False, train_loader=None, val_loader=None,
+                 test_loader=None):
         super(end2end_single_task, self).__init__()
 
-        if isinstance(args, dict): # When loading the checkpoint
-            # Remove model weights from the namespace
+        
+        if isinstance(args, dict):  # When loading the checkpoint    
             new_D = dict()
-            for _, (key, val) in enumerate(args.items()):
-                if not torch.is_tensor(val):
-                    new_D[key] = val
-            args = Namespace(**new_D)
-            self.save_hyperparameters(args2)
+            for _, (key, val) in enumerate(
+                    args.items()):  
+                if not torch.is_tensor(val):  
+                    new_D[key] = val  
+            args = Namespace(**new_D) 
+            self.save_hyperparameters(args2) 
+
         else:
             self.save_hyperparameters(args)
-
+         
         dropout = args.dropout
 
-        self.temporal_label_only = temporal_label_only or args.temporal_label_only
+        self.temporal_label_only = temporal_label_only or args.temporal_label_only  
         self.args = args
         self.g = g
         self.task = args.task
-        self.extractor, out_size = get_extractor(dropout, args)
+        # self.extractor, out_size = get_extractor(dropout, args)     # get_extractor extracts the temporal feature. Removed in STGAT
         self.lr = args.learning_rate
         self.weight_decay = args.weight_decay
         self.train_loader = train_loader
         self.val_loader = val_loader
         self.test_loader = test_loader
-        self.val_losses = []
-        self.test_labels_true = []
-        self.test_labels_pred = []
+        self.val_losses = []  
+        self.test_labels_true = []  
+        self.test_labels_pred = []  
 
+        ## Parameters for STGAT
+        self.step_feat = args.step_feat
+        self.num_electrodes = args.num_electrodes
+        self.heads = args.heads
+        self.nhid = args.nhid
+        self.stgat_blocks = args.stgat_blocks
+        self.timeblock_layer = args.timeblock_layer
+
+        ## Initilize the model blocks based on task 0-4
         if args.task > 1:
             self.support = get_support(args)
         if args.task >= 3:
             self.pool, mult = get_pooling_layer(args, g, dropout)
         elif args.task == 2:
             mult = 1
-        if args.task <= 1:
-            self.g_layers = get_graph_layers(g, out_size, args.net, args.layers, args.hiddens, args.hiddens, dropout)
-            if self.temporal_label_only:
+
+        
+        if args.task <= 1:  # 0:Classification 1:Prediction 
+            self.stgat = STGAT(g=g, num_nodes=args.num_electrodes * args.batch_size, num_timesteps_input=args.step_feat,
+                               nheads=args.heads, nhid=args.nhid, layers=args.stgat_blocks,
+                               timeblock_layer=args.timeblock_layer)
+            # self.g_layers = get_graph_layers(g, out_size, args.net, args.layers, args.hiddens, args.hiddens, dropout)
+
+            if self.temporal_label_only:  
                 self.pool, mult = get_pooling_layer(args, g, dropout)
                 assert mult == 1
-            self.res_MLP = MLP(
-                in_feature = args.hiddens,
-                hidden_size = args.hiddens,
-                num_layers = 2,
-                output_size = 2,
-                dropout = dropout
+            self.res_MLP = MLP(  # get MLP
+                in_feature=args.nhid,  # in_feature dimension must match with nhid dimension in STGAT(nhid=args.nhid)
+                hidden_size=args.nhid,  # modified from args.hidden to args.nhid
+                num_layers=2,
+                output_size=2,
+                dropout=dropout
             )
-        else:
-            self.g_layers = get_graph_layers(g, out_size, args.net, args.layers, args.hiddens, args.hiddens, dropout)
-            if args.task > 2:
+
+
+        else:  # 2: X & Y origin estimate; # 3: Speed estimate; 4: Width estimate
+            # self.g_layers = get_graph_layers(g, out_size, args.net, args.layers, args.hiddens, args.hiddens, dropout)
+            self.stgat = STGAT(g=g, num_nodes=args.num_electrodes * args.batch_size, num_timesteps_input=args.step_feat,
+                               nheads=args.heads, nhid=args.nhid, layers=args.stgat_blocks,
+                               timeblock_layer=args.timeblock_layer)
+            if args.task > 2:  # 3 4 5
                 self.res_MLP = MLP(
-                    in_feature = mult * args.hiddens,
-                    hidden_size = args.hiddens,
-                    num_layers = 2,
-                    output_size = args.support_size,
-                    dropout = dropout
+                    in_feature=mult * args.nhid,  # modified from args.hidden to args.nhid
+                    hidden_size=args.nhid,
+                    num_layers=2,
+                    output_size=args.support_size,  # Specify the size of the support for aby estimation task
+                    dropout=dropout
                 )
-            else:
+            else:  # 2
                 self.res_MLP = MLP(
-                    in_feature = mult * args.hiddens,
-                    hidden_size = args.hiddens,
-                    num_layers = 2,
-                    output_size = 1,
-                    dropout = dropout
+                    in_feature=mult * args.nhid,  # modified from args.hidden to args.nhid
+                    hidden_size=args.hiddens,
+                    num_layers=2,
+                    output_size=1,
+                    dropout=dropout
                 )
 
-        self.reset_parameters()
+        self.reset_parameters()  
 
-    def add_aggregation_layer(self):
+
+    def add_aggregation_layer(self):  
         self.pool, mult = get_pooling_layer(self.args, self.g, self.args.dropout)
         assert mult == 1
         # self.pool.reset_parameters()
         self.temporal_label_only = True
 
-    def train_dataloader(self):
+    def train_dataloader(self):  # loaders are defined in get_dataset.py which is imported in main_lightning
         return self.train_loader
 
     def val_dataloader(self):
@@ -104,13 +130,14 @@ class end2end_single_task(pl.LightningModule):
     def test_dataloader(self):
         return self.test_loader
 
-    def update_avg_d(self, g):
+    def update_avg_d(self, g):  # If specified, will update the avg_d field in pna nets. (only used in pna)
         avg_d = get_avg_d(g)
         self.g_layers.update_avg_d(avg_d)
 
     def forward_step(self, batch, val=False, test=False, rep=None):
+        # used in the following class methods: def training_step, def validation_step, def test_step
         """
-        Calculates a forward step and it's loss, metric.
+        Calculates a forward step and it's loss, metric.    
 
         Arguments:
             batch: The inputs and labels, x, y.
@@ -120,55 +147,70 @@ class end2end_single_task(pl.LightningModule):
             fp: False positive. will only return this when task 0, 1
             fn: False negative. will only return this when task 0, 1
         """
-        threshold_pos = 0.75 # The threshold for CSD positive
-        x, y = batch
-        if rep is None:
-            y_hat = self(x)
+        threshold_pos = 0.75  # The threshold for CSD positive
+        x, y = batch  # x inputs, y labels
+        if rep is None:  # for repeating multiple runs of the same model
+            y_hat = self(x)  
         else:
             self.train()
             y_hat = self(x)
             res = torch.zeros((y_hat.shape[0], y_hat.shape[1], rep), device=x.device)
-            res[:,:,0] = y_hat
-            for rep_id in range(rep-1):
-                res[:,:,rep_id+1] = self(x)
+            res[:, :, 0] = y_hat
+            for rep_id in range(rep - 1):
+                res[:, :, rep_id + 1] = self(x)
             y_hat = res.mean(dim=-1)
             self.eval()
 
-        if len(y.shape)>1:
+        if len(y.shape) > 1 and self.task != 2:  
             y = y.flatten(0, 1)
         y = y.to(self.device)
 
-        if self.task <= 1:
-            loss, metric, fn, fp, var, res = get_loss_and_metric(y_hat, y, self.args.weight_balancing, test, threshold_pos)
+        if self.task <= 1:  # 0 classification 1 prediction ## <compute loss and metric>
+            loss, metric, fn, fp, var, res = get_loss_and_metric(y_hat, y, self.args.weight_balancing, test, threshold_pos)  
             if test:
-                self.test_labels_pred.append(res.detach())
+                self.test_labels_pred.append(res.detach()) 
                 self.test_labels_true.append(y.detach())
             return (loss, metric, fn, fp, var)
-        else:
+        elif self.task >= 3:
             self.support = self.support.to(self.device)
             res, loss, metric = get_est_loss_percent(y, self.args, y_hat, self.support, val=val)
             if test:
                 self.test_labels_pred.append(res.detach())
                 self.test_labels_true.append(y.detach())
             return (loss, metric)
+        else:  # for task 2 (not trained, lack data)
+            assert self.task == 2
+            self.support = self.support.to(self.device)
+            res, loss, metric = get_est_loss(y, self.args, y_hat, self.support, val=val)
+            if test:
+                self.test_labels_pred.append(res.detach())
+                self.test_labels_true.append(y.detach())
+            return (loss, metric)
 
-    def freeze_all(self):
+    def freeze_all(self):  # for Transfer learning
         for parameter in self.parameters():
             parameter.requires_grad = False
-    def unfreeze_all(self):
+
+    def unfreeze_all(self):  # for Transfer learning
         for parameter in self.parameters():
             parameter.requires_grad = True
+
     @staticmethod
-    def freeze(module):
+    def freeze(module):  # for Transfer learning
         for parameter in module.parameters():
             parameter.requires_grad = False
+
     @staticmethod
-    def unfreeze(module):
+    def unfreeze(module): # for Transfer learning
         for parameter in module.parameters():
             parameter.requires_grad = True
 
-    def training_step(self, batch, batch_idx):
-        ### Transfer learning logic
+    # To activate the training loop, override the training_step() method.
+    def training_step(self, batch, batch_idx):  # TRAIN LOOP
+        '''
+        training_step defined the train loop.
+        It is independent of forward
+        '''    
         if self.args.transfer:
             if len(self.val_losses) == 0:
                 self.freeze_all()
@@ -176,33 +218,33 @@ class end2end_single_task(pl.LightningModule):
                 self.unfreeze(self.res_MLP)
                 self.unfreeze(self.g_layers)
 
-            elif len(self.val_losses) >= 5 and self.val_losses[-1]-self.val_losses[-2]<1e-4:
-                # TODO: Test if this transfer is successful.
+            elif len(self.val_losses) >= 5 and self.val_losses[-1] - self.val_losses[-2] < 1e-4:
                 self.unfreeze_all()
-        ### Transfer learnig logic
 
-        res = self.forward_step(batch)
+
+        res = self.forward_step(batch)  # "forward_step" function return (loss, metric, fn, fp, var)
         loss = res[0]
         metric = res[1]
         result = pl.TrainResult(minimize=loss)
         shortcut = {
-            'on_step': True,
+            'on_step': True,  
             'logger': True,
             'on_epoch': True,
             'reduce_fx': torch.mean
         }
-        result.log('loss', loss, prog_bar=True, **shortcut)
-        if self.args.task <=1:
+        result.log('loss', loss, prog_bar=True, **shortcut)  
+        if self.args.task <= 1:
             result.log('train_fn', res[2], **shortcut)
             result.log('train_fp', res[3], **shortcut)
         result.log('train_metric', metric, prog_bar=True, **shortcut)
         return result
 
-    def validation_step(self, batch, batch_idx):
+    def validation_step(self, batch, batch_idx):  # VALIDATION LOOP
         res = self.forward_step(batch, val=True)
         loss = res[0]
         metric = res[1]
         result = pl.EvalResult(checkpoint_on=loss, early_stop_on=loss)
+        # result = pl.EvalResult(checkpoint_on=metric, early_stop_on=metric)
         # Set validation loss as the early stopping and
         # checkpointing criterion
         shortcut = {
@@ -211,19 +253,19 @@ class end2end_single_task(pl.LightningModule):
             'on_epoch': True,
             'reduce_fx': torch.mean
         }
-        result.log('val_loss', loss, **shortcut)
-        if self.args.task <=1:
+        result.log('val_loss', loss, **shortcut)  
+        if self.args.task <= 1:
             result.log('val_fn', res[2], **shortcut)
             result.log('val_fp', res[3], **shortcut)
         result.log('val_metric', metric, **shortcut)
 
-        # Log the val_loss in model
+        # Log the val_loss in model    
         if batch_idx == 0:
             self.val_losses.append([])
         self.val_losses[-1].append(loss.cpu())
         return result
 
-    def test_step(self, batch, batch_idx):
+    def test_step(self, batch, batch_idx):  
         res = self.forward_step(batch, test=True, rep=None)
         loss = res[0]
         metric = res[1]
@@ -236,53 +278,60 @@ class end2end_single_task(pl.LightningModule):
             'sync_dist': True
         }
         result.log('test_loss', loss, **shortcut)
-        if self.args.task <=1:
+        if self.args.task <= 1:
             result.log('test_fn', res[2], **shortcut)
             result.log('test_fp', res[3], **shortcut)
         result.log('test_metric', metric, **shortcut)
         return result
+
 
     def configure_optimizers(self):
         optim = Adam(
             self.parameters(),
             lr=self.lr,
             weight_decay=self.weight_decay)
-        scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optim, 
-                        factor=0.5, 
-                        patience=self.args.decay_patience,
-                        threshold=1e-5)
-        return {'optimizer':optim,  
-                'scheduler':scheduler, 
+        scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optim,
+                                                               factor=0.5,
+                                                               patience=self.args.decay_patience,
+                                                               threshold=1e-5)
+        return {'optimizer': optim,
+                'scheduler': scheduler,
                 'monitor': 'epoch_val_loss'}
 
+
     def forward(self, x):
-        x = x.flatten(0, 1)
-        g = stack_batch_graph(x, self.g)
+        x = x.flatten(0, 1)  # input x
+        g = stack_batch_graph(x, self.g)  # Function to batching graph.
         g = g.to(self.device)
-        raw_feat = self.extractor(x)
-        if self.task <= 1:
-            h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'].to(self.device))
-            if self.temporal_label_only:
+
+        # raw_feat = self.extractor(x)    # Removed in STGAT (temporal feature extraction)
+        if self.task <= 1:  # 0 classification 1 prediction      
+            # h = self.g_layers(x)
+            h = self.stgat(x)
+            if self.temporal_label_only:  
                 h = self.pool(g, h)
-            res = self.res_MLP(h)
+
+            res = self.res_MLP(h)  
             res = F.log_softmax(res, dim=1)
 
         elif self.task > 2:
-            h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'].to(self.device))
+            # h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'].to(self.device))   
+            h = self.stgat(x)
             h = self.pool(g, h)
             res = self.res_MLP(h)
             res = F.softmax(res, dim=1)
-        else:
-            h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'].to(self.device))
+        else:  # for task 2 (lack data)
+            h = self.stgat(x)
             res = self.res_MLP(h)
             res = res.reshape(-1, self.args.EEG_elec)
             res = F.softmax(res, dim=1)
-        return res
+        return res  
 
-    def reset_parameters(self):
+    def reset_parameters(self):  
         # self.extractor.reset_parameters()
-        self.g_layers.reset_parameters()
+        # self.g_layers.reset_parameters()  
         self.res_MLP.reset_parameters()
+
 
 class pool_max_min_mean_std(object):
     def __init__(self, num_nodes):
@@ -296,32 +345,33 @@ class pool_max_min_mean_std(object):
         h_std = torch.std(h_reshaped, dim=1, keepdim=True)
         return torch.cat([h_max, h_min, h_mean, h_std], dim=1)
 
-def get_pooling_layer(args, g, dropout):
-    if args.readout_type == 'min_max_mean_std':
-            pool = pool_max_min_mean_std(g.number_of_nodes())
-            mult = 4
+
+def get_pooling_layer(args, g, dropout):  
+    if args.readout_type == 'min_max_mean_std':  # args.readout_type: The function to use to aggregate node embeddings.
+        pool = pool_max_min_mean_std(g.number_of_nodes())  # the instance "pool" can be called as a function
+        mult = 4
     elif args.readout_type == 'set2set':
         pool = dn.pytorch.glob.Set2Set(
-            input_dim = args.hiddens,
-            n_iters = g.number_of_nodes(),
-            n_layers = 2
+            input_dim=args.nhid,  # modified from args.hiddens to args.nhid
+            n_iters=g.number_of_nodes(),
+            n_layers=2
         )
         mult = 2
     elif args.readout_type == 'GlobalAttention':
         pool = dn.pytorch.glob.GlobalAttentionPooling(MLP(
-            in_feature = args.hiddens,
-            hidden_size = args.hiddens,
-            num_layers = 2,
-            output_size = 1,
-            dropout = dropout
+            in_feature=args.nhid,  # modified from args.hiddens to args.nhid
+            hidden_size=args.nhid,  # modified from args.hiddens to args.nhid
+            num_layers=2,
+            output_size=1,
+            dropout=dropout
         ),
-        MLP(
-            in_feature = args.hiddens,
-            hidden_size = args.hiddens,
-            num_layers = 2,
-            output_size = args.hiddens,
-            dropout = dropout
-        ))
+            MLP(
+                in_feature=args.nhid,  # modified from args.hiddens to args.nhid
+                hidden_size=args.nhid,  # modified from args.hiddens to args.nhid
+                num_layers=2,
+                output_size=args.nhid,  # modified from args.hiddens to args.nhid
+                dropout=dropout
+            ))
         mult = 1
     elif args.readout_type == 'top1':
         pool = dn.pytorch.SortPooling(1)
@@ -333,7 +383,9 @@ def get_pooling_layer(args, g, dropout):
         raise NotImplementedError
     return pool, mult
 
-def get_extractor(dropout, args):
+
+# not used in STGAT
+def get_extractor(dropout, args):  # for temporal feature extraction
     if args.extractor_type == 'resnet':
         if args.resnet_type == '18':
             res = resnet18
@@ -346,16 +398,16 @@ def get_extractor(dropout, args):
         elif args.resnet_type == '50':
             res = resnet50
         extractor = res(dropout=dropout, inplanes=64)
-        if args.step_feat == 70:
+        if args.step_feat == 70: 
             if int(args.resnet_type) == 50:
                 out_size = 6144
             else:
                 out_size = 3072
         else:
             raise NotImplementedError
-    elif args.extractor_type == 'MS_resnet':
+    elif args.extractor_type == 'MS_resnet':  
         extractor = MSResNet(1)
-        out_size = 768
+        out_size = 768  
     elif args.extractor_type == 'inception':
         extractor = InceptionTime()
         out_size = 128
@@ -364,13 +416,16 @@ def get_extractor(dropout, args):
         out_size = 4096
     return extractor, out_size
 
+
 def get_avg_d(g):
     A = g.adjacency_matrix(transpose=True).to_dense()
     return dict(lin=torch.mean(A),
                 exp=torch.mean(torch.exp(torch.div(1, A)) - 1),
                 log=torch.mean(torch.log(A + 1)))
 
-def get_graph_layers(g, in_size, layer_type, layers, hidden_size, output_size, dropout):
+
+# not used in STGAT
+def get_graph_layers(g, in_size, layer_type, layers, hidden_size, output_size, dropout, EEG_elec, step_feat, batch):
     if layer_type == 'gcn':
         return GCN(g, in_size, hidden_size, output_size, layers, F.relu, dropout)
     elif layer_type == 'pna':
@@ -383,7 +438,8 @@ def get_graph_layers(g, in_size, layer_type, layers, hidden_size, output_size, d
     else:
         raise NotImplementedError
 
-def get_est_loss(true_est, args, y_est, support, val=False):
+
+def get_est_loss(true_est, args, y_est, support, val=False):   # loss for task 2
     if args.task == 2:
         if args.loss_type == 'mse_nll':
             y_est_real, x_dist, y_dist = convert_origin_to_real(support, y_est, true_est, args)
@@ -391,7 +447,7 @@ def get_est_loss(true_est, args, y_est, support, val=False):
             loss_nll = F.nll_loss(y_est, class_est_true)
             if not val:
                 loss_mse = F.mse_loss(y_est_real, true_est)
-                loss = args.alpha * loss_nll + (1-args.alpha) * loss_mse
+                loss = args.alpha * loss_nll + (1 - args.alpha) * loss_mse
             else:
                 loss = loss_nll
         elif args.loss_type == 'dist':
@@ -404,17 +460,20 @@ def get_est_loss(true_est, args, y_est, support, val=False):
     metric = F.l1_loss(y_est_real, true_est)
     return y_est, loss, metric
 
-def get_est_loss_percent(true_est, args, y_est, support, val=False):
+
+def get_est_loss_percent(true_est, args, y_est, support, val=False):  # loss for task 3 4
     assert args.task >= 3
     y_est_real = (y_est * support.repeat(y_est.shape[0], 1)).sum(dim=1, keepdim=True)
-    loss = F.mse_loss(y_est_real, true_est)
+    # loss = F.mse_loss(y_est_real, true_est)
+    loss = (F.l1_loss(y_est_real, true_est, reduction='none') / true_est).mean()
 
     metric = F.l1_loss(y_est_real, true_est, reduction='none') / true_est
     metric = metric.mean()
     # Percentage metric
-    return y_est, loss, metric
+    return y_est_real, loss, metric
 
-def convert_origin_to_real(support, y_est, true_est, args):
+
+def convert_origin_to_real(support, y_est, true_est, args):  # for get_est_loss
     support_x = support[:, 0].unsqueeze(0).repeat(y_est.shape[0], 1)
     support_y = support[:, 1].unsqueeze(0).repeat(y_est.shape[0], 1)
     y_est_exp = torch.exp(y_est)
@@ -422,22 +481,23 @@ def convert_origin_to_real(support, y_est, true_est, args):
     y_est_y_loc = (y_est_exp * support_y).sum(dim=1, keepdim=True)
     y_est_real = torch.cat([y_est_x_loc, y_est_y_loc], dim=1)
 
-    x_dist = abs(true_est[:,0].unsqueeze(1).repeat(1, args.EEG_elec) - support_x)
-    y_dist = abs(true_est[:,1].unsqueeze(1).repeat(1, args.EEG_elec) - support_y)
+    x_dist = abs(true_est[:, 0].unsqueeze(1).repeat(1, args.EEG_elec) - support_x)
+    y_dist = abs(true_est[:, 1].unsqueeze(1).repeat(1, args.EEG_elec) - support_y)
 
     return y_est_real, x_dist, y_dist
 
-def get_loss_and_metric(y_pred, y_true, weight_balancing=False, test=False, threshold_pos=0.5):
-    if not weight_balancing:
-        pred_loss = F.nll_loss(y_pred,
+
+def get_loss_and_metric(y_pred, y_true, weight_balancing=False, test=False, threshold_pos=0.5):  # loss for task 0 & 1
+    if not weight_balancing:  
+        pred_loss = F.nll_loss(y_pred, 
                                y_true)
     else:
         pred_loss = F.nll_loss(
-                            y_pred,
-                            y_true,
-                            weight=torch.tensor([0.4,1.6],device=y_pred.device)
-                            )
-    y_pred = torch.gt(y_pred[:,1] - y_pred[:,0], threshold_pos - 0.5)
+            y_pred,
+            y_true,
+            weight=torch.tensor([0.4, 1.6], device=y_pred.device)
+        )
+    y_pred = torch.gt(y_pred[:, 1] - y_pred[:, 0], threshold_pos - 0.5)
     y_true = torch.flatten(y_true)
     y_pred = torch.flatten(y_pred)
     with warnings.catch_warnings():
@@ -448,10 +508,11 @@ def get_loss_and_metric(y_pred, y_true, weight_balancing=False, test=False, thre
         # Cohen's kappa can't return 1
         score.data = torch.tensor(1.0, dtype=float, device=y_pred.device)
 
-    true_negative = torch.logical_and(y_pred==0, y_true==0).float().sum()
-    true_positive = torch.logical_and(y_pred==1, y_true==1).float().sum()
-    false_negative = torch.logical_and(y_pred==0, y_true!=0).float().sum()
-    false_positive = torch.logical_and(y_pred!=0, y_true==0).float().sum()
+    true_negative = torch.logical_and(y_pred == 0, y_true == 0).float().sum()
+    true_positive = torch.logical_and(y_pred == 1, y_true == 1).float().sum()
+    false_negative = torch.logical_and(y_pred == 0, y_true != 0).float().sum()
+    false_positive = torch.logical_and(y_pred != 0, y_true == 0).float().sum()
     var = y_pred.float().std().item()
 
-    return pred_loss, score, false_negative/(false_negative+true_positive), false_positive/(false_positive+true_negative), var, y_pred
+    return pred_loss, score, false_negative / (false_negative + true_positive), false_positive / (
+            false_positive + true_negative), var, y_pred
