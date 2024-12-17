@@ -144,3 +144,4 @@ python search_hparams.py --task 0 \
 # References
 
 [1] A. Chamanzar, et al. "An algorithm for automated, noninvasive detection of cortical spreading depolarizations based on EEG simulations." IEEE Transactions on Biomedical Engineering 66.4 (2018): 1115-1126.
+"# CSD_STGAT_copy" 
