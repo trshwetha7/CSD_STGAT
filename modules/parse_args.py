@@ -2,6 +2,7 @@ import argparse
 import torch
 import numpy as np
 import random
+import os
 from get_dataset import DatasetCSD
 import pytorch_lightning as pl
 from pytorch_lightning import seed_everything
@@ -80,7 +81,7 @@ def parse_main():
     # When loss_type == mse_nll, alpha controls the weight of nll loss.
     parser.add_argument('--subsampling', type=int, default=3)
     # The ratio to subsample the raw data when preprocessing.
-    parser.add_argument('--overlap_window', action='store_true')
+    parser.add_argument('--overlap_window', default=False)
     # Whether windows will be overlapping when creating data from raw data.
     parser.add_argument('--support_size', type=int, default=100)     # resolution for the linear space for width and speed estimation task
     # Specify the size of the support for aby estimation task
@@ -90,13 +91,13 @@ def parse_main():
     """
     Dataset generation specifics
     """
-    parser.add_argument('--dataset_dir_name', type=str, default=None)
+    parser.add_argument('--dataset_dir_name', type=str, default="/Data/ready_data/")
     # The name of the directory that contains the training data in Data/ready_data/.
     # Even if you are not training, still need to include since need to use training
     # data statistics to transform test or val set.
-    parser.add_argument('--test_dataset', type=str, default=None)
+    parser.add_argument('--test_dataset', type=str, default="/Data/ready_data/")
     # Directory for test dataset. Similar to training set.
-    parser.add_argument('--val_dataset', type=str, default=None)
+    parser.add_argument('--val_dataset', type=str, default="/Data/ready_data/")
     # If it's not None, will do cross validation.
     parser.add_argument('--dataset_size', type=int, default=-1)
     # The number of epochs to include in training set. Leave at -1 to load all.
@@ -104,12 +105,14 @@ def parse_main():
     """
     STGAT hyperparameters
     """
+
     parser.add_argument('--num_electrodes', type=int, default=256, help='number of sensors/ electrodes')
     parser.add_argument('--heads', type=int, default=18, help='number of heads in GAT layer')
     parser.add_argument('--nhid', type=int, default=64, help='Key to connecting the STGAT strucutre. out_channels of TimeBlock, spatial_channels of GATLayer, in_channels of 1st layer of 2nd TimeBlock and onwards')
     parser.add_argument('--stgat_blocks', type=int, default=5, help='number of STGAT blocks')
     parser.add_argument('--timeblock_layer', type=int, default=5, help='number of TimeBlock layer in each STGATBlock')
 
+    parser.add_argument('--mlp_layers', type=int, default=2, help='# of MLPs in final layer')
 
     """
     Graph formation parameters
@@ -142,7 +145,7 @@ def parse_main():
     # The number of layers to use in the graph neural network
     #parser.add_argument('--hiddens', type=int, default=512)
     # The number of hidden units in the grpah neural network.
-    parser.add_argument('--dropout', type=float, default=0.5)
+    parser.add_argument('--dropout', type=float, default=0.3)
     # The probability of dropout in the graph neural network and possibly MLP
     parser.add_argument('--readout_type', type=str, default='GlobalAttention')
     # The function to use to aggregate node embeddings.
