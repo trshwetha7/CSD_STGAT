@@ -89,7 +89,7 @@ def load_sensor_loc(args):
         res: A [num_elec, 2] torch tensor that contains the alpha x, y location
             of electrodes.
     """
-    base_path = './Data/matlab_data_generation/'
+    base_path = 'Data/matlab_data_generation/' # Change this to the path of the sensor_loc files
     if args.custom_sensor_loc is None:
         if args.patient == -1:
             temp_x = np.zeros((args.EEG_elec, 1))
@@ -158,11 +158,13 @@ def get_loaders(args, datasets):
         dataset = datasets[dataset_id]
         if dataset is not None:
             dataset_processed = dataset.modify_pred_dataset(args, in_place=False)
+            shuffle = True
+            print(f"Shuffle {dataset_id} for is: ", shuffle)
             loaders.append(DataLoader(dataset_processed,
                                       num_workers=1,
                                       batch_size=args.batch_size, 
                                       # finish in one go if not train
-                                      shuffle=(dataset_id == 0),
+                                      shuffle=shuffle, # dataset_id == 0 and args.task <= 1,
                                       pin_memory=True,
                                       drop_last=True))
         else:
