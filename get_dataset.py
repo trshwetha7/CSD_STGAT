@@ -7,6 +7,7 @@ import torch
 import torch.nn.functional as F
 from torch.utils.data.dataset import Dataset
 from os import walk
+from mat73 import loadmat as loadmat73
 import os
 import dgl
 import copy
@@ -33,7 +34,7 @@ class DatasetCSD(Dataset):
         assert file_dict is None or (
             file_dict is not None and len(episode_lst) == len(file_dict))
 
-        root_path = os.getcwd() + '/Data/ready_data/'
+        root_path = '/home/alireza/Jennifer/CSD_graph_detection/Data/ready_data/' # change later Data/ready_data/
         if not os.path.exists(root_path):
             os.makedirs(root_path)
 
@@ -334,6 +335,7 @@ class DatasetCSD(Dataset):
         return len(self.episode_lst)
 
     def read(self):
+        sensor_locs = self.get_sensor_locs()
         for ep_id in range(len(self.episode_lst)):
             ep = self.episode_lst[ep_id]
             file_mat = secure_loadmat(self.file_dict[ep])
@@ -347,17 +349,113 @@ class DatasetCSD(Dataset):
             x_loc = torch.tensor(file_mat['alphax'], dtype=torch.float).item()
             y_loc = torch.tensor(file_mat['alphay'], dtype=torch.float).item()
 
+            # electrode = self.coord_to_class(x_loc, y_loc, sensor_locs)
+            quadrant = self.coord_to_quadrant(x_loc, y_loc)
+
             if len(y.shape) == 1:
                 y = y.unsqueeze(0)
             self.file_dict[ep] = (
                 x[:, :-1 * self.invalid_tail: self.subsampling],
                 y[:, :-1 * self.invalid_tail: self.subsampling],
-                torch.tensor([x_loc, y_loc]),
+                # torch.tensor([electrode], dtype=torch.long),
+                # torch.tensor([x_loc, y_loc]),
+                torch.tensor([quadrant], dtype=torch.long),
+                # torch.tensor([x_loc, y_loc, quadrant], dtype=torch.float),
                 torch.tensor(file_mat['speed_CSD'], dtype=torch.float),
-                torch.tensor(file_mat['width'], dtype=torch.float)
+                torch.tensor(file_mat['width'], dtype=torch.float),
                 )
         self.check_and_pad()
         return self
+    
+
+    def rot_to_cartesian(self, alpha_x, alpha_y):
+        x_rad = np.deg2rad(alpha_x)
+        y_rad = np.deg2rad(alpha_y)
+
+        Rx = np.array([[1, 0, 0],
+                          [0, np.cos(x_rad), -np.sin(x_rad)],
+                          [0, np.sin(x_rad), np.cos(x_rad)]])
+        Ry = np.array([[np.cos(y_rad), 0, np.sin(y_rad)],
+                          [0, 1, 0],
+                          [-np.sin(y_rad), 0, np.cos(y_rad)]])
+        
+        R = Rx @ Ry
+        initial_point = np.array([0, 0, 78]) # 7.8 cm is the brain radius
+        final_point = R @ initial_point
+
+        return final_point
+
+
+
+    def coord_to_hemisphere(self, x, y):
+        if y > 0:
+            return 0 # left hemisphere
+        else:
+            return 1 # right hemisphere
+    
+    def coord_to_quadrant(self, x, y):
+        if x > 0 and y > 0:
+            return 0 # left top
+        elif x < 0 and y > 0:
+            return 1 # left bottom
+        elif x < 0 and y < 0:
+            return 2 # right bottom
+        else:
+            return 3 # right top
+
+    def coord_to_class(self, x, y, sensor_locs):
+        x, y = self.scale(x, y)
+        def alpha_to_coords(alphax, alphay):
+            alphax_rad = np.deg2rad(alphax)
+            alphay_rad = np.deg2rad(alphay)
+            Rx = np.array([[1, 0, 0],
+                           [0, np.cos(alphax_rad), -np.sin(alphax_rad)],
+                           [0, np.sin(alphax_rad), np.cos(alphax_rad)]])
+            Ry = np.array([[np.cos(alphay_rad), 0, np.sin(alphay_rad)],
+                            [0, 1, 0],
+                            [-np.sin(alphay_rad), 0, np.cos(alphay_rad)]])
+            Rz = np.eye(3)
+
+            rotation_matrix = Rz @ Ry @ Rx
+            coords = rotation_matrix @ np.array([0, 0, 1])
+            return coords
+            
+        coord = alpha_to_coords(x, y)
+        coord_tensor = torch.tensor(coord[:2])
+        distances = torch.sqrt(torch.sum((sensor_locs - coord_tensor) ** 2, dim=1))
+        nearest_sensor = torch.argmin(distances)
+        return nearest_sensor
+    
+    def scale(self, x, y):
+        sensor_locs = self.get_sensor_locs()
+
+        x_min, x_max = sensor_locs[:, 0].min(), sensor_locs[:, 0].max()
+        y_min, y_max = sensor_locs[:, 1].min(), sensor_locs[:, 1].max()
+
+        x_scaled = x * (x_max - x_min) / 80 + (x_max + x_min) / 2
+        y_scaled = y * (y_max - y_min) / 80 + (y_max + y_min) / 2
+
+        return x_scaled, y_scaled
+
+    
+    def get_sensor_locs(self):
+        dist_mtx = self.dist_mtx
+
+        # sensor_locs part
+        base_path = 'Data/matlab_data_generation/'
+        temp_x = np.zeros((dist_mtx.shape[0], 1))
+        temp_y = np.zeros((dist_mtx.shape[0], 1))
+        patient_list = [1, 2, 4]
+        for patient_id in patient_list:
+            temp = loadmat73(base_path+'sensor_locs_alphax_alphay_{}_{}.mat'.format(patient_id, dist_mtx.shape[0]))
+            temp_x += np.expand_dims(temp['Alpha_x'], 1)
+            temp_y += np.expand_dims(temp['Alpha_y'], 1)
+
+        temp_x = temp_x / len(patient_list)
+        temp_y = temp_y / len(patient_list)
+        sensor_locs = torch.tensor(np.concatenate([temp_x, temp_y], axis=1))
+
+        return sensor_locs
 
     def check_and_pad(self):
         lengths = []
@@ -403,6 +501,7 @@ class DatasetCSD(Dataset):
         num_windows = 0
         for ep in old_ep_list:
             count_ep += 1
+            # print(f"-------- {count_ep}")
             print_progress_bar(count_ep,
                     len(old_ep_list),
                     prefix='Creating dataset:\t',
