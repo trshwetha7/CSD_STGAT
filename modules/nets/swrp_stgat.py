@@ -36,7 +36,7 @@ class GatedTemporalConvLayer(nn.Module):
 
         self.bn = nn.BatchNorm1d(out_channels)
         # self.relu = nn.LeakyReLU(inplace=True)
-        self.relu = nn.GELU()
+        self.gelu = nn.GELU()
 
         self.sigmod = nn.Sigmoid()
 
@@ -63,7 +63,7 @@ class GatedTemporalConvLayer(nn.Module):
         #print('res after multiplication', res.shape)    # [2560, 128, 64]   # [2560, 128, 52]
         out = out + res
 
-        out = self.relu(self.bn(out))
+        out = self.gelu(self.bn(out))
         #print('x_out', out.shape)   # [2560, 128, 64]   # [2560, 128, 52]
 
         ### print('out GatedTemporalConvLayer', out.shape)
@@ -139,6 +139,7 @@ class GATLayer(nn.Module):  # checked with original stgat
         if h.shape[0] != g.number_of_nodes():
             g = stack_batch_graph(h, g)
 
+        g = g.to(h.device)
         h = self.gat_layer(g, h)
         #print('shape after gat, before mean or concatenation', h.shape)
         if self.concat:
@@ -180,8 +181,8 @@ class STGATBlock(nn.Module):
         t = self.temporal1(x)
 
         t = t.flatten(start_dim=1)
-
-        t2 = self.attentions(t, self.g, e=self.g.edata['weight'])
+        
+        t2 = self.attentions(t, self.g.to(t.device), e=self.g.edata['weight'])
 
         t2 = t2.view(t2.shape[0], self.spatial_channels, -1)    # [batch * sensor, spatial_channels * nheads] -> [batch*sensor, spatial_channels, n_heads]
 
@@ -210,8 +211,10 @@ class STGAT(nn.Module):
         self.g=g
         self.conv1 = nn.Conv1d(1, 64, kernel_size=7, stride=2, padding=3, bias=False)
         self.bn1 = nn.BatchNorm1d(64)
-        self.relu = nn.GELU()
+
+        self.gelu = nn.GELU()
         # self.relu = nn.LeakyReLU(inplace=True)
+
         self.maxpool = nn.AdaptiveMaxPool1d(output_size=nheads)
 
         self.nheads = nheads
@@ -243,7 +246,8 @@ class STGAT(nn.Module):
                                           spatial_channels=nhid, num_nodes=num_nodes, num_timesteps_input=n_input,
                                           nheads=nheads, pool_kernel=pool_kernel, timeblock_layer=timeblock_layer, lastlayer=lastlayer)
                                )
-                            ############## todo note: seems like out_channel can be different from nhid
+            
+    ############## todo note: seems like out_channel can be different from nhid
 
     def forward(self, x):
         x = x.unsqueeze(1)  # [batch*sensor, window] -> [batch*sensor, channel, window]
@@ -251,11 +255,11 @@ class STGAT(nn.Module):
         x = self.conv1(x)
         # print('x shape after first conv1', x.shape) # ([2560, 64, 35])
         x = self.bn1(x)
-        x = self.relu(x)
+        x = self.gelu(x)
         x = self.maxpool(x)
         # print('x shape after maxpool', x.shape)     # ([2560, 64, 18])
         for i in range(self.layers):
-
+            self.g = self.g.to(x.device)
             x = self.blocks[i](x)
         x = x.flatten(start_dim=1)  # or  x = x.squeeze()  
         return x

@@ -5,11 +5,19 @@ from .linear import MLP
 from .gat import GAT
 from .gcn import GCN
 from .pna_net import PNANet
-from .stgat import STGAT 
+
+from .swrp_stgat import STGAT
+# from .stgat import STGAT # ----------> original stgat
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 import dgl
+
+from .speed_classif import SpeedClassif
+from .origin_est import OriginEst
+# from .width_classif import WidthClassif
+
 import dgl.nn as dn
 from ..utils import stack_batch_graph, get_support
 import pytorch_lightning as pl
@@ -21,11 +29,12 @@ from argparse import Namespace
 import sklearn
 
 
-class end2end_single_task(pl.LightningModule):
+class end2end_single_task_v2(pl.LightningModule):
     def __init__(self, g, args, args2=None, temporal_label_only=False, train_loader=None, val_loader=None,
                  test_loader=None):
-        super(end2end_single_task, self).__init__()
+        super(end2end_single_task_v2, self).__init__()
 
+        print(args)
         
         if isinstance(args, dict):  # When loading the checkpoint    
             new_D = dict()
@@ -63,13 +72,16 @@ class end2end_single_task(pl.LightningModule):
         self.stgat_blocks = args.stgat_blocks
         self.timeblock_layer = args.timeblock_layer
 
+        self.mlp_layers = args.mlp_layers
+
         ## Initilize the model blocks based on task 0-4
         if args.task > 1:
             self.support = get_support(args)
         if args.task >= 3:
             self.pool, mult = get_pooling_layer(args, g, dropout)
         elif args.task == 2:
-            mult = 1
+            # mult = 1
+            self.pool, mult = get_pooling_layer(args, g, dropout)
 
         
         if args.task <= 1:  # 0:Classification 1:Prediction 
@@ -85,7 +97,7 @@ class end2end_single_task(pl.LightningModule):
                 in_feature=args.nhid,  # in_feature dimension must match with nhid dimension in STGAT(nhid=args.nhid)
                 hidden_size=args.nhid,  # modified from args.hidden to args.nhid
                 num_layers=2,
-                output_size=2,
+                output_size=2,  # Specify the size of the support for aby estimation task
                 dropout=dropout
             )
 
@@ -95,7 +107,7 @@ class end2end_single_task(pl.LightningModule):
             self.stgat = STGAT(g=g, num_nodes=args.num_electrodes * args.batch_size, num_timesteps_input=args.step_feat,
                                nheads=args.heads, nhid=args.nhid, layers=args.stgat_blocks,
                                timeblock_layer=args.timeblock_layer)
-            if args.task > 2:  # 3 4 5
+            if args.task > 4:
                 self.res_MLP = MLP(
                     in_feature=mult * args.nhid,  # modified from args.hidden to args.nhid
                     hidden_size=args.nhid,
@@ -103,13 +115,32 @@ class end2end_single_task(pl.LightningModule):
                     output_size=args.support_size,  # Specify the size of the support for aby estimation task
                     dropout=dropout
                 )
-            else:  # 2
-                self.res_MLP = MLP(
+
+            elif args.task == 4:
+                print('Width Classification task')
+                # self.width_classifier = WidthClassif(
+                #     in_feats=mult * args.nhid,
+                #     hidden_size=args.nhid,
+                #     layers=args.mlp_layers,
+                #     dropout=dropout
+                # )
+            elif args.task == 3:
+                # classifying the speed into the classes of speed
+                print('Speed Classification task')
+                self.speed_classifier = SpeedClassif(
                     in_feature=mult * args.nhid,  # modified from args.hidden to args.nhid
-                    hidden_size=args.hiddens,
-                    num_layers=2,
-                    output_size=1,
+                    hidden_size=args.nhid,
+                    num_layers=args.mlp_layers,
                     dropout=dropout
+                )
+
+            elif args.task == 2:
+                self.origin_est = OriginEst(
+                    in_feature=mult * args.nhid,
+                    output=4,
+                    hidden_size=args.nhid,
+                    num_layers=1,
+                    dropout=0.2
                 )
 
         self.reset_parameters()  
@@ -149,6 +180,8 @@ class end2end_single_task(pl.LightningModule):
         """
         threshold_pos = 0.75  # The threshold for CSD positive
         x, y = batch  # x inputs, y labels
+        x = x.to(self.device)
+        y = y.to(self.device)
         if rep is None:  # for repeating multiple runs of the same model
             y_hat = self(x)  
         else:
@@ -171,21 +204,148 @@ class end2end_single_task(pl.LightningModule):
                 self.test_labels_pred.append(res.detach()) 
                 self.test_labels_true.append(y.detach())
             return (loss, metric, fn, fp, var)
-        elif self.task >= 3:
+        elif self.task > 4:
             self.support = self.support.to(self.device)
             res, loss, metric = get_est_loss_percent(y, self.args, y_hat, self.support, val=val)
             if test:
                 self.test_labels_pred.append(res.detach())
                 self.test_labels_true.append(y.detach())
             return (loss, metric)
-        else:  # for task 2 (not trained, lack data)
-            assert self.task == 2
-            self.support = self.support.to(self.device)
-            res, loss, metric = get_est_loss(y, self.args, y_hat, self.support, val=val)
+        
+        # added for task 3
+        # elif self.task == 3:
+        #     assert self.task == 3
+        #     loss = self.rmse_loss(y_hat, y)
+        #     total_loss = loss
+        #     metric = loss
+
+        #     if test:
+        #         self.test_labels_pred.append(y_hat.detach())
+        #         self.test_labels_true.append(y.detach())
+            
+        #     return (total_loss, metric)
+
+        
+        elif self.task == 4:
+            assert self.task == 4
+            y_class = self.width_to_class(y.squeeze())
+
+            # print('y_hat shape:', y_hat.shape)
+            # print('y_class shape:', y_class.shape)
+
+            loss = F.cross_entropy(y_hat, y_class)
+            _, predicted = torch.max(y_hat, 1)
+            metric = (predicted == y_class).float().mean()
+
             if test:
-                self.test_labels_pred.append(res.detach())
-                self.test_labels_true.append(y.detach())
+                self.test_labels_pred.append(predicted.detach())
+                self.test_labels_true.append(y_class.detach())
+            
             return (loss, metric)
+
+        # elif self.task == 4:
+        #     assert self.task == 4
+        #     loss = self.rmse_loss(y_hat, y)
+        #     total_loss = loss
+        #     metric = loss
+
+        #     if test:
+        #         self.test_labels_pred.append(y_hat.detach())
+        #         self.test_labels_true.append(y.detach())
+            
+        #     return (total_loss, metric)
+        
+        elif self.task == 3: # classification of speed
+            assert self.task == 3
+            y_class = self.speed_to_class(y.squeeze())
+
+            # loss = F.nll_loss(y_hat, y_class)
+
+            # print('y_hat shape:', y_hat.shape)
+            # print('y_class shape:', y_class.shape)
+
+            loss = F.cross_entropy(y_hat, y_class)
+            
+            _, predicted = torch.max(y_hat, 1)
+            metric = (predicted == y_class).float().mean()
+
+            if test:
+                self.test_labels_pred.append(predicted.detach())
+                self.test_labels_true.append(y_class.detach())
+
+            return (loss, metric)
+
+        # else:  # for task 2 (not trained, lack data)
+        #     assert self.task == 2
+        #     self.support = self.support.to(self.device)
+        #     res, loss, metric = origin_loss(y, self.args, y_hat, self.support, val=val)
+        #     if test:
+        #         self.test_labels_pred.append(res.detach())
+        #         self.test_labels_true.append(y.detach())
+        #     return (loss, metric)
+        else:
+            assert self.task == 2
+            y_class = y.squeeze()
+
+            # print('y_hat shape:', y_hat.shape)
+            # print('y_class shape:', y_class.shape)
+
+            # print('y_hat sample:', y_hat[0])
+            # print('Unique values:', y_hat.unique())
+
+            # print('y_class sample:', y_class[0])
+            # print('Unique values:', y_class.unique())
+
+            # loss = F.nll_loss(y_hat, y_class)
+            loss = F.cross_entropy(y_hat, y_class)
+            # print('truth:', y_class)
+            # print('y_hat:', y_hat)
+            _, predicted = torch.max(y_hat, dim=1)
+            # print("Predicted:", predicted)
+            metric = (predicted == y).float().mean()
+            
+            if test:
+                self.test_labels_pred.append(predicted.detach())
+                self.test_labels_true.append(y.detach())
+            
+            return (loss, metric)
+        
+    def width_to_class(self, width):
+        width_bins = torch.tensor([0.5 + 0.5 * i for i in range(13)], device=width.device)
+        return torch.argmin(torch.abs(width.unsqueeze(1) - width_bins), dim=1)
+
+    # def origin_to_class(self, origin):
+    #     # 20 electrodes
+    #     origin_bins = torch.tensor([0 + 1 * i for i in range(20)], device=origin.device)
+    #     return torch.argmin(torch.abs(origin.unsqueeze(1) - origin_bins), dim=1)
+
+    def speed_to_class(self, speed):
+        speed_bins = torch.tensor([1 + 0.25 * i for i in range(25)], device=speed.device)
+        return torch.argmin(torch.abs(speed.unsqueeze(1) - speed_bins), dim=1)
+    
+    def batch_consistency_loss(self, y_hat):
+        return torch.var(y_hat)
+    
+    def rmse_loss(self, y_hat, y):
+        return torch.sqrt(F.mse_loss(y_hat, y))
+
+
+    def range_aware_loss(self, y_hat, y, min_val=0.5, max_val=9.0, lambda_=0.1):
+        mse_loss = F.mse_loss(y_hat, y)
+    
+        # Smooth penalty function
+        lower_penalty = torch.pow(F.relu(min_val - y_hat), 2)
+        upper_penalty = torch.pow(F.relu(y_hat - max_val), 2)
+        range_penalty = torch.mean(lower_penalty + upper_penalty)
+
+        # Consider log-scale for wide range of speeds
+        log_y_hat = torch.log(y_hat)
+        log_y = torch.log(y)
+        log_mse = F.mse_loss(log_y_hat, log_y)
+
+        return mse_loss + lambda_ * range_penalty + 0.1 * log_mse
+
+
 
     def freeze_all(self):  # for Transfer learning
         for parameter in self.parameters():
@@ -208,83 +368,174 @@ class end2end_single_task(pl.LightningModule):
     # To activate the training loop, override the training_step() method.
     def training_step(self, batch, batch_idx):  # TRAIN LOOP
         '''
-        training_step defined the train loop.
-        It is independent of forward
+        Defines the training step.
+        Independent of the forward pass.
         '''    
+        # Handle transfer learning case
         if self.args.transfer:
             if len(self.val_losses) == 0:
                 self.freeze_all()
-                self.res_MLP.reset_parameters()
-                self.unfreeze(self.res_MLP)
+                if self.args.task != 3:
+                    self.res_MLP.reset_parameters()
+                    self.unfreeze(self.res_MLP)
+                else:
+                    self.speed_regressor.reset_parameters()
+                    self.unfreeze(self.speed_regressor)
+
                 self.unfreeze(self.g_layers)
 
             elif len(self.val_losses) >= 5 and self.val_losses[-1] - self.val_losses[-2] < 1e-4:
                 self.unfreeze_all()
 
-
-        res = self.forward_step(batch)  # "forward_step" function return (loss, metric, fn, fp, var)
+        # Forward step and loss calculation
+        res = self.forward_step(batch)  # "forward_step" returns (loss, metric, fn, fp, var)
         loss = res[0]
         metric = res[1]
-        result = pl.TrainResult(minimize=loss)
-        shortcut = {
-            'on_step': True,  
-            'logger': True,
-            'on_epoch': True,
-            'reduce_fx': torch.mean
-        }
-        result.log('loss', loss, prog_bar=True, **shortcut)  
-        if self.args.task <= 1:
-            result.log('train_fn', res[2], **shortcut)
-            result.log('train_fp', res[3], **shortcut)
-        result.log('train_metric', metric, prog_bar=True, **shortcut)
-        return result
 
-    def validation_step(self, batch, batch_idx):  # VALIDATION LOOP
+        # Log metrics and loss
+        self.log('train_loss', loss, prog_bar=True, on_step=True, on_epoch=True, logger=True)
+        self.log('train_metric', metric, prog_bar=True, on_step=True, on_epoch=True, logger=True)
+
+        # Log false negatives and false positives for classification tasks (if applicable)
+        if self.args.task <= 1:
+            self.log('train_fn', res[2], prog_bar=True, on_step=True, on_epoch=True, logger=True)
+            self.log('train_fp', res[3], prog_bar=True, on_step=True, on_epoch=True, logger=True)
+
+        print('train_metric:', metric)
+
+        # Return the loss for backpropagation
+        return loss
+
+    # # To activate the training loop, override the training_step() method.
+    # def training_step(self, batch, batch_idx):  # TRAIN LOOP
+    #     '''
+    #     training_step defined the train loop.
+    #     It is independent of forward
+    #     '''    
+    #     if self.args.transfer:
+    #         if len(self.val_losses) == 0:
+    #             self.freeze_all()
+    #             if self.args.task != 3:
+    #                 self.res_MLP.reset_parameters()
+    #                 self.unfreeze(self.res_MLP)
+    #             else:
+    #                 self.speed_regressor.reset_parameters()
+    #                 self.unfreeze(self.speed_regressor)
+            
+    #             self.unfreeze(self.g_layers)
+
+    #         elif len(self.val_losses) >= 5 and self.val_losses[-1] - self.val_losses[-2] < 1e-4:
+    #             self.unfreeze_all()
+
+
+    #     res = self.forward_step(batch)  # "forward_step" function return (loss, metric, fn, fp, var)
+    #     loss = res[0]
+    #     metric = res[1]
+    #     result = pl.TrainResult(minimize=loss)
+    #     shortcut = {
+    #         'on_step': True,  
+    #         'logger': True,
+    #         'on_epoch': True,
+    #         'reduce_fx': torch.mean
+    #     }
+    #     result.log('loss', loss, prog_bar=True, **shortcut)  
+    #     if self.args.task <= 1:
+    #         result.log('train_fn', res[2], **shortcut)
+    #         result.log('train_fp', res[3], **shortcut)
+
+        
+    #     result.log('train_metric', metric, prog_bar=True, **shortcut)
+    #     print('train_metric:', metric)
+    #     return result
+
+    # def validation_step(self, batch, batch_idx):  # VALIDATION LOOP
+    #     res = self.forward_step(batch, val=True)
+    #     loss = res[0]
+    #     metric = res[1]
+    #     result = pl.EvalResult(checkpoint_on=loss, early_stop_on=loss)
+    #     # result = pl.EvalResult(checkpoint_on=metric, early_stop_on=metric)
+    #     # Set validation loss as the early stopping and
+    #     # checkpointing criterion
+    #     shortcut = {
+    #         'on_step': True,
+    #         'logger': True,
+    #         'on_epoch': True,
+    #         'reduce_fx': torch.mean
+    #     }
+    #     self.log('val_loss', loss, prog_bar=True, on_step=True, on_epoch=True, logger=True)
+    #     # result.log('val_loss', loss, **shortcut)  
+    #     if self.args.task <= 1:
+    #         result.log('val_fn', res[2], **shortcut)
+    #         result.log('val_fp', res[3], **shortcut)
+    #     # result.log('val_metric', metric, **shortcut)
+    #     self.log('val_metric', metric, prog_bar=True, on_step=True, on_epoch=True, logger=True)
+    #     print('val_metric:', metric)
+
+    #     # Log the val_loss in model    
+    #     if batch_idx == 0:
+    #         self.val_losses.append([])
+    #     self.val_losses[-1].append(loss.cpu())
+    #     return result
+
+    def validation_step(self, batch, batch_idx):
         res = self.forward_step(batch, val=True)
         loss = res[0]
         metric = res[1]
-        result = pl.EvalResult(checkpoint_on=loss, early_stop_on=loss)
-        # result = pl.EvalResult(checkpoint_on=metric, early_stop_on=metric)
-        # Set validation loss as the early stopping and
-        # checkpointing criterion
-        shortcut = {
-            'on_step': True,
-            'logger': True,
-            'on_epoch': True,
-            'reduce_fx': torch.mean
-        }
-        result.log('val_loss', loss, **shortcut)  
-        if self.args.task <= 1:
-            result.log('val_fn', res[2], **shortcut)
-            result.log('val_fp', res[3], **shortcut)
-        result.log('val_metric', metric, **shortcut)
 
-        # Log the val_loss in model    
+        # Log metrics
+        self.log('val_loss', loss, prog_bar=True, on_step=True, on_epoch=True, logger=True)
+        self.log('val_metric', metric, prog_bar=True, on_step=True, on_epoch=True, logger=True)
+
+        # Additional logging for specific tasks
+        if self.args.task <= 1:
+            self.log('val_fn', res[2], prog_bar=True, on_step=True, on_epoch=True, logger=True)
+            self.log('val_fp', res[3], prog_bar=True, on_step=True, on_epoch=True, logger=True)
+
+        # Store validation losses
         if batch_idx == 0:
             self.val_losses.append([])
         self.val_losses[-1].append(loss.cpu())
-        return result
 
-    def test_step(self, batch, batch_idx):  
+        return {"val_loss": loss, "val_metric": metric}
+
+    # def test_step(self, batch, batch_idx):  
+    #     res = self.forward_step(batch, test=True, rep=None)
+    #     loss = res[0]
+    #     metric = res[1]
+    #     result = pl.EvalResult()
+    #     shortcut = {
+    #         'on_step': True,
+    #         'logger': True,
+    #         'on_epoch': True,
+    #         'reduce_fx': torch.mean,
+    #         'sync_dist': True
+    #     }
+    #     self.log('test_loss', loss, prog_bar=True, on_step=True, on_epoch=True, logger=True)
+    #     # result.log('test_loss', loss, **shortcut)
+    #     if self.args.task <= 1:
+    #         result.log('test_fn', res[2], **shortcut)
+    #         result.log('test_fp', res[3], **shortcut)
+    #     self.log('test_metric', metric, prog_bar=True, on_step=True, on_epoch=True, logger=True)
+    #     # result.log('test_metric', metric, **shortcut)
+    #     print('test_metric:', metric)
+    #     return result
+
+    def test_step(self, batch, batch_idx):
         res = self.forward_step(batch, test=True, rep=None)
         loss = res[0]
         metric = res[1]
-        result = pl.EvalResult()
-        shortcut = {
-            'on_step': True,
-            'logger': True,
-            'on_epoch': True,
-            'reduce_fx': torch.mean,
-            'sync_dist': True
-        }
-        result.log('test_loss', loss, **shortcut)
+
+        # Log metrics
+        self.log('test_loss', loss, prog_bar=True, on_step=True, on_epoch=True, logger=True)
+        self.log('test_metric', metric, prog_bar=True, on_step=True, on_epoch=True, logger=True)
+
+        # Additional logging for specific tasks
         if self.args.task <= 1:
-            result.log('test_fn', res[2], **shortcut)
-            result.log('test_fp', res[3], **shortcut)
-        result.log('test_metric', metric, **shortcut)
-        return result
+            self.log('test_fn', res[2], prog_bar=True, on_step=True, on_epoch=True, logger=True)
+            self.log('test_fp', res[3], prog_bar=True, on_step=True, on_epoch=True, logger=True)
 
-
+        return {"test_loss": loss, "test_metric": metric}
+    
     def configure_optimizers(self):
         optim = Adam(
             self.parameters(),
@@ -294,9 +545,16 @@ class end2end_single_task(pl.LightningModule):
                                                                factor=0.5,
                                                                patience=self.args.decay_patience,
                                                                threshold=1e-5)
-        return {'optimizer': optim,
-                'scheduler': scheduler,
-                'monitor': 'epoch_val_loss'}
+        # return {'optimizer': optim,
+        #         'scheduler': scheduler,
+        #         'monitor': 'epoch_val_loss'}
+        return {
+            "optimizer": optim,
+            "lr_scheduler": {
+                "scheduler": scheduler,
+                "monitor": "val_loss",  # Ensure the monitored key matches
+            },
+        }
 
 
     def forward(self, x):
@@ -313,24 +571,37 @@ class end2end_single_task(pl.LightningModule):
 
             res = self.res_MLP(h)  
             res = F.log_softmax(res, dim=1)
+        
+        elif self.task == 3:  # 3 speed estimation
+            h = self.stgat(x)
+            h = self.pool(g, h)
+            # res = self.speed_regressor(h)
+            res = self.speed_classifier(h)
 
-        elif self.task > 2:
+        elif self.task == 4:
             # h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'].to(self.device))   
             h = self.stgat(x)
             h = self.pool(g, h)
-            res = self.res_MLP(h)
-            res = F.softmax(res, dim=1)
-        else:  # for task 2 (lack data)
+            res = self.width_classifier(h)
+
+        elif self.task == 2:  # for task 2 (lack data)
             h = self.stgat(x)
-            res = self.res_MLP(h)
-            res = res.reshape(-1, self.args.EEG_elec)
-            res = F.softmax(res, dim=1)
+            h = self.pool(g, h)
+            res = self.origin_est(h)
+
+            # res = res.reshape(-1, self.args.EEG_elec)
+            # res = F.softmax(res, dim=1)
+
         return res  
 
     def reset_parameters(self):  
         # self.extractor.reset_parameters()
-        # self.g_layers.reset_parameters()  
-        self.res_MLP.reset_parameters()
+        # self.g_layers.reset_parameters()
+        if self.task <= 1:
+            self.res_MLP.reset_parameters()
+        elif self.task == 3:
+            # self.speed_regressor.reset_parameters()
+            self.speed_classifier.reset_parameters()
 
 
 class pool_max_min_mean_std(object):
@@ -366,10 +637,10 @@ def get_pooling_layer(args, g, dropout):
             dropout=dropout
         ),
             MLP(
-                in_feature=args.nhid,  # modified from args.hiddens to args.nhid
-                hidden_size=args.nhid,  # modified from args.hiddens to args.nhid
+                in_feature=args.nhid,
+                hidden_size=args.nhid,
                 num_layers=2,
-                output_size=args.nhid,  # modified from args.hiddens to args.nhid
+                output_size=args.nhid,
                 dropout=dropout
             ))
         mult = 1
@@ -437,14 +708,24 @@ def get_graph_layers(g, in_size, layer_type, layers, hidden_size, output_size, d
         return MLP(in_size, hidden_size, layers, output_size, dropout=dropout)
     else:
         raise NotImplementedError
+    
+
+def origin_loss(true_est, args, y_est, support, val=False):  # loss for task 2
+    loss = F.mse_loss(y_est, true_est)
+    metric = F.l1_loss(y_est, true_est)
+
+    return y_est, loss, metric
+    
 
 
 def get_est_loss(true_est, args, y_est, support, val=False):   # loss for task 2
     if args.task == 2:
         if args.loss_type == 'mse_nll':
             y_est_real, x_dist, y_dist = convert_origin_to_real(support, y_est, true_est, args)
+          
+
             class_est_true = torch.argmin(x_dist + y_dist, dim=1)
-            loss_nll = F.nll_loss(y_est, class_est_true)
+            loss_nll = F.cross_entropy(y_est, class_est_true) # changed from nll to cross_entropy
             if not val:
                 loss_mse = F.mse_loss(y_est_real, true_est)
                 loss = args.alpha * loss_nll + (1 - args.alpha) * loss_mse
@@ -461,19 +742,28 @@ def get_est_loss(true_est, args, y_est, support, val=False):   # loss for task 2
     return y_est, loss, metric
 
 
+
 def get_est_loss_percent(true_est, args, y_est, support, val=False):  # loss for task 3 4
     assert args.task >= 3
-    y_est_real = (y_est * support.repeat(y_est.shape[0], 1)).sum(dim=1, keepdim=True)
-    # loss = F.mse_loss(y_est_real, true_est)
+    y_est_real = (y_est * support.repeat(y_est.shape[0], 1)).sum(dim=1, keepdim=True) 
+
+
     loss = (F.l1_loss(y_est_real, true_est, reduction='none') / true_est).mean()
-    metric = F.l1_loss(y_est_real, true_est, reduction='none') / true_est
-
     # loss = (F.mse_loss(y_est_real, true_est, reduction='none') / true_est).mean()
-    # metric = F.mse_loss(y_est_real, true_est, reduction='none') / true_est
 
+    # add smoothness penalty
+    smoothness_penalty = torch.mean((y_est_real[:, 1:] - y_est_real[:, :-1]) ** 2)
+
+    # Adjust the weight of the smoothness penalty
+    smooth_factor = 0.005 # change value
+    total_loss = loss + smooth_factor * smoothness_penalty
+
+    # Metric calculation
+    # metric = F.mse_loss(y_est_real, true_est, reduction='none') / true_est
+    metric = F.l1_loss(y_est_real, true_est, reduction='none') / true_est
     metric = metric.mean()
     # Percentage metric
-    return y_est_real, loss, metric
+    return y_est_real, total_loss, metric
 
 
 def convert_origin_to_real(support, y_est, true_est, args):  # for get_est_loss

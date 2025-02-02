@@ -44,22 +44,44 @@ def main():
                     )
             print("model created")
         # Define checkpointing callback function
-        checkpointing = ModelCheckpoint(filepath=os.path.join(args.checkpoint_path_save, '{epoch_val_loss:.3f}'),
-                                        verbose=True,
-                                        save_top_k=1)   # the best k=1 models according to the quantity monitored will be saved
-                                                        # every_n_epochs = None (default value): save a checkpoint at the end of every epoch
+        # checkpointing = ModelCheckpoint(filepath=os.path.join(args.checkpoint_path_save, '{epoch_val_loss:.3f}'),
+        #                                 verbose=True,
+        #                                 save_top_k=1)   # the best k=1 models according to the quantity monitored will be saved
+        #                                                 # every_n_epochs = None (default value): save a checkpoint at the end of every epoch
 
+        checkpointing = ModelCheckpoint(
+            dirpath=args.checkpoint_path_save,
+            filename='{epoch_val_loss:.3f}',
+            verbose=True,
+            save_top_k=1,
+            monitor="val_loss",
+            mode="min"        # the best k=1 models according to the quantity monitored will be saved
+        )                     # every_n_epochs = None (default value): save a checkpoint at the end of every epoch
+
+        # # Define trainer
+        # trainer = pl.Trainer(default_root_dir=args.log_path,    # The path to store the tensorboardx log.
+        #                     fast_dev_run=args.fast_dev_run,     # set True: runs 1 train, val, test batch and program ends. https://pytorch-lightning.readthedocs.io/en/stable/common/debugging.html
+        #                     gpus=args.gpus,
+        #                     num_nodes=args.nodes,               
+        #                     min_epochs=5,
+        #                     max_epochs=args.epochs,             
+        #                     distributed_backend='ddp' if args.gpus > 0 else None,  
+        #                     checkpoint_callback=checkpointing,
+        #                     callbacks=[EarlyStopping(monitor="val_loss", mode="min", patience=5)],  
+        #                     weights_summary='top')   # shorten epochs
         # Define trainer
-        trainer = pl.Trainer(default_root_dir=args.log_path,    # The path to store the tensorboardx log.
-                            fast_dev_run=args.fast_dev_run,     # set True: runs 1 train, val, test batch and program ends. https://pytorch-lightning.readthedocs.io/en/stable/common/debugging.html
-                            gpus=args.gpus,
-                            num_nodes=args.nodes,               
-                            min_epochs=5,
-                            max_epochs=args.epochs,             
-                            distributed_backend='ddp' if args.gpus > 0 else None,  
-                            checkpoint_callback=checkpointing,
-                            callbacks=[EarlyStopping(monitor="val_loss", mode="min", patience=5)],  
-                            weights_summary='top')   # shorten epochs
+        trainer = pl.Trainer(
+            default_root_dir=args.log_path,  # The path to store the tensorboardx log.
+            fast_dev_run=args.fast_dev_run,  # Set True: runs 1 train, val, test batch and program ends.
+            gpus=args.gpus,
+            num_nodes=args.nodes,
+            min_epochs=5,
+            max_epochs=args.epochs,
+            strategy='ddp' if args.gpus > 0 else None,  # Replace 'distributed_backend' with 'strategy'
+            callbacks=[EarlyStopping(monitor="val_loss", mode="min", patience=5), checkpointing]
+            # weights_summary='top'
+        )
+
         
         print("Straing training -----------------")
         # Train
@@ -77,12 +99,11 @@ def main():
 
     else:   # the user specify test_only in this condition (=returns True in args.test_only)    # Test task
         # Dummy trainer
-        trainer = pl.Trainer(checkpoint_callback=False,    
+        trainer = pl.Trainer(callbacks=[],    
                             logger=False,
                             gpus=args.gpus,
                             num_nodes=args.nodes,
-                            distributed_backend='ddp' if args.gpus>0 else None,  
-                            weights_summary='full') 
+                            strategy='ddp' if args.gpus>0 else None) 
 
         path = args.checkpoint_path_load
         model = end2end_single_task_v2.load_from_checkpoint(path, g=DGL_g, test_loader=test_loader)
@@ -135,6 +156,7 @@ def main():
 
         trainer.test(model=model)
 
+        # TODO: if args.task == 2 (origin prediction)
 
         if args.task == 3:
             preds = []
