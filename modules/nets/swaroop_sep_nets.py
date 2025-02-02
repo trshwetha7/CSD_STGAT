@@ -9,6 +9,10 @@ from .pna_net import PNANet
 from .swrp_stgat import STGAT
 # from .stgat import STGAT # ----------> original stgat
 
+
+from .swrp_stgat import STGAT
+# from .stgat import STGAT # ----------> original stgat
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -74,6 +78,8 @@ class end2end_single_task_v2(pl.LightningModule):
 
         self.mlp_layers = args.mlp_layers
 
+        self.mlp_layers = args.mlp_layers
+
         ## Initilize the model blocks based on task 0-4
         if args.task > 1:
             self.support = get_support(args)
@@ -108,6 +114,7 @@ class end2end_single_task_v2(pl.LightningModule):
                                nheads=args.heads, nhid=args.nhid, layers=args.stgat_blocks,
                                timeblock_layer=args.timeblock_layer)
             if args.task > 4:
+            if args.task > 4:
                 self.res_MLP = MLP(
                     in_feature=mult * args.nhid,  # modified from args.hidden to args.nhid
                     hidden_size=args.nhid,
@@ -131,7 +138,18 @@ class end2end_single_task_v2(pl.LightningModule):
                     in_feature=mult * args.nhid,  # modified from args.hidden to args.nhid
                     hidden_size=args.nhid,
                     num_layers=args.mlp_layers,
+                    hidden_size=args.nhid,
+                    num_layers=args.mlp_layers,
                     dropout=dropout
+                )
+
+            elif args.task == 2:
+                self.origin_est = OriginEst(
+                    in_feature=mult * args.nhid,
+                    output=4,
+                    hidden_size=args.nhid,
+                    num_layers=1,
+                    dropout=0.2
                 )
 
             elif args.task == 2:
@@ -182,6 +200,8 @@ class end2end_single_task_v2(pl.LightningModule):
         x, y = batch  # x inputs, y labels
         x = x.to(self.device)
         y = y.to(self.device)
+        x = x.to(self.device)
+        y = y.to(self.device)
         if rep is None:  # for repeating multiple runs of the same model
             y_hat = self(x)  
         else:
@@ -204,6 +224,7 @@ class end2end_single_task_v2(pl.LightningModule):
                 self.test_labels_pred.append(res.detach()) 
                 self.test_labels_true.append(y.detach())
             return (loss, metric, fn, fp, var)
+        elif self.task > 4:
         elif self.task > 4:
             self.support = self.support.to(self.device)
             res, loss, metric = get_est_loss_percent(y, self.args, y_hat, self.support, val=val)
@@ -306,9 +327,48 @@ class end2end_single_task_v2(pl.LightningModule):
             
             if test:
                 self.test_labels_pred.append(predicted.detach())
+                self.test_labels_pred.append(predicted.detach())
                 self.test_labels_true.append(y.detach())
             
+            
             return (loss, metric)
+        
+    def width_to_class(self, width):
+        width_bins = torch.tensor([0.5 + 0.5 * i for i in range(13)], device=width.device)
+        return torch.argmin(torch.abs(width.unsqueeze(1) - width_bins), dim=1)
+
+    # def origin_to_class(self, origin):
+    #     # 20 electrodes
+    #     origin_bins = torch.tensor([0 + 1 * i for i in range(20)], device=origin.device)
+    #     return torch.argmin(torch.abs(origin.unsqueeze(1) - origin_bins), dim=1)
+
+    def speed_to_class(self, speed):
+        speed_bins = torch.tensor([1 + 0.25 * i for i in range(25)], device=speed.device)
+        return torch.argmin(torch.abs(speed.unsqueeze(1) - speed_bins), dim=1)
+    
+    def batch_consistency_loss(self, y_hat):
+        return torch.var(y_hat)
+    
+    def rmse_loss(self, y_hat, y):
+        return torch.sqrt(F.mse_loss(y_hat, y))
+
+
+    def range_aware_loss(self, y_hat, y, min_val=0.5, max_val=9.0, lambda_=0.1):
+        mse_loss = F.mse_loss(y_hat, y)
+    
+        # Smooth penalty function
+        lower_penalty = torch.pow(F.relu(min_val - y_hat), 2)
+        upper_penalty = torch.pow(F.relu(y_hat - max_val), 2)
+        range_penalty = torch.mean(lower_penalty + upper_penalty)
+
+        # Consider log-scale for wide range of speeds
+        log_y_hat = torch.log(y_hat)
+        log_y = torch.log(y)
+        log_mse = F.mse_loss(log_y_hat, log_y)
+
+        return mse_loss + lambda_ * range_penalty + 0.1 * log_mse
+
+
         
     def width_to_class(self, width):
         width_bins = torch.tensor([0.5 + 0.5 * i for i in range(13)], device=width.device)
