@@ -114,7 +114,6 @@ class end2end_single_task_v2(pl.LightningModule):
                                nheads=args.heads, nhid=args.nhid, layers=args.stgat_blocks,
                                timeblock_layer=args.timeblock_layer)
             if args.task > 4:
-            if args.task > 4:
                 self.res_MLP = MLP(
                     in_feature=mult * args.nhid,  # modified from args.hidden to args.nhid
                     hidden_size=args.nhid,
@@ -136,8 +135,6 @@ class end2end_single_task_v2(pl.LightningModule):
                 print('Speed Classification task')
                 self.speed_classifier = SpeedClassif(
                     in_feature=mult * args.nhid,  # modified from args.hidden to args.nhid
-                    hidden_size=args.nhid,
-                    num_layers=args.mlp_layers,
                     hidden_size=args.nhid,
                     num_layers=args.mlp_layers,
                     dropout=dropout
@@ -224,7 +221,6 @@ class end2end_single_task_v2(pl.LightningModule):
                 self.test_labels_pred.append(res.detach()) 
                 self.test_labels_true.append(y.detach())
             return (loss, metric, fn, fp, var)
-        elif self.task > 4:
         elif self.task > 4:
             self.support = self.support.to(self.device)
             res, loss, metric = get_est_loss_percent(y, self.args, y_hat, self.support, val=val)
