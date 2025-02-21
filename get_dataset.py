@@ -115,6 +115,49 @@ class DatasetCSD(Dataset):
             temp[3],
             temp[4])
 
+    def compute_mean_std(self):
+        """Compute mean and standard deviation across all episodes in the dataset."""
+        all_features = []
+
+        for ep in self.episode_lst:
+            data = self.get_feature_mtx(ep)  # Get data
+            if data is None or data.nelement() == 0:
+                print(f"🚨 Warning: Empty feature matrix for episode {ep}!")
+                continue  # Skip empty episodes
+
+            data = data.numpy()  # Convert to NumPy array
+            all_features.append(data)
+
+        if len(all_features) == 0:
+            raise ValueError("❌ No valid feature matrices found! Dataset is empty.")
+
+        all_features = np.concatenate(all_features, axis=0)  # Stack all features
+        mean = np.mean(all_features, axis=0)
+        std = np.std(all_features, axis=0) + 1e-8  # Avoid division by zero
+
+        print(f"✅ Computed Mean: {mean[:5]}")  # Print first 5 mean values
+        print(f"✅ Computed Std: {std[:5]}")  # Print first 5 std values
+
+        return mean, std
+    
+    def normalize(self, mean, std):
+        """Normalize dataset features using given mean and std."""
+        for ep in self.episode_lst:
+            data = self.get_feature_mtx(ep)
+
+            if data is None or data.nelement() == 0:
+                print(f"🚨 Skipping empty episode {ep} during normalization.")
+                continue
+
+            data = data.numpy()  # Convert to NumPy
+            normalized_data = (data - mean) / std  # Normalize
+
+            # Debug prints
+            print(f"📏 Episode {ep}: First 5 values before normalization: {data[:5]}")
+            print(f"📏 Episode {ep}: First 5 values after normalization: {normalized_data[:5]}")
+
+            self.set_feature_mtx(torch.tensor(normalized_data, dtype=torch.float), ep)
+
     def transform_dataset(self, test_set, val_set):
         """ Transform the datasets using
             statistics of training set
@@ -825,10 +868,10 @@ def get_dist_mtx(path_dist):
 
     try:
         mat_contents = scipy.io.loadmat(path_dist)
-        print("Keys in .mat file:", mat_contents.keys())  # Ensure `dist_mtx` exists
+        # print("Keys in .mat file:", mat_contents.keys())  # Ensure `dist_mtx` exists
         if 'dist_mtx' in mat_contents:
-            print("Shape of dist_mtx:", mat_contents['dist_mtx'].shape)
-            print("Sample values:", mat_contents['dist_mtx'][:5, :5])  # Print a small portion
+            # print("Shape of dist_mtx:", mat_contents['dist_mtx'].shape)
+            # print("Sample values:", mat_contents['dist_mtx'][:5, :5])  # Print a small portion
             return mat_contents['dist_mtx']
         else:
             raise ValueError("Key 'dist_mtx' not found in the provided .mat file.")

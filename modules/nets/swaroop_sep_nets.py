@@ -53,7 +53,7 @@ class end2end_single_task_v2(pl.LightningModule):
             self.save_hyperparameters(args)
          
         dropout = args.dropout
-
+        
         self.temporal_label_only = temporal_label_only or args.temporal_label_only  
         self.args = args
         self.g = g
@@ -281,7 +281,8 @@ class end2end_single_task_v2(pl.LightningModule):
             # print('y_hat shape:', y_hat.shape)
             # print('y_class shape:', y_class.shape)
 
-            loss = F.cross_entropy(y_hat, y_class)
+            # loss = F.cross_entropy(y_hat, y_class)
+            loss = focal_loss(y_hat, y_class)
             
             _, predicted = torch.max(y_hat, 1)
             metric = (predicted == y_class).float().mean()
@@ -338,10 +339,15 @@ class end2end_single_task_v2(pl.LightningModule):
     #     origin_bins = torch.tensor([0 + 1 * i for i in range(20)], device=origin.device)
     #     return torch.argmin(torch.abs(origin.unsqueeze(1) - origin_bins), dim=1)
 
+    # def speed_to_class(self, speed):
+    #     speed_bins = torch.tensor([1 + 0.25 * i for i in range(25)], device=speed.device)
+    #     return torch.argmin(torch.abs(speed.unsqueeze(1) - speed_bins), dim=1)
+    
     def speed_to_class(self, speed):
         speed_bins = torch.tensor([1 + 0.25 * i for i in range(25)], device=speed.device)
-        return torch.argmin(torch.abs(speed.unsqueeze(1) - speed_bins), dim=1)
-    
+        bin_indices = torch.argmin(torch.abs(speed.unsqueeze(1) - speed_bins), dim=1)
+        return bin_indices.clamp(0, len(speed_bins) - 1)  # Ensure index is valid
+        
     def batch_consistency_loss(self, y_hat):
         return torch.var(y_hat)
     
@@ -364,6 +370,11 @@ class end2end_single_task_v2(pl.LightningModule):
 
         return mse_loss + lambda_ * range_penalty + 0.1 * log_mse
 
+    def focal_loss(logits, targets, gamma=2, alpha=0.25):
+        ce_loss = F.cross_entropy(logits, targets, reduction='none')
+        p_t = torch.exp(-ce_loss)  # Get probabilities
+        loss = (alpha * (1 - p_t) ** gamma * ce_loss).mean()
+        return loss
 
         
     def width_to_class(self, width):
