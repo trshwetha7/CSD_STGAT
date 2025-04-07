@@ -5,10 +5,10 @@
 # TRAIN_DIR="/home/alireza/swaroop_branch/CSD_graph_detection_STGAT-master/Data/ready_data/train_64"
 # VAL_DIR="/home/alireza/swaroop_branch/CSD_graph_detection_STGAT-master/Data/ready_data/val_64"
 # TEST_DIR="/home/alireza/swaroop_branch/CSD_graph_detection_STGAT-master/Data/ready_data/test_64"
-TARGET_DIR='/ocean/projects/ele240007p/mzhou5/CSD_STGAT_copy/Data/ready_data/full_training_mixed_dataset_EEG_elec_20'
-TRAIN_DIR="/ocean/projects/ele240007p/mzhou5/CSD_STGAT_copy/Data/ready_data/train_20"
-VAL_DIR="/ocean/projects/ele240007p/mzhou5/CSD_STGAT_copy/Data/ready_data/val_20"
-TEST_DIR="/ocean/projects/ele240007p/mzhou5/CSD_STGAT_copy/Data/ready_data/test_20"
+TARGET_DIR='/ocean/projects/ele240007p/mzhou5/CSD_STGAT_copy/Data/ready_data/full_training_mixed_dataset_EEG_elec_32'
+TRAIN_DIR="/ocean/projects/ele240007p/mzhou5/CSD_STGAT_copy/Data/ready_data/train_32"
+VAL_DIR="/ocean/projects/ele240007p/mzhou5/CSD_STGAT_copy/Data/ready_data/val_32"
+TEST_DIR="/ocean/projects/ele240007p/mzhou5/CSD_STGAT_copy/Data/ready_data/test_32"
 
 mkdir -p "$TRAIN_DIR" "$VAL_DIR" "$TEST_DIR"
 

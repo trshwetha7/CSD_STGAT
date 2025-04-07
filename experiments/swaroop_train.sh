@@ -1,6 +1,6 @@
 #!/bin/bash
 
-cd /home/alireza/swaroop_branch/CSD_graph_detection_STGAT-master
+# cd /home/alireza/swaroop_branch/CSD_graph_detection_STGAT-master
 
 source ~/.bashrc
 conda activate CSD
@@ -57,47 +57,92 @@ conda activate CSD
 #                     2>&1 | tee checkpoints/speed_classif/v32/win290x50_27bins.log
 
 # classif
-# python swaroop_main.py --task 3 \
-#                     --dataset_dir_name train_20 \
-#                     --test_dataset test_20   \
-#                     --val_dataset val_20 \
-#                     --EEG_elec 20 \
-#                     --transform  normal \
-#                     --epochs 76 \
-#                     --step_feat 290 \
-#                     --batch_size 50 \
-#                     --step_ahead 30 \
-#                     --learning_rate 0.00025 \
-#                     --heads 18 \
-#                     --nhid 64 \
-#                     --stgat_blocks 4 \
-#                     --timeblock_layer 4 \
-#                     --num_electrodes 20 \
-#                     --checkpoint_path_save checkpoints/speed_classif/unshuffled/win290x50_25newbins \
-#                     --log_path checkpoints/speed_classif/unshuffled/win290x50_25newbins \
-#                     2>&1 | tee checkpoints/speed_classif/unshuffled/win290x50_25newbins.log
-
-
-
-# origin estimation
-python swaroop_main.py --task 2  \
+python swaroop_main.py --task 3 \
                     --dataset_dir_name train_20 \
                     --test_dataset test_20   \
                     --val_dataset val_20 \
                     --EEG_elec 20 \
                     --transform  normal \
-                    --epochs 100 \
-                    --step_feat 130 \
+                    --epochs 76 \
+                    --step_feat 290 \
                     --batch_size 50 \
                     --step_ahead 30 \
-                    --learning_rate 0.00015 \
-                    --heads 6 \
+                    --learning_rate 0.00025 \
+                    --heads 18 \
+                    --nhid 64 \
+                    --stgat_blocks 4 \
+                    --timeblock_layer 4 \
+                    --num_electrodes 20 \
+                    --checkpoint_path_save checkpoints/speed_est/20/unshuffled/win290x50_25newbins \
+                    --log_path checkpoints/speed_est/20/unshuffled/win290x50_25newbins \
+                    2>&1 | tee checkpoints/speed_est/20/unshuffled/win290x50_25newbins.log
+
+
+
+python swaroop_main.py --task 3 \
+                    --dataset_dir_name train_32 \
+                    --test_dataset test_32   \
+                    --val_dataset val_32 \
+                    --EEG_elec 32 \
+                    --transform  normal \
+                    --epochs 76 \
+                    --step_feat 290 \
+                    --batch_size 50 \
+                    --step_ahead 30 \
+                    --learning_rate 0.00025 \
+                    --heads 18 \
+                    --nhid 64 \
+                    --stgat_blocks 4 \
+                    --timeblock_layer 4 \
+                    --num_electrodes 32 \
+                    --checkpoint_path_save checkpoints/speed_est/32/unshuffled/win290x50_25newbins \
+                    --log_path checkpoints/speed_est/32/unshuffled/win290x50_25newbins \
+                    2>&1 | tee checkpoints/speed_est/32/unshuffled/win290x50_25newbins.log
+
+
+# width estimation
+python swaroop_main.py --task 4  \
+                    --dataset_dir_name full_training_mixed_dataset_EEG_elec_20 \
+                    --test_dataset generic_perf_mixed_dataset_EEG_elec_20   \
+                    --val_dataset generic_perf_mixed_dataset_EEG_elec_20 \
+                    --EEG_elec 20 \
+                    --transform  normal \
+                    --epochs 100 \
+                    --step_feat 280 \
+                    --batch_size 32 \
+                    --weight_decay 0.0005 \
+                    --learning_rate 0.00025 \
+                    --heads 9 \
                     --nhid 128 \
                     --stgat_blocks 2 \
                     --timeblock_layer 2 \
+                    --mlp_layers 2 \
                     --num_electrodes 20 \
-                    --checkpoint_path_save checkpoints/origin_est/quad/test \
-                    --log_path checkpoints/origin_est/quad/test \
-                    2>&1 | tee checkpoints/origin_est/quad/test.log
+                    --checkpoint_path_save checkpoints/width_est/20/reg/test \
+                    --log_path checkpoints/width_est/20/reg/test \
+                    2>&1 | tee checkpoints/width_est/20/reg/test.log
+
+
+
+# # origin estimation
+# python swaroop_main.py --task 2  \
+#                     --dataset_dir_name train_20 \
+#                     --test_dataset test_20   \
+#                     --val_dataset val_20 \
+#                     --EEG_elec 20 \
+#                     --transform  normal \
+#                     --epochs 100 \
+#                     --step_feat 130 \
+#                     --batch_size 50 \
+#                     --step_ahead 30 \
+#                     --learning_rate 0.00015 \
+#                     --heads 6 \
+#                     --nhid 128 \
+#                     --stgat_blocks 2 \
+#                     --timeblock_layer 2 \
+#                     --num_electrodes 20 \
+#                     --checkpoint_path_save checkpoints/origin_est/quad/test \
+#                     --log_path checkpoints/origin_est/quad/test \
+#                     2>&1 | tee checkpoints/origin_est/quad/test.log
 
 

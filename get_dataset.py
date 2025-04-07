@@ -118,25 +118,15 @@ class DatasetCSD(Dataset):
     def compute_mean_std(self):
         """Compute mean and standard deviation across all episodes in the dataset."""
         all_features = []
-
+        
         for ep in self.episode_lst:
             data = self.get_feature_mtx(ep)  # Get data
-            if data is None or data.nelement() == 0:
-                print(f"🚨 Warning: Empty feature matrix for episode {ep}!")
-                continue  # Skip empty episodes
-
             data = data.numpy()  # Convert to NumPy array
             all_features.append(data)
-
-        if len(all_features) == 0:
-            raise ValueError("❌ No valid feature matrices found! Dataset is empty.")
 
         all_features = np.concatenate(all_features, axis=0)  # Stack all features
         mean = np.mean(all_features, axis=0)
         std = np.std(all_features, axis=0) + 1e-8  # Avoid division by zero
-
-        print(f"✅ Computed Mean: {mean[:5]}")  # Print first 5 mean values
-        print(f"✅ Computed Std: {std[:5]}")  # Print first 5 std values
 
         return mean, std
     

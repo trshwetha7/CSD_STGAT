@@ -282,7 +282,7 @@ class end2end_single_task_v2(pl.LightningModule):
             # print('y_class shape:', y_class.shape)
 
             # loss = F.cross_entropy(y_hat, y_class)
-            loss = focal_loss(y_hat, y_class)
+            loss = self.focal_loss(y_hat, y_class)
             
             _, predicted = torch.max(y_hat, 1)
             metric = (predicted == y_class).float().mean()
@@ -370,7 +370,7 @@ class end2end_single_task_v2(pl.LightningModule):
 
         return mse_loss + lambda_ * range_penalty + 0.1 * log_mse
 
-    def focal_loss(logits, targets, gamma=2, alpha=0.25):
+    def focal_loss(self, logits, targets, gamma=2, alpha=0.25):
         ce_loss = F.cross_entropy(logits, targets, reduction='none')
         p_t = torch.exp(-ce_loss)  # Get probabilities
         loss = (alpha * (1 - p_t) ** gamma * ce_loss).mean()
