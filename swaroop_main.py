@@ -18,6 +18,15 @@ def main():
     print('train_dataset', len(datasets[0]))
     train_loader, test_loader, val_loader = get_loaders(args, datasets)
     print(len(train_loader), len(test_loader), len(val_loader))
+
+    if args.gpus > 0:
+        DGL_g = DGL_g.to(torch.device('cuda', 0))
+        print("DGL graph moved to GPU.")
+    else:
+        print("DGL graph remains on CPU.")
+
+
+
     # Define model
     if not args.test_only:  # If "test_only" is specified, will only load the checkpoints and test (and val if available).
         if args.resume_training:    # args.resume_training = True   # Training task - resumed
@@ -44,44 +53,24 @@ def main():
                     )
             print("model created")
         # Define checkpointing callback function
-        # checkpointing = ModelCheckpoint(filepath=os.path.join(args.checkpoint_path_save, '{epoch_val_loss:.3f}'),
-        #                                 verbose=True,
-        #                                 save_top_k=1)   # the best k=1 models according to the quantity monitored will be saved
-        #                                                 # every_n_epochs = None (default value): save a checkpoint at the end of every epoch
+        checkpointing = ModelCheckpoint(dirpath=os.path.join(args.checkpoint_path_save, '{epoch_val_loss:.3f}'),
+                                        verbose=True,
+                                        save_top_k=1)   # the best k=1 models according to the quantity monitored will be saved
+                                                        # every_n_epochs = None (default value): save a checkpoint at the end of every epoch
 
-        checkpointing = ModelCheckpoint(
-            dirpath=args.checkpoint_path_save,
-            filename='{epoch_val_loss:.3f}',
-            verbose=True,
-            save_top_k=1,
-            monitor="val_loss",
-            mode="min"        # the best k=1 models according to the quantity monitored will be saved
-        )                     # every_n_epochs = None (default value): save a checkpoint at the end of every epoch
-
-        # # Define trainer
-        # trainer = pl.Trainer(default_root_dir=args.log_path,    # The path to store the tensorboardx log.
-        #                     fast_dev_run=args.fast_dev_run,     # set True: runs 1 train, val, test batch and program ends. https://pytorch-lightning.readthedocs.io/en/stable/common/debugging.html
-        #                     gpus=args.gpus,
-        #                     num_nodes=args.nodes,               
-        #                     min_epochs=5,
-        #                     max_epochs=args.epochs,             
-        #                     distributed_backend='ddp' if args.gpus > 0 else None,  
-        #                     checkpoint_callback=checkpointing,
-        #                     callbacks=[EarlyStopping(monitor="val_loss", mode="min", patience=5)],  
-        #                     weights_summary='top')   # shorten epochs
         # Define trainer
-        trainer = pl.Trainer(
-            default_root_dir=args.log_path,  # The path to store the tensorboardx log.
-            fast_dev_run=args.fast_dev_run,  # Set True: runs 1 train, val, test batch and program ends.
-            gpus=args.gpus,
-            num_nodes=args.nodes,
-            min_epochs=5,
-            max_epochs=args.epochs,
-            strategy='ddp' if args.gpus > 0 else None,  # Replace 'distributed_backend' with 'strategy'
-            callbacks=[EarlyStopping(monitor="val_loss", mode="min", patience=5), checkpointing]
-            # weights_summary='top'
-        )
-
+        trainer = pl.Trainer(default_root_dir=args.log_path,    # The path to store the tensorboardx log.
+                            fast_dev_run=args.fast_dev_run,     # set True: runs 1 train, val, test batch and program ends. https://pytorch-lightning.readthedocs.io/en/stable/common/debugging.html
+                            gpus=args.gpus,
+                            num_nodes=args.nodes,
+                            accelerator="gpu",               
+                            min_epochs=5,
+                            max_epochs=args.epochs,             
+                            strategy='ddp' if args.gpus > 0 else None,  
+                            # checkpoint_callback=checkpointing,
+                            callbacks=[EarlyStopping(monitor="val_loss", mode="min", patience=5)],  
+                            # weights_summary='top'
+                        )   # shorten epochs
         
         print("Straing training -----------------")
         # Train
@@ -99,11 +88,12 @@ def main():
 
     else:   # the user specify test_only in this condition (=returns True in args.test_only)    # Test task
         # Dummy trainer
-        trainer = pl.Trainer(callbacks=[],    
+        trainer = pl.Trainer(checkpoint_callback=False,    
                             logger=False,
                             gpus=args.gpus,
                             num_nodes=args.nodes,
-                            strategy='ddp' if args.gpus>0 else None) 
+                            distributed_backend='ddp' if args.gpus>0 else None,  
+                            weights_summary='full') 
 
         path = args.checkpoint_path_load
         model = end2end_single_task_v2.load_from_checkpoint(path, g=DGL_g, test_loader=test_loader)
@@ -156,7 +146,6 @@ def main():
 
         trainer.test(model=model)
 
-        # TODO: if args.task == 2 (origin prediction)
 
         if args.task == 3:
             preds = []

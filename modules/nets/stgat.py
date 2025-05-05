@@ -230,7 +230,7 @@ class STGAT(nn.Module):
     num_nodes = batch * sensors
     num_timesteps_input = 70
     '''
-    def __init__(self, g, num_nodes, num_timesteps_input, nheads=4, nhid=64, layers=4, timeblock_layer=4):
+    def __init__(self, g, num_nodes, num_timesteps_input, nheads=4, mid_chan=35, nhid=64, layers=4, timeblock_layer=4):
         super(STGAT, self).__init__()
         # self.cuda_device = cuda
         # self.num_timesteps_output = num_timesteps_output
@@ -256,10 +256,10 @@ class STGAT(nn.Module):
                 # in_channels = 1
                 in_channels = 64
                 # n_input = num_timesteps_input
-                n_input = 18
+                n_input = nheads
 
                 # add pooling
-                pool_kernel = 18
+                pool_kernel = nheads
                 #print(i)
             if i == layers - 1:
                 concat = False
@@ -281,22 +281,22 @@ class STGAT(nn.Module):
         x = x.unsqueeze(1)  # [batch*sensor, window] -> [batch*sensor, channel, window]
 
         x = self.conv1(x)
-        ### print('x shape after first conv1', x.shape) # ([2560, 64, 35])
+        # print('x shape after first conv1', x.shape) # ([2560, 64, 35])
         x = self.bn1(x)
         x = self.relu(x)
         x = self.maxpool(x)
-        ### print('x shape after maxpool', x.shape)     # ([2560, 64, 18])
+        # print('x shape after maxpool', x.shape)     # ([2560, 64, 18])
 
 
 
 
         for i in range(self.layers):
-            #print('in stgatblock', i, x.shape)
+            # print('in stgatblock', i, x.shape)
             # out = self.blocks[i](x)
             x = self.blocks[i](x)
-            #print('out stgatblock, before flatten', i, x.shape)
+            # print('out stgatblock, before flatten', i, x.shape)
         x = x.flatten(start_dim=1)  # or  x = x.squeeze()  
-        ### print('out stgatblock, after flatten', i, x.shape)
+        # print('out stgatblock, after flatten', i, x.shape)
 
         # emb = out
         # emb = emb.reshape((emb.shape[0], emb.shape[1], -1)).permute(0, 2, 1)

@@ -16,8 +16,6 @@ import sklearn.preprocessing
 import networkx as nx
 from numpy.linalg import norm
 from modules.utils import print_progress_bar, stack_batch_graph, secure_loadmat, load_sensor_loc
-import psutil
-import gc
 
 class DatasetCSD(Dataset):
     def __init__(
@@ -36,9 +34,7 @@ class DatasetCSD(Dataset):
         assert file_dict is None or (
             file_dict is not None and len(episode_lst) == len(file_dict))
 
-        root_path = '/ocean/projects/ele240007p/mzhou5/CSD_STGAT_copy/Data/ready_data/' # change later Data/ready_data/
-        # root_path = "/jet/home/mzhou5/local_data/ready_data/"
-
+        root_path = '/ocean/projects/ele240007p/mzhou5/CSD_STGAT_copy/Data/ready_data/' # change later Data/ready_data/ or /home/alireza/Jennifer/CSD_graph_detection/Data/ready_data/' 
         if not os.path.exists(root_path):
             os.makedirs(root_path)
 
@@ -63,7 +59,6 @@ class DatasetCSD(Dataset):
                     for filename in filenames:
                         if 'dist' in filename:
                             dist_mtx = get_dist_mtx(os.path.join(root, filename))
-                            print("Successfully loaded dist_mtx with shape:", dist_mtx.shape)  # Debug print
                             self.dist_mtx = dist_mtx
                             self.adj = self.create_adj(g_params)
                         else:
@@ -114,39 +109,6 @@ class DatasetCSD(Dataset):
             temp[2],
             temp[3],
             temp[4])
-
-    def compute_mean_std(self):
-        """Compute mean and standard deviation across all episodes in the dataset."""
-        all_features = []
-        
-        for ep in self.episode_lst:
-            data = self.get_feature_mtx(ep)  # Get data
-            data = data.numpy()  # Convert to NumPy array
-            all_features.append(data)
-
-        all_features = np.concatenate(all_features, axis=0)  # Stack all features
-        mean = np.mean(all_features, axis=0)
-        std = np.std(all_features, axis=0) + 1e-8  # Avoid division by zero
-
-        return mean, std
-    
-    def normalize(self, mean, std):
-        """Normalize dataset features using given mean and std."""
-        for ep in self.episode_lst:
-            data = self.get_feature_mtx(ep)
-
-            if data is None or data.nelement() == 0:
-                print(f"🚨 Skipping empty episode {ep} during normalization.")
-                continue
-
-            data = data.numpy()  # Convert to NumPy
-            normalized_data = (data - mean) / std  # Normalize
-
-            # Debug prints
-            print(f"📏 Episode {ep}: First 5 values before normalization: {data[:5]}")
-            print(f"📏 Episode {ep}: First 5 values after normalization: {normalized_data[:5]}")
-
-            self.set_feature_mtx(torch.tensor(normalized_data, dtype=torch.float), ep)
 
     def transform_dataset(self, test_set, val_set):
         """ Transform the datasets using
@@ -324,24 +286,38 @@ class DatasetCSD(Dataset):
             new[np.arange(dist_mtx.shape[0]), np.arange(dist_mtx.shape[0])] = 1
         return new
 
+    # def get_dgl_graph(self):
+    #     """ Returns the DGL graph
+    #     Returns:
+    #         adj: the DGL graph of the dataset.
+    #     """
+
+    #     A = nx.from_numpy_array(self.adj)
+    #     g = dgl.DGLGraph()
+    #     g.from_networkx(A)
+
+    #     pairs = g.all_edges('all')
+    #     g.edata['weight'] = torch.zeros((g.number_of_edges(), 1))
+    #     for i in range(len(pairs[2])):
+    #         g.edata['weight'][i] = self.adj[pairs[0][i], pairs[1][i]]
+
+    #     return g
+
     def get_dgl_graph(self):
-        """ Returns the DGL graph
-        Returns:
-            adj: the DGL graph of the dataset.
-        """
-
+        """ Returns the DGL graph """
         A = nx.from_numpy_array(self.adj)
-
-        # g = dgl.DGLGraph()
-        # g.from_networkx(A)
+        
+        # Use the modern way
         g = dgl.from_networkx(A)
-
-        pairs = g.all_edges('all')
+        
+        # Add edge weights
+        pairs = g.edges(order='eid')  # updated way to get edges
         g.edata['weight'] = torch.zeros((g.number_of_edges(), 1))
-        for i in range(len(pairs[2])):
+        for i in range(len(pairs[0])):
             g.edata['weight'][i] = self.adj[pairs[0][i], pairs[1][i]]
 
         return g
+
 
     def split(self, lst):
         """ Creates a subset of the dataset.
@@ -374,100 +350,6 @@ class DatasetCSD(Dataset):
         """
         return len(self.episode_lst)
 
-    # def read(self):
-    #     sensor_locs = self.get_sensor_locs()
-    #     for ep_id in range(len(self.episode_lst)):
-    #         ep = self.episode_lst[ep_id]
-    #         file_mat = secure_loadmat(self.file_dict[ep])
-    #         x = torch.tensor(file_mat['readings'], dtype=torch.float)
-    #         y = torch.tensor(file_mat['labels'], dtype=torch.long)
-    #         print_progress_bar(ep_id + 1,
-    #                            len(self.episode_lst),
-    #                            prefix='Reading files:\t',
-    #                            suffix='Complete',
-    #                            length=50)
-
-
-    #         # # Monitor memory usage
-    #         # if ep_id % 10 == 0:  # Print memory usage every 10 files
-    #         #     print(f"Memory Usage: {psutil.virtual_memory().percent}%")
-            
-    #         if psutil.virtual_memory().percent > 90:  # If memory exceeds 90%, stop loading
-    #             print("Memory too high! Stopping dataset loading.")
-    #             break
-        
-    #         x_loc = torch.tensor(file_mat['alphax'], dtype=torch.float).item()
-    #         y_loc = torch.tensor(file_mat['alphay'], dtype=torch.float).item()
-    #         # electrode = self.coord_to_class(x_loc, y_loc, sensor_locs)
-    #         quadrant = self.coord_to_quadrant(x_loc, y_loc)
-
-    #         if len(y.shape) == 1:
-    #             y = y.unsqueeze(0)
-            
-    #         self.file_dict[ep] = (
-    #             x[:, :-1 * self.invalid_tail: self.subsampling],
-    #             y[:, :-1 * self.invalid_tail: self.subsampling],
-    #             # torch.tensor([electrode], dtype=torch.long),
-    #             # torch.tensor([x_loc, y_loc]),
-    #             torch.tensor([quadrant], dtype=torch.long),
-    #             # torch.tensor([x_loc, y_loc, quadrant], dtype=torch.float),
-    #             torch.tensor(file_mat['speed_CSD'], dtype=torch.float),
-    #             torch.tensor(file_mat['width'], dtype=torch.float),
-    #             )
-
-    #     self.check_and_pad()
-    #     print('check_and_pad')
-    #     return self
-
-    # def read(self):
-    #     """Memory-efficient dataset loading with automatic memory cleanup."""
-        
-    #     sensor_locs = self.get_sensor_locs()
-
-    #     for ep_id, ep in enumerate(self.episode_lst):
-    #         print(f"Loading episode {ep_id + 1}/{len(self.episode_lst)}: {ep}")
-
-    #         # Monitor memory before loading
-    #         mem_before = psutil.virtual_memory().percent
-    #         print(f"Memory Before Loading: {mem_before:.2f}%")
-            
-    #         file_mat = secure_loadmat(self.file_dict[ep])  # Load file
-
-    #         mem_after = psutil.virtual_memory().percent
-    #         print(f"Memory After Loading: {mem_after:.2f}%")
-
-    #         if mem_after > 85:
-    #             print("❌ Memory too high! Stopping dataset loading.")
-    #             break
-
-    #         x = torch.tensor(file_mat['readings'], dtype=torch.float)
-    #         y = torch.tensor(file_mat['labels'], dtype=torch.long)
-
-    #         x_loc = float(file_mat['alphax'])
-    #         y_loc = float(file_mat['alphay'])
-    #         quadrant = self.coord_to_quadrant(x_loc, y_loc)
-
-    #         if len(y.shape) == 1:
-    #             y = y.unsqueeze(0)
-
-    #         # **🚨 Save data to disk instead of keeping everything in RAM**
-    #         np.save(f"/jet/home/mzhou5/local_data/cached_{ep}_x.npy", x.numpy())
-    #         np.save(f"/jet/home/mzhou5/local_data/cached_{ep}_y.npy", y.numpy())
-
-    #         self.file_dict[ep] = (
-    #             f"/jet/home/mzhou5/local_data/cached_{ep}_x.npy",
-    #             f"/jet/home/mzhou5/local_data/cached_{ep}_y.npy",
-    #             torch.tensor([quadrant], dtype=torch.long),
-    #             torch.tensor(file_mat['speed_CSD'], dtype=torch.float),
-    #             torch.tensor(file_mat['width'], dtype=torch.float),
-    #         )
-
-    #         del x, y, file_mat
-    #         torch.cuda.empty_cache()
-    #         gc.collect()
-
-    #     print("✅ Dataset loading completed.")
-    
     def read(self):
         sensor_locs = self.get_sensor_locs()
         for ep_id in range(len(self.episode_lst)):
@@ -501,63 +383,6 @@ class DatasetCSD(Dataset):
         self.check_and_pad()
         return self
     
-    # def read(self):
-    #     """Memory-efficient dataset loading with automatic conversion to .npy."""
-        
-    #     sensor_locs = self.get_sensor_locs()
-
-    #     for ep_id, ep in enumerate(self.episode_lst):
-    #         # print(f"📥 Loading episode {ep_id + 1}/{len(self.episode_lst)}: {ep}")
-
-    #         # Monitor memory before loading
-    #         mem_before = psutil.virtual_memory().percent
-    #         # print(f"💾 Memory Before Loading: {mem_before:.2f}%")
-            
-    #         file_mat = secure_loadmat(self.file_dict[ep])  # Load .mat file safely
-
-    #         mem_after = psutil.virtual_memory().percent
-    #         # print(f"💾 Memory After Loading: {mem_after:.2f}%")
-
-    #         if mem_after > 85:
-    #             print("❌ Memory too high! Stopping dataset loading.")
-    #             break
-
-    #         # Print progress bar
-    #         print_progress_bar(ep_id + 1,
-    #                            len(self.episode_lst),
-    #                            prefix='Reading files:\t',
-    #                            suffix='Complete',
-    #                            length=50)
-
-    #         x = torch.tensor(file_mat['readings'], dtype=torch.float)
-    #         y = torch.tensor(file_mat['labels'], dtype=torch.long)
-
-    #         x_loc = float(file_mat['alphax'])
-    #         y_loc = float(file_mat['alphay'])
-    #         quadrant = self.coord_to_quadrant(x_loc, y_loc)
-
-    #         if len(y.shape) == 1:
-    #             y = y.unsqueeze(0)
-
-    #         # 🚨 **Convert .mat tensors to .npy for memory efficiency**
-    #         np.save(f"/jet/home/mzhou5/local_data/cached_{ep}_x.npy", x.numpy())
-    #         np.save(f"/jet/home/mzhou5/local_data/cached_{ep}_y.npy", y.numpy())
-
-    #         self.file_dict[ep] = (
-    #             f"/jet/home/mzhou5/local_data/cached_{ep}_x.npy",
-    #             f"/jet/home/mzhou5/local_data/cached_{ep}_y.npy",
-    #             torch.tensor([quadrant], dtype=torch.long),
-    #             torch.tensor(file_mat['speed_CSD'], dtype=torch.float),
-    #             torch.tensor(file_mat['width'], dtype=torch.float),
-    #         )
-
-    #         # 🚀 Free memory after saving
-    #         del x, y, file_mat
-    #         torch.cuda.empty_cache()
-    #         gc.collect()
-
-    #     print("✅ Dataset loading completed.")
-
 
     def rot_to_cartesian(self, alpha_x, alpha_y):
         x_rad = np.deg2rad(alpha_x)
@@ -679,66 +504,6 @@ class DatasetCSD(Dataset):
                     temp[4]
                 )
 
-    # def check_and_pad(self):
-    #     """Efficiently pads dataset with minimal memory overhead."""
-
-    #     lengths = [np.load(self.file_dict[ep][1]).shape[1] for ep in self.episode_lst]  # Load labels directly
-
-    #     if len(set(lengths)) == 1:
-    #         print("✅ All sequences already have the same length. No padding needed.")
-    #         return
-
-    #     max_length = max(lengths)
-    #     batch_size = 3  # 🚨 Lower batch size for memory safety
-
-    #     print(f"🔹 Padding dataset to max length: {max_length} with batch size: {batch_size}")
-
-    #     for i in range(0, len(self.episode_lst), batch_size):
-    #         batch_episodes = self.episode_lst[i:i + batch_size]
-
-    #         # Check memory usage before processing
-    #         mem_usage = psutil.virtual_memory().percent
-    #         print(f"📊 Memory Before Batch {i//batch_size + 1}: {mem_usage:.2f}%")
-
-    #         if mem_usage > 80:
-    #             print("❌ Memory too high! Stopping padding process.")
-    #             break
-
-    #         for ep in batch_episodes:
-    #             temp_x_path = self.file_dict[ep][0]
-    #             temp_y_path = self.file_dict[ep][1]
-
-    #             x = torch.tensor(np.load(temp_x_path), dtype=torch.float)
-    #             y = torch.tensor(np.load(temp_y_path), dtype=torch.long)
-
-    #             x_len, y_len = x.shape[1], y.shape[1]
-
-    #             if x_len == max_length and y_len == max_length:
-    #                 continue
-
-    #             with torch.no_grad():
-    #                 x_padded = torch.zeros((x.shape[0], max_length), dtype=x.dtype)
-    #                 y_padded = torch.zeros((y.shape[0], max_length), dtype=y.dtype)
-
-    #                 x_padded[:, :x_len] = x
-    #                 y_padded[:, :y_len] = y
-
-    #             # Save new `.npy` files to avoid memory duplication
-    #             np.save(temp_x_path, x_padded.numpy())
-    #             np.save(temp_y_path, y_padded.numpy())
-
-    #             # Store file paths instead of keeping in RAM
-    #             self.file_dict[ep] = (temp_x_path, temp_y_path, self.file_dict[ep][2], self.file_dict[ep][3], self.file_dict[ep][4])
-
-    #             del x, y, x_padded, y_padded
-    #             torch.cuda.empty_cache()
-    #             gc.collect()
-
-    #         mem_usage_after = psutil.virtual_memory().percent
-    #         print(f"📊 Memory After Batch {i//batch_size + 1}: {mem_usage_after:.2f}%")
-
-    #     print("✅ Padding completed successfully.")
-
     def __getitem__(self, idx):
         ep_id = self.episode_lst[idx]
         return self.file_dict[ep_id]
@@ -818,10 +583,16 @@ class DatasetCSD(Dataset):
                         if np.isnan(x_segment.sum()):
                             # Skip if containing padding units
                             break
-                        D[new_ep_id] = (
-                            x_segment,
-                            tup[args.task]
-                        )
+                        if args.task == 3: # speed - include BOTH speed AND width
+                            D[new_ep_id] = (
+                                x_segment,
+                                (tup[args.task], tup[4]) # speed, width
+                            )
+                        elif args.task == 4: # width
+                            D[new_ep_id] = (
+                                x_segment,
+                                tup[args.task]
+                            )
                         new_ep_id += 1
                 else:
                     t = 0
@@ -830,10 +601,16 @@ class DatasetCSD(Dataset):
                         if np.isnan(x_segment.sum()):
                             # Skip if containing padding units
                             break
-                        D[new_ep_id] = (
-                            x_segment,
-                            tup[args.task]
-                        )
+                        if args.task == 3: # speed - include BOTH speed AND width
+                            D[new_ep_id] = (
+                                x_segment,
+                                (tup[args.task], tup[4]) # speed, width
+                            )
+                        elif args.task == 4: # width
+                            D[new_ep_id] = (
+                                x_segment,
+                                tup[args.task]
+                            )
                         new_ep_id += 1
                         t += args.step_feat
 
@@ -842,29 +619,12 @@ class DatasetCSD(Dataset):
             self.episode_lst = list(range(new_ep_id))
             return self
         else:
+            print()
             return DatasetCSD(
                 episode_lst=list(range(new_ep_id)),
                 file_dict=D
             )
 
-# def get_dist_mtx(path_dist):
-#     mtx = secure_loadmat(path_dist)['dist_mtx']
-#     return mtx
-
 def get_dist_mtx(path_dist):
-    import scipy.io
-
-    print(f"Loading distance matrix from: {path_dist}")
-
-    try:
-        mat_contents = scipy.io.loadmat(path_dist)
-        # print("Keys in .mat file:", mat_contents.keys())  # Ensure `dist_mtx` exists
-        if 'dist_mtx' in mat_contents:
-            # print("Shape of dist_mtx:", mat_contents['dist_mtx'].shape)
-            # print("Sample values:", mat_contents['dist_mtx'][:5, :5])  # Print a small portion
-            return mat_contents['dist_mtx']
-        else:
-            raise ValueError("Key 'dist_mtx' not found in the provided .mat file.")
-    except Exception as e:
-        print(f"Error loading {path_dist}: {e}")
-        raise
+    mtx = secure_loadmat(path_dist)['dist_mtx']
+    return mtx

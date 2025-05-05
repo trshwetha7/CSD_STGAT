@@ -140,7 +140,6 @@ def get_support(args):
                                  steps=args.support_size).unsqueeze(0)
     return support
 
-
 def get_loaders(args, datasets):
     """
     It takes the dataset objects and creates dataloaders, before 
@@ -156,17 +155,25 @@ def get_loaders(args, datasets):
     loaders = []
     for dataset_id in range(len(datasets)):
         dataset = datasets[dataset_id]
-        if dataset is not None:
+        if dataset is not None:   
+            
+            if 1979 in dataset.file_dict.keys():
+                print('D[1979]:', len(dataset.file_dict[1979])) # Prints 5
+                     
             dataset_processed = dataset.modify_pred_dataset(args, in_place=False)
             shuffle = True
             print(f"Shuffle {dataset_id} for is: ", shuffle)
+            
+            if 1979 in dataset_processed.file_dict.keys():
+                print('D[1979]:', len(dataset_processed.file_dict[1979][1])) # Should print 2 (?), but prints 1
+                
             loaders.append(DataLoader(dataset_processed,
-                                      num_workers=1,
-                                      batch_size=args.batch_size, 
-                                      # finish in one go if not train
-                                      shuffle=shuffle, # dataset_id == 0 and args.task <= 1,
-                                      pin_memory=True,
-                                      drop_last=True))
+                                    num_workers=1,
+                                    batch_size=args.batch_size, 
+                                    # finish in one go if not train
+                                    shuffle=shuffle, # dataset_id == 0 and args.task <= 1,
+                                    pin_memory=True,
+                                    drop_last=True))
         else:
             # When a dataset is not given, just return a None
             loaders.append(None)

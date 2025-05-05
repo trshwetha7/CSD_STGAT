@@ -4,14 +4,14 @@ os.chdir(base_path)
 
 import math
 import torch
-from get_dataset import *
+from checkpoints.get_dataset import *
 import torch.nn as nn
 import torch.nn.init as init
 import torch.nn.functional as F
 from dgl.nn.pytorch import GraphConv, GATConv
 from dgl.nn.pytorch.conv import ChebConv
 from modules.utils import stack_batch_graph
-from get_dataset import *
+from checkpoints.get_dataset import *
 import matplotlib.pyplot as plt
 import argparse
 import sys
@@ -37,7 +37,7 @@ def set_seed(seed=555):
 
 set_seed(555)  # Or any integer of your choice
 
-# Define params
+# Define params (default data loading setup)
 g_params = {
         'type': 'knn',
         'n_neighb': 3,
@@ -84,15 +84,20 @@ val_dataset = DatasetCSD(episode_lst = episodes,
                                   invalid_tail = 80,
                                   transform = 'normal',
                                   g_params = g_params,
-                                    condense = False)   
+                                  condense = False)   
 
 
 # Transform datasets
 train_dataset.transform_dataset(test_dataset, val_dataset) 
 datasets = [train_dataset, test_dataset, val_dataset]
 
+# test_dataset.file_dict['']
+
 # Load graph
 DGL_g = train_dataset.get_dgl_graph()
+
+# Move graph to GPU (cuda)
+DGL_g = DGL_g.to('cuda')
 
 # args
 args = argparse.Namespace(
@@ -112,7 +117,9 @@ args = argparse.Namespace(
     readout_type = 'GlobalAttention',        
 )
 
-# Get data loaders
+# Get data loaders 
+# TODO: figure out how we could include BOTH speed and width in the same batch data!
+# get_loaders, modify_pred_dataset
 train_loader, test_loader, val_loader = get_loaders(args, datasets)
 print(len(train_loader), len(test_loader), len(val_loader))
 
@@ -123,7 +130,8 @@ print(speed_bins)
 
 
 # Load model
-model_path = f'{base_path}/checkpoints/speed_est/{NUM_ELECTRODES}/unshuffled/win290x50_25newbins/epoch_val_loss=0.000.ckpt'
+model_path = f'{base_path}/checkpoints/speed_est/{NUM_ELECTRODES}/unshuffled/win290x50_25newbins/lightning_logs/version_30736973/checkpoints/epoch=24-step=2875.ckpt'
+# model_path = f'{base_path}/checkpoints/speed_est/{NUM_ELECTRODES}/unshuffled/win290x50_25newbins/epoch_val_loss=0.000.ckpt'
 trainer = pl.Trainer(enable_checkpointing=False, logger=False, devices=1, accelerator='gpu', strategy='ddp')
 model = end2end_single_task_v2.load_from_checkpoint(model_path, g=DGL_g, test_loader=test_loader)
 
@@ -136,14 +144,18 @@ def speed_to_class(self, speed):
 # Load test and labels data
 test_data = []
 labels = []
-for i, batch in enumerate(test_loader):
-    labels.append(batch[1].squeeze().tolist())
+width_labels = []
+for i, batch in enumerate(test_loader): # TODO: Logic is INCORRECT!!!
+    label = batch[1][0]
+    width = batch[1][1]
+    labels.append(label.squeeze().tolist())
+    width_labels.append(width.squeeze().tolist())
     test_data.append(batch[0].squeeze().tolist())
-    
-    
+
 test_data = torch.tensor(test_data)
 print('Test data', test_data.shape)
 labels_data = torch.tensor(labels)
+width_labels_data = torch.tensor(width_labels)
 
 
 # Plot ground truth labels
@@ -154,6 +166,62 @@ plt.title(f'Ground truth Speed for {NUM_ELECTRODES} Electrodes')
 plt.xlabel('batch_size * num_batches')
 plt.ylabel('speed (mm/min)')
 plt.savefig(f"result_plots/{NUM_ELECTRODES}/ground_truth_speed.png", bbox_inches='tight', dpi=300)
+plt.close()
+
+
+# Train data labels
+train_data = []
+train_labels = []
+for i, batch in enumerate(train_loader):
+    label = batch[1][0]
+    train_labels.append(label.squeeze().tolist())
+    train_data.append(batch[0].squeeze().tolist())
+
+train_data = torch.tensor(train_data)
+train_labels_data = torch.tensor(train_labels)
+
+# Plot histogram for train data
+plt.figure(figsize=(10, 6))
+plt.hist(train_labels_data.reshape(-1).numpy(), bins=20, alpha=0.7, color='blue', label="Train data")
+plt.title(f"Histogram of Speed Labels - Train Data ({NUM_ELECTRODES} Electrodes)")
+plt.xlabel("Speed (mm/min)")
+plt.ylabel("Frequency")
+plt.legend(loc="upper right")
+plt.grid(True)
+plt.savefig(f"result_plots/{NUM_ELECTRODES}/train_speed_histogram.png", bbox_inches='tight', dpi=300)
+plt.close()
+
+# Validation data labels
+val_data = []
+val_labels = []
+for i, batch in enumerate(val_loader):
+    label = batch[1][0]
+    val_labels.append(label.squeeze().tolist())
+    val_data.append(batch[0].squeeze().tolist())
+
+val_data = torch.tensor(val_data)
+val_labels_data = torch.tensor(val_labels)
+
+# Plot histogram for validation data
+plt.figure(figsize=(10, 6))
+plt.hist(val_labels_data.reshape(-1).numpy(), bins=20, alpha=0.7, color='green', label="Validation data")
+plt.title(f"Histogram of Speed Labels - Validation Data ({NUM_ELECTRODES} Electrodes)")
+plt.xlabel("Speed (mm/min)")
+plt.ylabel("Frequency")
+plt.legend(loc="upper right")
+plt.grid(True)
+plt.savefig(f"result_plots/{NUM_ELECTRODES}/val_speed_histogram.png", bbox_inches='tight', dpi=300)
+plt.close()
+
+# Plot histogram for test data
+plt.figure(figsize=(10, 6))
+plt.hist(labels_data.reshape(-1).numpy(), bins=20, alpha=0.7, color='red', label="Test data")
+plt.title(f"Histogram of Speed Labels - Test Data ({NUM_ELECTRODES} Electrodes)")
+plt.xlabel("Speed (mm/min)")
+plt.ylabel("Frequency")
+plt.legend(loc="upper right")
+plt.grid(True)
+plt.savefig(f"result_plots/{NUM_ELECTRODES}/test_speed_histogram.png", bbox_inches='tight', dpi=300)
 plt.close()
 
 
@@ -173,10 +241,10 @@ def load_predictions(filename):
         return None
 
 # Make predictions with saving and loading
-def make_predictions(model, test_data, prediction_file):
+def make_predictions(model, test_data, prediction_file, force_rerun=True):
     # Check if predictions already exist
     predictions = load_predictions(prediction_file)
-    if predictions is not None:
+    if predictions is not None and not force_rerun:
         # If predictions exist, return them without running inference
         return predictions
     else:
@@ -216,7 +284,7 @@ def make_predictions(model, test_data, prediction_file):
         return predicted_speeds
 
 print('----------- Overall -------------')
-predicted_speeds = make_predictions(model, test_data, f"predictions/predictions_speed_{NUM_ELECTRODES}.pth" )
+predicted_speeds = make_predictions(model, test_data, f"predictions/predictions_speed_{NUM_ELECTRODES}_new.pth" )
 print(f'Predictions Shape: {predicted_speeds.shape}')
 
 # Plot predictions vs ground truth
@@ -248,7 +316,7 @@ def compute_normalized_error_iterative(true_speeds, predicted_speeds):
         # print("True Speeds:\n", true_batch)
         
         # Compute normalized error for the batch
-        normalized_error = ((true_batch - pred_batch) / true_batch) * 100
+        normalized_error = (torch.abs(true_batch - pred_batch) / true_batch) * 100
         # print("Normalized Error for Batch:\n", normalized_error)
         
         # Compute the mean normalized error for the batch
@@ -292,20 +360,20 @@ plt.close()
 ### Replicate table 3 from original CSD-STGAT paper
 
 # 1. Filter data
-# # Ensure the labels are in tensor form
-# labels_data = torch.tensor(labels_data)
-
 # Apply filters for the width ranges on the full data (preserve timesteps)
-width_filter_1 = (labels_data >= 0.5) & (labels_data <= 2)
-width_filter_2 = (labels_data >= 5) & (labels_data <= 6.5)
+width_filter_1 = (width_labels_data >= 0.5) & (width_labels_data <= 2)
+width_filter_2 = (width_labels_data >= 5) & (width_labels_data <= 6.5)
 
-# Filter the test data while retaining the time dimension (50 timesteps)
-filtered_data_1 = test_data[width_filter_1]  # [num_samples, 50, 20, 290]
-filtered_data_2 = test_data[width_filter_2]  # [num_samples, 50, 20, 290]
+# Filter the test data while retaining the time dimension
+filtered_data_1 = test_data[width_filter_1] # [num_samples, 50, 20, 290]
+filtered_data_2 = test_data[width_filter_2] # [num_samples, 50, 20, 290]
 
-# Filter the labels to match the filtered data
-filtered_labels_1 = labels_data[width_filter_1]  # [num_samples]
-filtered_labels_2 = labels_data[width_filter_2]  # [num_samples]
+# Filter the labels (true speeds) to match the filtered data
+filtered_labels_1 = labels_data[width_filter_1] # [num_samples]
+filtered_labels_2 = labels_data[width_filter_2] # [num_samples]
+
+print(f"Width Range 0.5–2.0 cm: {width_filter_1.sum().item()} samples")
+print(f"Width Range 5.0–6.5 cm: {width_filter_2.sum().item()} samples")
 
 # print('Labeled data:', labels_data)
 # print('Filtered data 1:', filtered_labels_1)
@@ -324,7 +392,7 @@ filtered_labels_2 = labels_data[width_filter_2]  # [num_samples]
 # 2. Make predictions
 # Make predictions for the filtered data
 print('----------- 0.5-2cm -------------')
-predicted_speeds_1 = make_predictions(model, filtered_data_1,  f"predictions/predictions_speed_{NUM_ELECTRODES}_0_5_to_2.pth")
+predicted_speeds_1 = make_predictions(model, filtered_data_1,  f"predictions/predictions_speed_{NUM_ELECTRODES}_0_5_to_2_new.pth")
 print(f'Predictions Shape: {predicted_speeds_1.shape}')
 
 # 3. Plot results
@@ -357,7 +425,7 @@ plt.close()
 #### 5 - 6.5 cm ####
 # 2. Make predictions
 print('----------- 5-6.5cm -------------')
-predicted_speeds_2 = make_predictions(model, filtered_data_2,  f"predictions/predictions_speed_{NUM_ELECTRODES}_5_to_6_5.pth")
+predicted_speeds_2 = make_predictions(model, filtered_data_2,  f"predictions/predictions_speed_{NUM_ELECTRODES}_5_to_6_5_new.pth")
 print(f'Predictions Shape: {predicted_speeds_2.shape}')
 
 # 3. Plot results

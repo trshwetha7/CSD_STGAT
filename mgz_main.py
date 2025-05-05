@@ -11,7 +11,7 @@ from sklearn.metrics import *
 from pytorch_lightning.callbacks import ModelCheckpoint
 from dgl.nn.pytorch import GATConv, GraphConv, ChebConv
 
-from get_dataset import DatasetCSD
+from checkpoints.get_dataset import DatasetCSD
 from modules.utils import stack_batch_graph, get_loaders
 from modules.nets.swaroop_sep_nets import end2end_single_task_v2
 
@@ -19,32 +19,34 @@ from modules.nets.swaroop_sep_nets import *
 
 # === Configurations ===
 ROOT_PATH = "/ocean/projects/ele240007p/mzhou5/CSD_STGAT_copy/checkpoints/speed_est/quad/test/"
-MODEL_PATH = f"{ROOT_PATH}best-checkpoint.ckpt"
+MODEL_PATH = "/ocean/projects/ele240007p/mzhou5/CSD_STGAT_copy/checkpoints/speed_est/unshuffled/win290x50_25newbins/epoch_val_loss=0.000.ckpt"
 NUM_ELECTRODES = 20
 
 # === Define Model Hyperparameters ===
 args = argparse.Namespace(
-        task=3,                # Task type: Speed estimation
-        test_only=False,        # Whether to run only on test data
-        EEG_elec=NUM_ELECTRODES,            # Number of EEG electrodes
-        dataset_dir_name=f'train_{NUM_ELECTRODES}',
-        test_dataset=f'test_{NUM_ELECTRODES}',
-        num_electrodes=NUM_ELECTRODES,      # Same as EEG_elec (redundant but explicit)
-        overlap_window=False,   # Whether to use overlapping time windows
-        step_feat=290,          # Feature step size
-        batch_size=50,          # Batch size
-        heads=18,               # Number of attention heads (for GAT)
-        nhid=64,                # Hidden layer size
-        stgat_blocks=4,         # Number of STGAT layers
-        timeblock_layer=4,      # Number of time convolution layers
-        dropout=0.3,            # Dropout rate
-        temporal_label_only=False,  # Whether to only use temporal label features
-        learning_rate=0.00025,
-        weight_decay=0.0005,
-        mlp_layers=2,
-        support_size=100,
-        readout_type='GlobalAttention'  # Pooling method for graph embeddings
-    )
+    task=3,                
+    test_only=False,        
+    EEG_elec=NUM_ELECTRODES,            
+    dataset_dir_name=f'train_{NUM_ELECTRODES}',
+    test_dataset=f'test_{NUM_ELECTRODES}',
+    num_electrodes=NUM_ELECTRODES,      
+    overlap_window=True,
+    step_feat=290,          
+    epochs=76,
+    batch_size=32,  # Decrease batch size to stabilize training
+    heads=12,  # Reduce number of attention heads (more stable training)
+    nhid=128,  # Increase hidden layer size
+    stgat_blocks=5,  # Reduce STGAT layers
+    timeblock_layer=4,  # Reduce time convolution layers
+    dropout=0.0,  # Reduce dropout
+    temporal_label_only=False,  
+    learning_rate=0.0001,  # Slightly increase learning rate
+    weight_decay=0.0001,  # Reduce weight decay to allow better learning
+    mlp_layers=3,
+    support_size=100,
+    decay_patience=5,
+    readout_type='GlobalAttention'
+)
 
 # === Set Random Seed (for Reproducibility) ===
 def set_random_seed(seed=42):
@@ -210,6 +212,16 @@ def bucketize(labels, bins):
     
     return torch.tensor(indices, dtype=torch.long)
 
+# === Plot and Save Function ===
+def show_and_save_plot(save_path):
+    """Show plot if possible, otherwise save it."""
+    if "DISPLAY" in os.environ:
+        plt.show(block=True)  # Ensures blocking display
+    else:
+        plt.savefig(save_path, bbox_inches="tight")
+        print(f"Plot saved to {save_path}")
+    plt.close()
+
 if __name__ == "__main__":
     # === 0. Set random seed for reproducibility ===
     set_random_seed(seed=42)
@@ -223,15 +235,18 @@ if __name__ == "__main__":
     test_data = []
     labels = []
     for i, batch in enumerate(test_loader):
+        
+        # Last batch - break
+        if len(batch[0]) < args.batch_size:
+            break
+        
         labels.append(batch[1].squeeze().tolist())
         test_data.append(batch[0].squeeze().tolist())
-        
-        if i == 99:
-            break
 
     test_data = torch.tensor(test_data)
     print('Test data', test_data.shape)
     labels_data = torch.tensor(labels)
+    print('Labels data', labels_data.shape)
     
     # Plot ground truth speed
     plt.figure(figsize=(20, 4))

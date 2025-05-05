@@ -466,8 +466,11 @@ def get_est_loss_percent(true_est, args, y_est, support, val=False):  # loss for
     y_est_real = (y_est * support.repeat(y_est.shape[0], 1)).sum(dim=1, keepdim=True)
     # loss = F.mse_loss(y_est_real, true_est)
     loss = (F.l1_loss(y_est_real, true_est, reduction='none') / true_est).mean()
-
     metric = F.l1_loss(y_est_real, true_est, reduction='none') / true_est
+
+    # loss = (F.mse_loss(y_est_real, true_est, reduction='none') / true_est).mean()
+    # metric = F.mse_loss(y_est_real, true_est, reduction='none') / true_est
+
     metric = metric.mean()
     # Percentage metric
     return y_est_real, loss, metric

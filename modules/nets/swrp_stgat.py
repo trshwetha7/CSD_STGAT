@@ -139,7 +139,6 @@ class GATLayer(nn.Module):  # checked with original stgat
         if h.shape[0] != g.number_of_nodes():
             g = stack_batch_graph(h, g)
 
-        g = g.to(h.device)
         h = self.gat_layer(g, h)
         #print('shape after gat, before mean or concatenation', h.shape)
         if self.concat:
@@ -181,8 +180,8 @@ class STGATBlock(nn.Module):
         t = self.temporal1(x)
 
         t = t.flatten(start_dim=1)
-        
-        t2 = self.attentions(t, self.g.to(t.device), e=self.g.edata['weight'])
+
+        t2 = self.attentions(t, self.g, e=self.g.edata['weight'])
 
         t2 = t2.view(t2.shape[0], self.spatial_channels, -1)    # [batch * sensor, spatial_channels * nheads] -> [batch*sensor, spatial_channels, n_heads]
 
@@ -259,7 +258,7 @@ class STGAT(nn.Module):
         x = self.maxpool(x)
         # print('x shape after maxpool', x.shape)     # ([2560, 64, 18])
         for i in range(self.layers):
-            self.g = self.g.to(x.device)
+
             x = self.blocks[i](x)
         x = x.flatten(start_dim=1)  # or  x = x.squeeze()  
         return x
