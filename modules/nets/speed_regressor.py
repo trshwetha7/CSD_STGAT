@@ -35,10 +35,12 @@ class SpeedRegressor(nn.Module):
         for i in range(self.num_layers - 1):
             residual = x
             x = F.dropout(F.relu(self.bns[i](self.lins[i](x))),p=self.dropout,training=self.training)
-            x += residual
+            x = x + residual
 
 
-        return self.lin_fin(x)
+        raw = self.lin_fin(x)
+        speed = torch.sigmoid(raw) * (6.807 - 0.996) + 0.996
+        return speed    # shape [batch, 1], always in [0.996, 6.807]
 
     def reset_parameters(self):
         self.lin1.reset_parameters()

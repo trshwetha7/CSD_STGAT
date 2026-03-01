@@ -18,6 +18,9 @@ from .speed_classif import SpeedClassif
 from .origin_est import OriginEst
 from .width_classif import WidthClassif
 
+
+from .speed_regressor import SpeedRegressor
+
 import dgl.nn as dn
 from ..utils import stack_batch_graph, get_support
 import pytorch_lightning as pl
@@ -125,10 +128,9 @@ class end2end_single_task_v2(pl.LightningModule):
                     dropout=dropout
                 )
             elif args.task == 3:
-                # classifying the speed into the classes of speed
-                print('Speed Classification task')
-                self.speed_classifier = SpeedClassif(
-                    in_feature=mult * args.nhid,  # modified from args.hidden to args.nhid
+                print('Speed Regression task')
+                self.speed_regressor = SpeedRegressor(
+                    in_feature=mult * args.nhid,
                     hidden_size=args.nhid,
                     num_layers=self.mlp_layers,
                     dropout=dropout
@@ -251,19 +253,20 @@ class end2end_single_task_v2(pl.LightningModule):
             
         #     return (total_loss, metric)
         
-        elif self.task == 3: # classification of speed
-            assert self.task == 3
-            y_class = self.speed_to_class(y.squeeze())
+        elif self.task == 3:
+            # y is a tuple: (speed_tensor, width_tensor) from get_dataset
+            speed_true = y[0].squeeze().float()   # shape [batch]
+            y_hat = y_hat.squeeze().float()       # shape [batch]
 
-            # loss = F.nll_loss(y_hat, y_class)
-            loss = F.cross_entropy(y_hat, y_class)
-            
-            _, predicted = torch.max(y_hat, 1)
-            metric = (predicted == y_class).float().mean()
+            loss = F.huber_loss(y_hat, speed_true, delta=0.5)
+
+            with torch.no_grad():
+                norm_error = torch.abs(speed_true - y_hat) / speed_true
+                metric = norm_error.mean()
 
             if test:
-                self.test_labels_pred.append(predicted.detach())
-                self.test_labels_true.append(y_class.detach())
+                self.test_labels_pred.append(y_hat.detach())
+                self.test_labels_true.append(speed_true.detach())
 
             return (loss, metric)
 
@@ -456,8 +459,7 @@ class end2end_single_task_v2(pl.LightningModule):
         elif self.task == 3:  # 3 speed estimation
             h = self.stgat(x)
             h = self.pool(g, h)
-            # res = self.speed_regressor(h)
-            res = self.speed_classifier(h)
+            res = self.speed_regressor(h)
 
         elif self.task == 4:
             # h = self.g_layers(g=g, h=raw_feat, e=g.edata['weight'].to(self.device))   
@@ -482,7 +484,7 @@ class end2end_single_task_v2(pl.LightningModule):
             self.res_MLP.reset_parameters()
         elif self.task == 3:
             # self.speed_regressor.reset_parameters()
-            self.speed_classifier.reset_parameters()
+            self.speed_regressor.reset_parameters()
 
 
 class pool_max_min_mean_std(object):
