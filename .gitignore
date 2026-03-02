@@ -18,3 +18,9 @@ visualizations/
 studies/
 **/part0
 **/part1
+Data/CSD_STGAT/*
+Data/full_training_mixed_dataset_EEG_elec_20/*
+Data/full_training_mixed_dataset_EEG_elec_32/*
+Data/full_training_mixed_dataset_EEG_elec_64/*
+Data/full_training_mixed_dataset_EEG_elec_128/*
+Data/full_training_mixed_dataset_EEG_elec_256/*
