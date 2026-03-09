@@ -1,3 +1,4 @@
+# swaroop_sep_nets.py
 from .resnet import resnet18, resnet101, resnet152, resnet34, resnet50
 from .MS_resnet import MSResNet
 from .inception_time import InceptionTime
