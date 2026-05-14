@@ -1,3 +1,4 @@
+# get_dataset.py
 """ download and process dataset
 author: Chris Liu
 """
@@ -16,6 +17,8 @@ import sklearn.preprocessing
 import networkx as nx
 from numpy.linalg import norm
 from modules.utils import print_progress_bar, stack_batch_graph, secure_loadmat, load_sensor_loc
+from sklearn.manifold import MDS
+
 
 class DatasetCSD(Dataset):
     def __init__(
@@ -34,7 +37,7 @@ class DatasetCSD(Dataset):
         assert file_dict is None or (
             file_dict is not None and len(episode_lst) == len(file_dict))
 
-        root_path = '/ocean/projects/ele240007p/mzhou5/CSD_STGAT_copy/Data/ready_data/' # change later Data/ready_data/ or /home/alireza/Jennifer/CSD_graph_detection/Data/ready_data/' 
+        root_path = 'Data/ready_data/' # change later Data/ready_data/ or /home/alireza/Jennifer/CSD_graph_detection/Data/ready_data/' 
         if not os.path.exists(root_path):
             os.makedirs(root_path)
 
@@ -99,7 +102,8 @@ class DatasetCSD(Dataset):
             label,
             temp[2],
             temp[3],
-            temp[4])
+            temp[4],
+            temp[5] if len(temp) > 5 else None)
 
     def set_feature_mtx(self, feature, ep):
         temp = self.file_dict[ep]
@@ -108,7 +112,8 @@ class DatasetCSD(Dataset):
             temp[1],
             temp[2],
             temp[3],
-            temp[4])
+            temp[4],
+            temp[5] if len(temp) > 5 else None)
 
     def transform_dataset(self, test_set, val_set):
         """ Transform the datasets using
@@ -371,14 +376,12 @@ class DatasetCSD(Dataset):
             if len(y.shape) == 1:
                 y = y.unsqueeze(0)
             self.file_dict[ep] = (
-                x[:, :-1 * self.invalid_tail: self.subsampling],
-                y[:, :-1 * self.invalid_tail: self.subsampling],
-                # torch.tensor([electrode], dtype=torch.long),
-                # torch.tensor([x_loc, y_loc]),
-                torch.tensor([quadrant], dtype=torch.long),
-                # torch.tensor([x_loc, y_loc, quadrant], dtype=torch.float),
-                torch.tensor(file_mat['speed_CSD'], dtype=torch.float),
-                torch.tensor(file_mat['width'], dtype=torch.float),
+                x[:, :-1 * self.invalid_tail: self.subsampling],   # 0: readings
+                y[:, :-1 * self.invalid_tail: self.subsampling],   # 1: labels
+                torch.tensor([quadrant], dtype=torch.long),        # 2: quadrant
+                torch.tensor(file_mat['speed_CSD'], dtype=torch.float),  # 3: speed
+                torch.tensor(file_mat['width'], dtype=torch.float),      # 4: width
+                torch.tensor([x_loc, y_loc], dtype=torch.float),         # 5: origin (alphax, alphay)
                 )
         self.check_and_pad()
         return self
@@ -459,19 +462,47 @@ class DatasetCSD(Dataset):
 
         # sensor_locs part
         base_path = 'Data/matlab_data_generation/'
-        temp_x = np.zeros((dist_mtx.shape[0], 1))
-        temp_y = np.zeros((dist_mtx.shape[0], 1))
-        patient_list = [1, 2, 4]
-        for patient_id in patient_list:
-            temp = loadmat73(base_path+'sensor_locs_alphax_alphay_{}_{}.mat'.format(patient_id, dist_mtx.shape[0]))
-            temp_x += np.expand_dims(temp['Alpha_x'], 1)
-            temp_y += np.expand_dims(temp['Alpha_y'], 1)
+        patient_list = [pid for pid in [1, 2, 4] if os.path.exists(base_path + "sensor_locs_alphax_alphay_{}_{}.mat".format(pid, dist_mtx.shape[0]))]
+        if not patient_list:
+            raise FileNotFoundError(f"No sensor_locs files found for N={dist_mtx.shape[0]}")
 
-        temp_x = temp_x / len(patient_list)
-        temp_y = temp_y / len(patient_list)
-        sensor_locs = torch.tensor(np.concatenate([temp_x, temp_y], axis=1))
+        # --- Try original behavior: average Alpha_x/Alpha_y across patients ---
+        try:
+            all_sl = []
 
-        return sensor_locs
+            for patient_id in patient_list:
+                fname = base_path + 'sensor_locs_alphax_alphay_{}_{}.mat'.format(patient_id, dist_mtx.shape[0])
+                import h5py, scipy.io
+                mat = scipy.io.loadmat(fname)
+                sl = mat['sensor_locs']          # (N_elec, 3) actual mm coords
+                all_sl.append(sl[:, :2])         # take x, y columns -> (N_elec, 2)
+
+            import numpy as _np
+            sensor_locs = _np.mean(_np.stack(all_sl, axis=0), axis=0)  # (N_elec, 2) avg over patients
+            return torch.tensor(sensor_locs, dtype=torch.float32)
+
+        except FileNotFoundError as e:
+            print(f"[WARN] sensor_locs .mat missing for N={dist_mtx.shape[0]}: {e}")
+            print("[WARN] Falling back to reconstructing sensor coordinates from dist_mtx via MDS...")
+
+            # --- Fallback: reconstruct 2D coords from dist_mtx ---
+            mds = MDS(n_components=2, dissimilarity="precomputed", random_state=0)
+            D = np.array(dist_mtx, dtype=np.float64)
+
+            # Force symmetry
+            D = 0.5 * (D + D.T)
+
+            # Clean diagonal
+            np.fill_diagonal(D, 0.0)
+
+            # If there are tiny negative values due to numeric issues
+            D[D < 0] = 0.0
+
+            coords = mds.fit_transform(D)
+
+            sensor_locs = torch.tensor(coords, dtype=torch.float32)
+            return sensor_locs
+
 
     def check_and_pad(self):
         lengths = []
@@ -501,7 +532,8 @@ class DatasetCSD(Dataset):
                     torch.cat([temp[1],y_fill], dim=1),
                     temp[2],
                     temp[3],
-                    temp[4]
+                    temp[4],
+                    temp[5] if len(temp) > 5 else None
                 )
 
     def __getitem__(self, idx):
@@ -586,12 +618,22 @@ class DatasetCSD(Dataset):
                         if args.task == 3: # speed - include BOTH speed AND width
                             D[new_ep_id] = (
                                 x_segment,
-                                (tup[args.task], tup[4]) # speed, width
+                                (tup[3], tup[4])  # speed, width
                             )
                         elif args.task == 4: # width
                             D[new_ep_id] = (
                                 x_segment,
-                                tup[args.task]
+                                tup[4]
+                            )
+                        elif args.task == 5: # origin regression (alphax, alphay)
+                            D[new_ep_id] = (
+                                x_segment,
+                                tup[5]  # tensor([alphax, alphay]) in degrees
+                            )
+                        elif args.task == 6: # JOINT: speed + origin regression
+                            D[new_ep_id] = (
+                                x_segment,
+                                (tup[3], tup[5])  # speed_scalar, origin_xy_tensor
                             )
                         new_ep_id += 1
                 else:
@@ -604,12 +646,22 @@ class DatasetCSD(Dataset):
                         if args.task == 3: # speed - include BOTH speed AND width
                             D[new_ep_id] = (
                                 x_segment,
-                                (tup[args.task], tup[4]) # speed, width
+                                (tup[3], tup[4])  # speed, width
                             )
                         elif args.task == 4: # width
                             D[new_ep_id] = (
                                 x_segment,
-                                tup[args.task]
+                                tup[4]
+                            )
+                        elif args.task == 5: # origin regression (alphax, alphay)
+                            D[new_ep_id] = (
+                                x_segment,
+                                tup[5]  # tensor([alphax, alphay]) in degrees
+                            )
+                        elif args.task == 6: # JOINT: speed + origin regression
+                            D[new_ep_id] = (
+                                x_segment,
+                                (tup[3], tup[5])  # speed_scalar, origin_xy_tensor
                             )
                         new_ep_id += 1
                         t += args.step_feat

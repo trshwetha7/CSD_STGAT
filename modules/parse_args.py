@@ -3,7 +3,7 @@ import torch
 import numpy as np
 import random
 import os
-from checkpoints.get_dataset import DatasetCSD
+from get_dataset import DatasetCSD
 import pytorch_lightning as pl
 from pytorch_lightning import seed_everything
 

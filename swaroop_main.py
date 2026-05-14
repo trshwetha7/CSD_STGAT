@@ -62,14 +62,15 @@ def main():
         # Define trainer
         trainer = pl.Trainer(default_root_dir=args.log_path,    # The path to store the tensorboardx log.
                             fast_dev_run=args.fast_dev_run,     # set True: runs 1 train, val, test batch and program ends. https://pytorch-lightning.readthedocs.io/en/stable/common/debugging.html
-                            gpus=args.gpus,
+                            devices=args.gpus,
                             num_nodes=args.nodes,
                             accelerator="gpu",               
                             min_epochs=5,
                             max_epochs=args.epochs,             
-                            strategy='ddp' if args.gpus > 0 else None,  
+                            strategy='ddp_find_unused_parameters_true' if args.gpus > 0 else None,
+                accumulate_grad_batches=getattr(args, 'accumulate_grad_batches', 1),  
                             # checkpoint_callback=checkpointing,
-                            callbacks=[EarlyStopping(monitor="val_loss", mode="min", patience=5)],  
+                            callbacks=[EarlyStopping(monitor="val_loss", mode="min", patience=args.decay_patience)],  
                             # weights_summary='top'
                         )   # shorten epochs
         
@@ -91,9 +92,9 @@ def main():
         # Dummy trainer
         trainer = pl.Trainer(checkpoint_callback=False,    
                             logger=False,
-                            gpus=args.gpus,
+                            devices=args.gpus,
                             num_nodes=args.nodes,
-                            distributed_backend='ddp' if args.gpus>0 else None,  
+                            strategy="ddp_find_unused_parameters_true" if args.gpus > 0 else "auto",  
                             weights_summary='full') 
 
         path = args.checkpoint_path_load
